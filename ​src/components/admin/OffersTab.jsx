@@ -1,0 +1,252 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Plus, Pencil, Trash2, X, Loader2, Check, Tag, Sparkles } from 'lucide-react'
+import { useLiveShared } from '../../lib/useLive'
+import { db } from '../../lib/db'
+import { money } from '../../constants'
+import ImagePicker from '../ImagePicker'
+
+function Toggle({ on, onChange }) {
+  return (
+    <button
+      onClick={onChange}
+      className={`h-6 w-11 rounded-full border transition-colors relative shrink-0 ${
+        on ? 'bg-primary/80 border-primary' : 'bg-white/10 border-white/20'
+      }`}
+      aria-label="تفعيل"
+    >
+      <span className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white transition-all ${on ? 'left-[2px]' : 'right-[2px]'}`} />
+    </button>
+  )
+}
+
+const BANNER_TYPES = [
+  { key: 'buffet', label: 'بوفيه (يفتح نموذج الاستفسار)' },
+  { key: 'royal', label: 'سفر ملكية (يفتح نموذج الاستفسار)' },
+  { key: 'menu', label: 'المنيو (يعود للرئيسية)' },
+]
+
+export default function OffersTab() {
+  const { data: bannersData } = useLiveShared('banners')
+  const { data: couponsData } = useLiveShared('coupons')
+  const [draft, setDraft] = useState(null)
+  const [kind, setKind] = useState('banner')
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+
+  const banners = (bannersData || []).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  const coupons = couponsData || []
+
+  const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500) }
+
+  const save = async () => {
+    setErr('')
+    setSaving(true)
+    try {
+      if (kind === 'banner') {
+        const payload = {
+          title: draft.title.trim(),
+          subtitle: (draft.subtitle || '').trim(),
+          cta: (draft.cta || '').trim(),
+          type: draft.type || 'buffet',
+          image: (draft.image || '').trim(),
+          overlay: Number(draft.overlay ?? 42),
+          sort: Number(draft.sort) || 0,
+          active: draft.active !== false,
+        }
+        if (!payload.title) throw new Error('اكتب عنوان الشريحة')
+        if (draft.id) await db.updateShared('banners', draft.id, payload)
+        else await db.insertShared('banners', payload, `banner_${Date.now().toString(36)}`, { visibleTo: 'public' })
+      } else {
+        const payload = {
+          code: String(draft.code || '').trim().toUpperCase(),
+          type: draft.type || 'percent',
+          value: Number(draft.value) || 0,
+          desc: (draft.desc || '').trim(),
+          active: draft.active !== false,
+        }
+        if (!payload.code) throw new Error('اكتب كود الخصم')
+        if (draft.id) await db.updateShared('coupons', draft.id, payload)
+        else await db.insertShared('coupons', payload, `coupon_${Date.now().toString(36)}`, { visibleTo: 'public' })
+      }
+      setDraft(null)
+      flash('تم الحفظ')
+    } catch (e) {
+      setErr(e?.say || e?.message || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async (coll, row, label) => {
+    if (!window.confirm(`حذف "${label}"؟`)) return
+    setErr('')
+    try {
+      await db.deleteShared(coll, row.id)
+    } catch (e) {
+      setErr(e?.say || 'تعذر الحذف')
+    }
+  }
+
+  const shell = document.getElementById('app-shell') || document.body
+
+  return (
+    <div className="space-y-4">
+      {err && <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
+      {msg && <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200 flex items-center gap-1.5"><Check size={13} /> {msg}</div>}
+
+      {/* الشرائح */}
+      <div className="panel p-3">
+        <div className="flex items-center justify-between mb-2">
+          <div className="text-[12.5px] font-bold text-white/70 flex items-center gap-1.5"><Sparkles size={14} className="text-primary" /> شرائح البوفيهات والسفر الملكية</div>
+          <button
+            onClick={() => { setKind('banner'); setErr(''); setDraft({ title: '', subtitle: '', cta: 'احجز الآن', type: 'buffet', image: '', overlay: 42, sort: banners.length + 1, active: true }) }}
+            className="btn-gold px-2.5 py-1 text-[11px] flex items-center gap-1"
+          >
+            <Plus size={12} /> جديد
+          </button>
+        </div>
+        <div className="space-y-1.5">
+          {banners.map((b) => (
+            <div key={b.id} className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-2.5 py-2">
+              <div className="h-9 w-14 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-[#0b0b0e] grid place-items-center">
+                {b.image
+                  ? <img src={b.image} alt="" className="h-full w-full object-cover" />
+                  : <span className="text-[9px] text-white/25">بدون</span>}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className={`text-[12.5px] font-bold truncate ${b.active === false ? 'text-white/35 line-through' : ''}`}>{b.title}</div>
+                <div className="text-[10.5px] text-white/40 truncate">{b.subtitle}</div>
+              </div>
+              <button onClick={() => { setKind('banner'); setErr(''); setDraft({ ...b }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
+                <Pencil size={14} />
+              </button>
+              <button onClick={() => remove('banners', b, b.title)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+          {!banners.length && <div className="text-[11px] text-white/25 py-1">لا توجد شرائح.</div>}
+        </div>
+      </div>
+
+      {/* أكواد الخصم */}
+      <div className="panel p-3">
+        <div className="flex items-center justify-between mb-2">
+          <div className="text-[12.5px] font-bold text-white/70 flex items-center gap-1.5"><Tag size={14} className="text-primary" /> أكواد الخصم</div>
+          <button
+            onClick={() => { setKind('coupon'); setErr(''); setDraft({ code: '', type: 'percent', value: 10, desc: '', active: true }) }}
+            className="btn-gold px-2.5 py-1 text-[11px] flex items-center gap-1"
+          >
+            <Plus size={12} /> جديد
+          </button>
+        </div>
+        <div className="space-y-1.5">
+          {coupons.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-2.5 py-2">
+              <div className="flex-1 min-w-0">
+                <div className={`text-[12.5px] font-bold ${c.active === false ? 'text-white/35 line-through' : ''}`} dir="ltr">{c.code}</div>
+                <div className="text-[10.5px] text-white/40">
+                  {c.type === 'percent' ? `خصم ${c.value}%` : `خصم ${money(c.value)}`}
+                </div>
+              </div>
+              <button onClick={() => { setKind('coupon'); setErr(''); setDraft({ ...c }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
+                <Pencil size={14} />
+              </button>
+              <button onClick={() => remove('coupons', c, c.code)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+          {!coupons.length && <div className="text-[11px] text-white/25 py-1">لا توجد أكواد خصم.</div>}
+        </div>
+      </div>
+
+      {draft && createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center"
+          style={{ height: 'var(--visual-height, 100dvh)' }}
+          onClick={() => setDraft(null)}
+        >
+          <div
+            className="w-full md:max-w-lg bg-[#0e0e12] border-t md:border border-primary/25 rounded-t-3xl md:rounded-3xl p-4 overflow-y-auto sheet-in"
+            style={{ maxHeight: 'calc(var(--visual-height, 100dvh) - 1.5rem)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display gold-text text-lg">
+                {kind === 'banner' ? (draft.id ? 'تعديل الشريحة' : 'شريحة جديدة') : (draft.id ? 'تعديل الكود' : 'كود خصم جديد')}
+              </h3>
+              <button onClick={() => setDraft(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
+                <X size={18} />
+              </button>
+            </div>
+
+            {kind === 'banner' ? (
+              <div className="space-y-2.5">
+                <input className="field" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="العنوان" />
+                <textarea className="field" rows={2} value={draft.subtitle || ''} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} placeholder="سطر وصفي مختصر (يفضل أقل من 40 حرفًا)" />
+                <input className="field" value={draft.cta || ''} onChange={(e) => setDraft({ ...draft, cta: e.target.value })} placeholder="نص الزر" />
+                <select className="field" value={draft.type || 'buffet'} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
+                  {BANNER_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+                <ImagePicker
+                  label="صورة الشريحة"
+                  value={draft.image || ''}
+                  onChange={(url) => setDraft({ ...draft, image: url })}
+                  hint="صورة عريضة (يفضل 1600×800) — ارفعها من جهازك أو الصق رابطها."
+                />
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[11.5px] font-bold text-white/70">تعتيم خلف النص فقط</span>
+                    <span className="text-[11px] font-bold text-primary">{Number(draft.overlay ?? 42)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="85"
+                    step="5"
+                    value={Number(draft.overlay ?? 42)}
+                    onChange={(e) => setDraft({ ...draft, overlay: Number(e.target.value) })}
+                    className="w-full accent-[#d4a417]"
+                    aria-label="تعتيم خلف نص الشريحة"
+                  />
+                  <p className="text-[10px] text-white/35 mt-1 leading-relaxed">
+                    0% = الصورة مكشوفة تمامًا (يُعتمد على ظل النص) — زد الرقم لو احتجت قراءة أوضح فوق صورة فاتحة.
+                  </p>
+                </div>
+                <input className="field" value={draft.sort ?? 1} inputMode="numeric" onChange={(e) => setDraft({ ...draft, sort: e.target.value })} placeholder="الترتيب" />
+                <div className="flex items-center justify-between rounded-xl border border-white/10 px-3 py-2">
+                  <span className="text-[12px] font-bold text-white/70">ظاهرة في التطبيق</span>
+                  <Toggle on={draft.active !== false} onChange={() => setDraft({ ...draft, active: draft.active === false })} />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <input className="field" value={draft.code || ''} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} placeholder="الكود مثال: FAKHAMA10" dir="ltr" />
+                <select className="field" value={draft.type || 'percent'} onChange={(e) => setDraft({ ...draft, type: e.target.value })}>
+                  <option value="percent">نسبة مئوية %</option>
+                  <option value="amount">مبلغ ثابت ر.س</option>
+                </select>
+                <input className="field" value={draft.value ?? ''} inputMode="decimal" onChange={(e) => setDraft({ ...draft, value: e.target.value })} placeholder="القيمة" />
+                <input className="field" value={draft.desc || ''} onChange={(e) => setDraft({ ...draft, desc: e.target.value })} placeholder="وصف يظهر للعميل (اختياري)" />
+                <div className="flex items-center justify-between rounded-xl border border-white/10 px-3 py-2">
+                  <span className="text-[12px] font-bold text-white/70">الكود مفعّل</span>
+                  <Toggle on={draft.active !== false} onChange={() => setDraft({ ...draft, active: draft.active === false })} />
+                </div>
+              </div>
+            )}
+
+            {err && <p className="mt-2 text-[11.5px] text-rose-300">{err}</p>}
+
+            <button onClick={save} disabled={saving} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
+              {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} حفظ
+            </button>
+          </div>
+        </div>,
+        shell,
+      )}
+    </div>
+  )
+}
