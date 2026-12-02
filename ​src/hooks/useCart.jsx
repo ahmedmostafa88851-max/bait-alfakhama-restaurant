@@ -24,43 +24,59 @@ export function CartProvider({ children }) {
   const [coupon, setCoupon] = useState(() => readJSON(COUPON_KEY, null))
 
   useEffect(() => {
-    try { localStorage.setItem(CART_KEY, JSON.stringify(items)) } catch { /* ignore */ }
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(items))
+    } catch {
+      /* ignore */
+    }
   }, [items])
 
   useEffect(() => {
     try {
       if (coupon) localStorage.setItem(COUPON_KEY, JSON.stringify(coupon))
       else localStorage.removeItem(COUPON_KEY)
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }, [coupon])
 
   const add = useCallback((entry) => {
-    const notes = (entry.notes || '').trim()
-    const key = `${entry.id}:${entry.optionId || 'std'}:${notes}`
+    if (!entry) return
+    const notes = String(entry.notes || '').trim()
+    const optionId = entry.optionId || 'std'
+    const key = `${entry.id}:${optionId}:${notes}`
+    const addQty = Math.max(1, Number(entry.qty) || 1)
+
     setItems((prev) => {
       const found = prev.find((p) => p.key === key)
       if (found) {
-        return prev.map((p) => (p.key === key ? { ...p, qty: p.qty + (entry.qty || 1) } : p))
+        return prev.map((p) => (p.key === key ? { ...p, qty: p.qty + addQty } : p))
       }
-      return [...prev, {
-        key,
-        id: entry.id,
-        name: entry.name,
-        optionId: entry.optionId,
-        optionLabel: entry.optionLabel,
-        price: Number(entry.price) || 0,
-        priceOnRequest: !!entry.priceOnRequest,
-        qty: entry.qty || 1,
-        notes,
-        image: entry.image || '',
-      }]
+      return [
+        ...prev,
+        {
+          key,
+          id: entry.id,
+          name: entry.name || '',
+          optionId,
+          optionLabel: entry.optionLabel || '',
+          price: Math.max(0, Number(entry.price) || 0),
+          priceOnRequest: !!entry.priceOnRequest,
+          qty: addQty,
+          notes,
+          image: entry.image || '',
+        },
+      ]
     })
   }, [])
 
   const setQty = useCallback((key, qty) => {
-    setItems((prev) => prev
-      .map((p) => (p.key === key ? { ...p, qty: Math.max(0, qty) } : p))
-      .filter((p) => p.qty > 0))
+    const nextQty = Math.max(0, Number(qty) || 0)
+    setItems((prev) =>
+      prev
+        .map((p) => (p.key === key ? { ...p, qty: nextQty } : p))
+        .filter((p) => p.qty > 0)
+    )
   }, [])
 
   const remove = useCallback((key) => {
@@ -73,18 +89,31 @@ export function CartProvider({ children }) {
   }, [])
 
   const value = useMemo(() => {
-    const count = items.reduce((s, i) => s + i.qty, 0)
-    const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0)
+    const count = items.reduce((s, i) => s + (Number(i.qty) || 0), 0)
+    const subtotal = items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0)
+
     let discount = 0
-    if (coupon) {
-      discount = coupon.type === 'percent'
-        ? Math.round(subtotal * (Number(coupon.value) || 0)) / 100
-        : Number(coupon.value) || 0
-      discount = Math.min(discount, subtotal)
+    if (coupon && subtotal > 0) {
+      const val = Number(coupon.value) || 0
+      discount =
+        coupon.type === 'percent'
+          ? Math.round((subtotal * val) / 100)
+          : val
+      discount = Math.max(0, Math.min(discount, subtotal))
     }
+
     return {
-      items, count, subtotal, coupon, discount, total: subtotal - discount,
-      add, setQty, remove, clear, setCoupon,
+      items,
+      count,
+      subtotal,
+      coupon,
+      discount,
+      total: Math.max(0, subtotal - discount),
+      add,
+      setQty,
+      remove,
+      clear,
+      setCoupon,
     }
   }, [items, coupon, add, setQty, remove, clear])
 
