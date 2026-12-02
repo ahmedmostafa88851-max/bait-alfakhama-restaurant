@@ -1,0 +1,142 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Minus, Plus, Trash2, Tag, ShoppingBag, ArrowLeft, Check, X } from 'lucide-react'
+import { money } from '../constants'
+import { useCart } from '../hooks/useCart'
+import { useCoupons, findCoupon, useSettings } from '../hooks/useSite'
+
+export default function Cart() {
+  const navigate = useNavigate()
+  const { items, subtotal, discount, coupon, total, count, setQty, remove, setCoupon } = useCart()
+  const { coupons } = useCoupons()
+  const { settings } = useSettings()
+  const [code, setCode] = useState('')
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState(false)
+
+  const apply = () => {
+    const found = findCoupon(coupons, code)
+    if (!found) {
+      setErr(true)
+      setMsg('كود الخصم غير صحيح أو غير مفعّل')
+      return
+    }
+    setErr(false)
+    setCoupon({ code: String(found.code).toUpperCase(), type: found.type || 'percent', value: Number(found.value) || 0 })
+    setMsg(`تم تطبيق خصم ${found.type === 'percent' ? `${found.value}%` : money(found.value)}`)
+    setCode('')
+  }
+
+  if (!items.length) {
+    return (
+      <div className="max-w-2xl mx-auto w-full px-4 pt-16 pb-28 text-center">
+        <div className="mx-auto h-20 w-20 grid place-items-center rounded-full border border-primary/30 bg-primary/10 text-primary">
+          <ShoppingBag size={32} />
+        </div>
+        <h1 className="font-display gold-text text-2xl mt-4">سلتك فاضية</h1>
+        <p className="text-[13px] text-white/45 mt-1.5">ابدأ بتصفح المنيو واختر أطباقك المفضلة من بيت الفخامة.</p>
+        <Link to="/" className="btn-gold inline-flex items-center gap-2 px-5 py-3 mt-5 text-[14px]">
+          تصفح المنيو <ArrowLeft size={16} />
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
+      <div className="flex items-center justify-between mb-3">
+        <h1 className="font-display gold-text text-2xl">سلة الطلبات</h1>
+        <span className="text-[12px] text-white/45">{count} صنف</span>
+      </div>
+
+      <div className="space-y-2">
+        {items.map((it) => (
+          <div key={it.key} className="panel p-3">
+            <div className="flex items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-bold leading-snug">
+                  {it.name}
+                  {it.optionLabel && <span className="text-white/45 font-normal text-[12px]"> — {it.optionLabel}</span>}
+                </div>
+                {it.notes && <div className="text-[11px] text-white/40 mt-0.5">ملاحظات: {it.notes}</div>}
+                <div className="text-[12px] text-primary font-extrabold mt-1">
+                  {it.price > 0 ? money(it.price * it.qty) : 'السعر عند التأكيد'}
+                </div>
+              </div>
+              <div className="flex flex-col items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 rounded-lg border border-white/12 bg-white/[0.03] p-0.5">
+                  <button onClick={() => setQty(it.key, it.qty - 1)} className="h-7 w-7 grid place-items-center rounded-md text-white/70 hover:bg-white/10" aria-label="تقليل">
+                    <Minus size={14} />
+                  </button>
+                  <span className="min-w-6 text-center text-[13px] font-extrabold">{it.qty}</span>
+                  <button onClick={() => setQty(it.key, it.qty + 1)} className="h-7 w-7 grid place-items-center rounded-md text-white/70 hover:bg-white/10" aria-label="زيادة">
+                    <Plus size={14} />
+                  </button>
+                </div>
+                <button onClick={() => remove(it.key)} className="text-[11px] text-rose-300/70 hover:text-rose-300 inline-flex items-center gap-1">
+                  <Trash2 size={12} /> حذف
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* كود الخصم */}
+      <div className="panel p-3 mt-3">
+        <div className="flex items-center gap-1.5 mb-2 text-[12px] font-bold text-white/60">
+          <Tag size={14} className="text-primary" /> كود الخصم
+        </div>
+        {coupon ? (
+          <div className="flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-2">
+            <div className="flex items-center gap-2 text-[13px] font-bold text-emerald-300">
+              <Check size={15} /> {coupon.code} — خصم {coupon.type === 'percent' ? `${coupon.value}%` : money(coupon.value)}
+            </div>
+            <button onClick={() => { setCoupon(null); setMsg(''); setErr(false) }} className="text-white/50 hover:text-white" aria-label="إزالة">
+              <X size={16} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <input
+              className="field flex-1"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="اكتب الكود هنا"
+            />
+            <button onClick={apply} className="btn-ghost px-4 text-[13px] font-bold">تطبيق</button>
+          </div>
+        )}
+        {msg && <p className={`text-[11.5px] mt-1.5 ${err ? 'text-rose-300' : 'text-emerald-300'}`}>{msg}</p>}
+      </div>
+
+      {/* الإجماليات */}
+      <div className="panel p-3.5 mt-3 space-y-1.5 text-[13px]">
+        <div className="flex justify-between text-white/60">
+          <span>المجموع الفرعي</span><span>{money(subtotal)}</span>
+        </div>
+        {discount > 0 && (
+          <div className="flex justify-between text-emerald-300">
+            <span>الخصم</span><span>-{money(discount)}</span>
+          </div>
+        )}
+        <div className="flex justify-between text-white/40">
+          <span>رسوم التوصيل</span><span>{money(0)}</span>
+        </div>
+        <p className="text-[10.5px] text-white/30">{settings?.deliveryNote}</p>
+        <div className="h-px bg-white/10 my-1" />
+        <div className="flex justify-between items-center">
+          <span className="font-bold">الإجمالي</span>
+          <span className="text-lg font-extrabold gold-text">{money(total)}</span>
+        </div>
+      </div>
+
+      <button onClick={() => navigate('/checkout')} className="btn-gold w-full py-3.5 mt-3 text-[15px]">
+        إتمام الطلب
+      </button>
+      <Link to="/" className="block text-center text-[12px] text-white/40 mt-3 hover:text-primary">
+        إضافة أصناف أخرى
+      </Link>
+    </div>
+  )
+}

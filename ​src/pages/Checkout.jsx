@@ -1,0 +1,261 @@
+import { useState } from 'react'
+import { useNavigate, Link } from 'react-router-dom'
+import { Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check } from 'lucide-react'
+import { db } from '../lib/db'
+import { maps } from '../lib/maps'
+import MapView from '../components/MapView'
+import { money, PAYMENT_LABEL } from '../constants'
+import { useCart } from '../hooks/useCart'
+import { useSettings } from '../hooks/useSite'
+
+function newId() {
+  return `ord_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+}
+
+export default function Checkout() {
+  const navigate = useNavigate()
+  const { items, subtotal, discount, coupon, total, clear } = useCart()
+  const { settings } = useSettings()
+
+  const [orderType, setOrderType] = useState('delivery')
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [district, setDistrict] = useState('')
+  const [street, setStreet] = useState('')
+  const [payment, setPayment] = useState('cash')
+  const [notes, setNotes] = useState('')
+  const [location, setLocation] = useState(null)
+  const [gpsBusy, setGpsBusy] = useState(false)
+  const [gpsErr, setGpsErr] = useState('')
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+
+  const deliveryFee = orderType === 'delivery' ? Number(settings?.deliveryFee) || 0 : 0
+  const grandTotal = total + deliveryFee
+
+  if (!items.length) {
+    return (
+      <div className="max-w-md mx-auto w-full px-4 pt-16 pb-28 text-center">
+        <h1 className="font-display gold-text text-2xl">سلتك فاضية</h1>
+        <p className="text-[13px] text-white/45 mt-2">أضف أصنافًا من المنيو قبل إتمام الطلب.</p>
+        <Link to="/" className="btn-gold inline-flex px-5 py-3 mt-5 text-[14px]">تصفح المنيو</Link>
+      </div>
+    )
+  }
+
+  const grabLocation = async () => {
+    setGpsBusy(true)
+    setGpsErr('')
+    try {
+      const pos = await maps.getCurrentLocation()
+      if (pos && typeof pos.lat === 'number') {
+        setLocation({
+          lat: pos.lat,
+          lng: pos.lng,
+          link: `https://www.google.com/maps?q=${pos.lat},${pos.lng}`,
+        })
+      } else {
+        setGpsErr('لم نتمكن من قراءة موقعك. تأكد من السماح بالوصول للموقع.')
+      }
+    } catch {
+      setGpsErr('لم نتمكن من تحديد موقعك. يمكنك كتابة العنوان يدويًا.')
+    } finally {
+      setGpsBusy(false)
+    }
+  }
+
+  const normalizePhone = (raw) => {
+    let d = String(raw).replace(/[^\d]/g, '')
+    if (d.startsWith('966')) d = `0${d.slice(3)}`
+    return d
+  }
+
+  const submit = async () => {
+    setError('')
+    const cleanPhone = normalizePhone(phone)
+    if (!name.trim()) return setError('الرجاء كتابة الاسم')
+    if (!/^05\d{8}$/.test(cleanPhone)) return setError('رقم الجوال غير صحيح — اكتبه بصيغة 05xxxxxxxx')
+    if (orderType === 'delivery' && !district.trim()) return setError('الرجاء كتابة الحي')
+    if (orderType === 'delivery' && !street.trim()) return setError('الرجاء كتابة الشارع أو رقم المبنى')
+
+    setSending(true)
+    const id = newId()
+    const orderNo = String(Date.now()).slice(-5)
+    const orderItems = items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      optionLabel: i.optionLabel,
+      price: i.price,
+      qty: i.qty,
+      notes: i.notes || '',
+    }))
+    const addr = orderType === 'delivery'
+      ? { district: district.trim(), street: street.trim() }
+      : null
+    const payload = {
+      orderNo,
+      orderNumber: orderNo,
+      status: 'جديد',
+      orderType,
+      // الشكل المتداخل (يستخدمه التطبيق والرسائل)
+      customer: { name: name.trim(), phone: cleanPhone },
+      address: addr,
+      location: location || null,
+      payment,
+      paymentLabel: PAYMENT_LABEL[payment],
+      items: orderItems,
+      subtotal,
+      discount: discount || 0,
+      couponCode: coupon?.code || '',
+      deliveryFee,
+      total: grandTotal,
+      notes: notes.trim(),
+      // حقول مسطّحة للقراءة المباشرة من لوحة الإدارة والتقارير والفلترة
+      customerName: name.trim(),
+      customerPhone: cleanPhone,
+      district: addr?.district || '',
+      street: addr?.street || '',
+      neighborhood: addr?.district || '',
+      addressLine: addr ? `${addr.district} — ${addr.street}` : '',
+      paymentMethod: PAYMENT_LABEL[payment],
+      totalAmount: grandTotal,
+      itemsCount: orderItems.reduce((n, i) => n + (Number(i.qty) || 0), 0),
+      itemsSummary: orderItemsSummary(orderItems),
+    }
+
+    try {
+      await db.insertShared('orders', payload, id, {
+        groupId: 'key:orders',
+        visibleTo: 'creator-and-admin',
+        writableBy: 'admins',
+      })
+      clear()
+      navigate(`/order/${id}`, { replace: true })
+    } catch (e) {
+      setError(e?.say || 'تعذر إرسال الطلب. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.')
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
+      <h1 className="font-display gold-text text-2xl mb-3">إتمام الطلب</h1>
+
+      {/* نوع الطلب */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          onClick={() => setOrderType('delivery')}
+          className={`panel p-3 flex flex-col items-center gap-1 transition ${
+            orderType === 'delivery' ? 'border-primary/70 bg-primary/10' : ''
+          }`}
+        >
+          <Bike size={20} className={orderType === 'delivery' ? 'text-primary' : 'text-white/40'} />
+          <span className="text-[12.5px] font-bold">توصيل للمنزل</span>
+          <span className="text-[10px] text-white/40">{money(settings?.deliveryFee)} • {settings?.deliveryTime}</span>
+        </button>
+        <button
+          onClick={() => setOrderType('pickup')}
+          className={`panel p-3 flex flex-col items-center gap-1 transition ${
+            orderType === 'pickup' ? 'border-primary/70 bg-primary/10' : ''
+          }`}
+        >
+          <Store size={20} className={orderType === 'pickup' ? 'text-primary' : 'text-white/40'} />
+          <span className="text-[12.5px] font-bold">استلام من المطعم</span>
+          <span className="text-[10px] text-white/40">بدون رسوم • {settings?.pickupTime}</span>
+        </button>
+      </div>
+
+      {/* بيانات العميل */}
+      <div className="panel p-3.5 mt-3 space-y-2.5">
+        <div className="text-[12px] font-bold text-white/55">بيانات العميل</div>
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم الكامل" />
+        <input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="رقم الجوال (05xxxxxxxx)" inputMode="tel" />
+
+        {orderType === 'delivery' && (
+          <>
+            <input className="field" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="الحي" />
+            <input className="field" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="الشارع / رقم المبنى / علامة مميزة" />
+
+            <button
+              onClick={grabLocation}
+              disabled={gpsBusy}
+              className="btn-ghost w-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2"
+            >
+              {gpsBusy ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+              {gpsBusy ? 'جاري تحديد الموقع...' : location ? 'تحديث موقعي الحالي GPS' : 'تحديد موقعي الحالي GPS'}
+            </button>
+            {gpsErr && <p className="text-[11.5px] text-rose-300">{gpsErr}</p>}
+
+            {location && (
+              <div className="rounded-xl overflow-hidden border border-primary/25">
+                <MapView
+                  center={[location.lat, location.lng]}
+                  zoom={15}
+                  markers={[{ lat: location.lat, lng: location.lng, label: 'موقعك', popup: 'موقع التوصيل' }]}
+                  className="h-36 w-full"
+                />
+                <div className="flex items-center gap-1.5 bg-primary/10 px-2.5 py-1.5 text-[11px] text-primary">
+                  <Check size={13} /> تم إرفاق رابط خرائط جوجل مع الطلب
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* طريقة الدفع */}
+      <div className="panel p-3.5 mt-3 space-y-2">
+        <div className="text-[12px] font-bold text-white/55">طريقة الدفع</div>
+        {[
+          { key: 'cash', label: 'الدفع عند الاستلام كاش', icon: Wallet },
+          { key: 'card', label: 'مدى / شبكة عند الاستلام', icon: CreditCard },
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            onClick={() => setPayment(key)}
+            className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-right transition ${
+              payment === key ? 'border-primary/70 bg-primary/12' : 'border-white/10 bg-white/[0.03]'
+            }`}
+          >
+            <Icon size={17} className={payment === key ? 'text-primary' : 'text-white/40'} />
+            <span className="flex-1 text-[13px] font-bold">{label}</span>
+            <span className={`h-[18px] w-[18px] rounded-full border grid place-items-center ${
+              payment === key ? 'border-primary bg-primary' : 'border-white/30'
+            }`}>
+              {payment === key && <Check size={12} className="text-[#1a1407]" strokeWidth={3} />}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* ملاحظات */}
+      <div className="panel p-3.5 mt-3">
+        <div className="text-[12px] font-bold text-white/55 mb-1.5">ملاحظات عامة على الطلب</div>
+        <textarea className="field" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="أي تعليمات إضافية للمطعم أو للمندوب" />
+      </div>
+
+      {/* الملخص */}
+      <div className="panel p-3.5 mt-3 space-y-1.5 text-[13px]">
+        <div className="flex justify-between text-white/60"><span>المجموع الفرعي</span><span>{money(subtotal)}</span></div>
+        {discount > 0 && <div className="flex justify-between text-emerald-300"><span>الخصم {coupon?.code ? `(${coupon.code})` : ''}</span><span>-{money(discount)}</span></div>}
+        {orderType === 'delivery' && <div className="flex justify-between text-white/60"><span>رسوم التوصيل</span><span>{money(deliveryFee)}</span></div>}
+        <div className="h-px bg-white/10 my-1" />
+        <div className="flex justify-between items-center">
+          <span className="font-bold">الإجمالي</span>
+          <span className="text-lg font-extrabold gold-text">{money(grandTotal)}</span>
+        </div>
+      </div>
+
+      {error && (
+        <p className="mt-3 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-200">{error}</p>
+      )}
+
+      <button onClick={submit} disabled={sending} className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2">
+        {sending ? (<><Loader2 size={18} className="animate-spin" /> جاري إرسال الطلب...</>) : 'تأكيد وإرسال الطلب'}
+      </button>
+      <p className="text-center text-[10.5px] text-white/30 mt-2 flex items-center justify-center gap-1">
+        <MapPin size={11} /> سنرسل تفاصيل الطلب للمطعم ونعرض لك حالة الطلب مباشرة
+      </p>
+    </div>
+  )
+}
