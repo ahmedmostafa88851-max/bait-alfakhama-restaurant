@@ -34,6 +34,8 @@ function SideNav() {
     { to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck },
   ]
 
+  const addressText = settings?.address || BRAND?.address || ''
+
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 border-l border-primary/15 bg-[#0a0a0d] px-3 py-5 overflow-y-auto">
       <div className="px-2 mb-2">
@@ -48,7 +50,9 @@ function SideNav() {
           end={end}
           className={({ isActive }) =>
             `flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors ${
-              isActive ? 'bg-primary/12 text-primary border border-primary/30' : 'text-white/50 border border-transparent hover:text-white/80 hover:bg-white/[0.04]'
+              isActive
+                ? 'bg-primary/12 text-primary border border-primary/30'
+                : 'text-white/50 border border-transparent hover:text-white/80 hover:bg-white/[0.04]'
             }`
           }
         >
@@ -75,9 +79,11 @@ function SideNav() {
             </a>
           ))}
         </div>
-        <p className="text-[10px] text-white/25 mt-3 leading-relaxed">
-          {settings?.address}
-        </p>
+        {addressText && (
+          <p className="text-[10px] text-white/25 mt-3 leading-relaxed">
+            {addressText}
+          </p>
+        )}
       </div>
     </aside>
   )
