@@ -133,9 +133,13 @@ installStorageNotice()
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
     window.navigator.standalone === true
 
+  const safeHeaders = typeof getAuthHeaders === 'function'
+    ? getAuthHeaders({ 'Content-Type': 'application/json' })
+    : { 'Content-Type': 'application/json' }
+
   fetch(`${base}/api/app/${projectId}/session`, {
     method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    headers: safeHeaders,
     body: JSON.stringify({ isStandalone, isMobile, isIOS }),
   }).catch(() => {})
 })()
@@ -210,4 +214,57 @@ function showUpdatePill(onRefresh, onDismiss) {
 
 // Native shell (Capacitor): the same app code ships inside the Android/iOS
 // shell, where the web SW/caching machinery must stay off (the OTA updater
-// owns bundle freshness there) and
+// owns bundle freshness there) and the updater needs a boot heartbeat —
+// without notifyAppReady() within its timeout, @capgo/capacitor-updater
+// rolls the bundle back (that's the crash watchdog, so only call it once
+// the module graph actually evaluated). No-op everywhere else: on the web
+// `window.Capacitor` doesn't exist.
+const IS_NATIVE_SHELL = (() => {
+  try { return !!window.Capacitor?.isNativePlatform?.() } catch { return false }
+})()
+if (IS_NATIVE_SHELL) {
+  setTimeout(() => {
+    try { window.Capacitor?.Plugins?.CapacitorUpdater?.notifyAppReady?.() } catch { /* ignore */ }
+  }, 0)
+  // Google OAuth deep-link return: the system browser (Custom Tab) finishes
+  // the flow at /auth/app-callback, which redirects to
+  // {applicationId}://auth#wk_code=… — Android routes that intent back here
+  // and the App plugin surfaces it as appUrlOpen. Exchange exactly like the
+  // web #wk_code boot path (exchangeWkCode is hoisted from below). Guarded
+  // end-to-end: on binaries without the App/Browser plugins this whole block
+  // is a no-op and the auth modal shows its update hint instead.
+  try {
+    window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', (event) => {
+      try {
+        const m = String(event?.url || '').match(/[#&?]wk_code=([^&]+)/)
+        if (!m) return
+        try {
+          const closing = window.Capacitor.Plugins.Browser?.close?.()
+          if (closing && typeof closing.catch === 'function') closing.catch(() => {})
+        } catch { /* Browser.close is a no-op on Android Custom Tabs */ }
+        exchangeWkCode(decodeURIComponent(m[1]))
+      } catch { /* never let an auth return break the running app */ }
+    })
+  } catch { /* plugin absent (old binary) */ }
+}
+
+// Register Service Worker (skip in iframe / preview mode, and in the native
+// shell — see above)
+try {
+  if ('serviceWorker' in navigator && window.self === window.top && !IS_NATIVE_SHELL) {
+    window.addEventListener('load', () => {
+      // Capture before registration — false on first visit, true on return visits
+      let isFirstInstall = !navigator.serviceWorker.controller
+      let refreshing = false
+
+      // When a new SW takes over (skipWaiting + clients.claim in sw.js), get
+      // the visitor onto the latest published version WITHOUT yanking the page
+      // out from under them: reloading while visible destroys in-progress
+      // state (half-typed forms/orders). Hidden → reload immediately (the
+      // reload is invisible). Visible → show a tap-to-refresh pill and reload
+      // on the NEXT visibilitychange→hidden. `refreshing` makes this fire at
+      // most once per page load (guards reload loops when publishes stack).
+      // Skip the first controllerchange which is the initial SW install.
+      // A page opened after a publish already IS that publish (navigations go
+      // to the network first
+ 
