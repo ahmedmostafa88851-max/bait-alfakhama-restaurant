@@ -1,0 +1,39 @@
+{
+  "collections": {
+    "orders": {
+      "create": { "by": "anyone", "in": "@key:orders", "require": { "status": "جديد" } },
+      "update": [{ "by": "admins", "fields": ["status"] }],
+      "delete": [{ "by": "owner" }],
+      "history": true
+    },
+    "bookings": {
+      "create": { "by": "anyone", "in": "@key:bookings", "require": { "status": "جديد" } },
+      "update": [{ "by": "admins", "fields": ["status"] }],
+      "delete": [{ "by": "owner" }]
+    },
+    "menu": {
+      "create": { "by": "owner" },
+      "update": [{ "by": "owner", "fields": ["name", "desc", "category", "priceOnRequest", "available", "sort", "options", "image", "imageSize", "badge"] }],
+      "delete": [{ "by": "owner" }]
+    },
+    "banners": {
+      "create": { "by": "owner" },
+      "update": [{ "by": "owner", "fields": ["title", "subtitle", "cta", "type", "image", "overlay", "sort", "active"] }],
+      "delete": [{ "by": "owner" }]
+    },
+    "videos": {
+      "create": { "by": "owner" },
+      "update": [{ "by": "owner", "fields": ["title", "caption", "poster", "videoUrl", "sort", "active"] }],
+      "delete": [{ "by": "owner" }]
+    },
+    "coupons": {
+      "create": { "by": "owner" },
+      "update": [{ "by": "owner", "fields": ["code", "type", "value", "desc", "active"] }],
+      "delete": [{ "by": "owner" }]
+    },
+    "settings": {
+      "update": [{ "by": "owner", "fields": ["restaurantName", "tagline", "isOpen", "deliveryFee", "minOrder", "deliveryTime", "pickupTime", "deliveryNote", "address", "closedMessage", "phones", "whatsapp", "logo", "coverImage", "coverOpacity", "coverPosition", "coverGradient", "categoryImages"] }],
+      "create": { "by": "owner" }
+    }
+  }
+}
