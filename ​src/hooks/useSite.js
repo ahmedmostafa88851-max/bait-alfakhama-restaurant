@@ -28,26 +28,44 @@ export const DEFAULT_SETTINGS = {
 
 export function useSettings() {
   const { data, loading, refetch } = useLiveShared('settings')
-  const found = (data || []).find((r) => r.id === 'site')
+  const found = Array.isArray(data) ? data.find((r) => r && r.id === 'site') : null
+
   const settings = found
     ? {
         ...DEFAULT_SETTINGS,
         ...found,
-        whatsapp: Array.isArray(found.whatsapp) && found.whatsapp.length ? found.whatsapp : DEFAULT_SETTINGS.whatsapp,
-        phones: Array.isArray(found.phones) && found.phones.length ? found.phones : DEFAULT_SETTINGS.phones,
+        whatsapp:
+          Array.isArray(found.whatsapp) && found.whatsapp.length
+            ? found.whatsapp
+            : DEFAULT_SETTINGS.whatsapp,
+        phones:
+          Array.isArray(found.phones) && found.phones.length
+            ? found.phones
+            : DEFAULT_SETTINGS.phones,
+        categoryImages:
+          found.categoryImages && typeof found.categoryImages === 'object'
+            ? { ...DEFAULT_SETTINGS.categoryImages, ...found.categoryImages }
+            : DEFAULT_SETTINGS.categoryImages,
       }
     : DEFAULT_SETTINGS
+
   return { settings, loading, refetch }
 }
 
 const CATEGORY_ORDER = CATEGORIES.map((c) => c.key)
 
+function categoryRank(category) {
+  const idx = CATEGORY_ORDER.indexOf(category)
+  return idx === -1 ? CATEGORY_ORDER.length + 1 : idx
+}
+
 export function sortMenu(rows) {
-  return [...rows].sort((a, b) => {
-    const ca = CATEGORY_ORDER.indexOf(a.category)
-    const cb = CATEGORY_ORDER.indexOf(b.category)
+  const list = Array.isArray(rows) ? rows : []
+  return [...list].sort((a, b) => {
+    const ca = categoryRank(a?.category)
+    const cb = categoryRank(b?.category)
     if (ca !== cb) return ca - cb
-    return (Number(a.sort) || 0) - (Number(b.sort) || 0)
+    return (Number(a?.sort) || 0) - (Number(b?.sort) || 0)
   })
 }
 
@@ -60,16 +78,16 @@ export function useMenu() {
 export function useBanners() {
   const { data, loading } = useLiveShared('banners')
   const rows = (Array.isArray(data) ? data : [])
-    .filter((b) => b.active !== false)
-    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+    .filter((b) => b && b.active !== false)
+    .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
   return { banners: rows, loading }
 }
 
 export function useVideos() {
   const { data, loading, refetch } = useLiveShared('videos')
   const rows = (Array.isArray(data) ? data : [])
-    .filter((v) => v.active !== false && String(v.videoUrl || '').trim())
-    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+    .filter((v) => v && v.active !== false && String(v.videoUrl || '').trim())
+    .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
   return { videos: rows, loading, refetch }
 }
 
@@ -81,7 +99,9 @@ export function useCoupons() {
 export function findCoupon(coupons, code) {
   const wanted = String(code || '').trim().toUpperCase()
   if (!wanted) return null
-  return (coupons || []).find(
-    (c) => c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
-  ) || null
+  return (
+    (Array.isArray(coupons) ? coupons : []).find(
+      (c) => c && c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
+    ) || null
+  )
 }
