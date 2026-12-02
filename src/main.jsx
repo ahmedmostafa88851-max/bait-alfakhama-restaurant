@@ -2,7 +2,6 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
-import { installHostBridge } from './lib/_host-bridge'
 import { installEmbedShims } from './lib/_embed-shims'
 import { setSupabaseToken } from './lib/_supabase-token'
 import { installClientErrorReporting } from './lib/_client-report'
@@ -95,11 +94,6 @@ try { sessionStorage.removeItem('_pr') } catch { /* iframe sandbox */ }
 // Suppress the browser's native PWA install prompt
 window.addEventListener('beforeinstallprompt', (e) => e.preventDefault())
 
-// Bridge share/clipboard requests to the host page when this app is embedded
-// in Whacka Explore. Chromium increasingly blocks these APIs inside sandboxed
-// cross-origin iframes even when the app is otherwise fully trusted.
-installHostBridge()
-
 // Embedded-frame honesty shims (no-op when top-level): surface a notice when
 // the browser suppresses a native confirm()/alert() dialog, and reroute
 // same-tab external links to a new tab instead of letting the sandboxed frame
@@ -114,7 +108,6 @@ installClientErrorReporting()
 // Tell a visitor whose browser blocks site storage why they get signed out on
 // every reopen (identity itself survives the visit via _session-store).
 installStorageNotice()
-
 // ── Record app session for analytics (skip preview/editor mode) ──
 ;(() => {
   const projectId = import.meta.env.VITE_PROJECT_ID
@@ -772,4 +765,3 @@ function exchangeWkCode(code, continueBoot) {
   if (!code) { bootGated(); return }
   exchangeWkCode(code, bootGated)
 })()
- 
