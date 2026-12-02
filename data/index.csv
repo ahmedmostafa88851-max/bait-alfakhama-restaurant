@@ -1,0 +1,8 @@
+﻿collection,file,records,recycle_bin_file,recycle_bin_records
+banners,data/banners.json,5,,0
+config,data/config.json,1,,0
+coupons,data/coupons.json,1,,0
+menu,data/menu.json,50,,0
+orders,data/orders.json,3,,0
+settings,data/settings.json,1,,0
+videos,data/videos.json,1,,0
