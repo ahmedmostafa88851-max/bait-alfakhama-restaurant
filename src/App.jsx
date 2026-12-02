@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { HashRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom'
 import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone } from 'lucide-react'
-import { CartProvider, useCart } from './src/hooks/useCart'
+import { CartProvider, useCart } from '@/hooks/useCart'
 import { useSettings } from './hooks/useSite'
 import { money, BRAND } from './constants'
 import Header from './components/Header'
