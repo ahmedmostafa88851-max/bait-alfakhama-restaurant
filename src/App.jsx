@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { HashRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom'
 import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone } from 'lucide-react'
-import { CartProvider, useCart } from './hooks/useCart'
+import { CartProvider, useCart } from '../src/hooks/useCart'
 import { useSettings } from './hooks/useSite'
 import { money, BRAND } from './constants'
 import Header from './components/Header'
@@ -59,7 +59,6 @@ function SideNav() {
           )}
         </NavLink>
       ))}
-
       {count > 0 && (
         <div className="mt-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2 text-[11.5px] text-primary">
           الإجمالي: {money(subtotal)}
