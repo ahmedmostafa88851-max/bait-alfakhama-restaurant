@@ -202,5 +202,12 @@ function showUpdatePill(onRefresh, onDismiss) {
       // half-filled form) the next time the tab is hidden.
       if (typeof onDismiss === 'function') { try { onDismiss() } catch { /* ignore */ } }
     })
-    pill.append
- 
+    pill.appendChild(refresh)
+    pill.appendChild(dismiss)
+    document.body.appendChild(pill)
+  } catch { /* never let the update affordance break the app */ }
+}
+
+// Native shell (Capacitor): the same app code ships inside the Android/iOS
+// shell, where the web SW/caching machinery must stay off (the OTA updater
+// owns bundle freshness there) and
