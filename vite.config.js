@@ -262,23 +262,16 @@ export default defineConfig({
   cacheDir: './.vite',
   resolve: {
     preserveSymlinks: true,
+    alias: {
+      '@': path.resolve(__dirname, 'src/src'),
+      '@root-src': path.resolve(__dirname, 'src'),
+    },
   },
   server: {
     host: true,
-    // allowedHosts stays Vite's default (this box's addresses and localhost): the
-    // proxy and the checks ask 127.0.0.1, and a public name that resolves here gets
-    // no answer (delivery ledger P106, docs/claude-md/rooms.md).
     hmr: false,
-    // Everything that loads a preview is same-origin with its vite (the editor
-    // through the proxy, the checks directly). Vite's default answers every
-    // loopback origin, and a check loads an app ON loopback, so one app's page
-    // could read another app's source off this box (2026-11-01,
-    // docs/claude-md/browser-fence.md).
     cors: false,
   },
-  // Pre-bundle ALL libraries that generated code may import.
-  // Without this, Vite discovers new imports at runtime, triggers re-optimization,
-  // and invalidates existing chunks — causing 404s in the browser.
   optimizeDeps: {
     include: [
       'react',
@@ -289,12 +282,12 @@ export default defineConfig({
       'date-fns',
       'date-fns/locale',
       'phaser',
-      'three', // games track (2026-09-08): GameCanvas3D imports it — discovered at runtime it would re-optimize and 404 the first preview
+      'three',
       'leaflet',
       'react-leaflet',
       'qrcode.react',
       '@supabase/supabase-js',
-      'html-to-image', // a template dependency since print.send (2026-10-15), so an app may import it; print.send itself draws with its copy in src/lib/_html-to-image (2026-10-27)
+      'html-to-image',
     ],
   },
 })
