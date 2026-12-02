@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://maedat-alfakhama-cmi6.whacka.app/sitemap.xml
