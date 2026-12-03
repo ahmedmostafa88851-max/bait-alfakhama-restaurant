@@ -23,19 +23,20 @@ export default function Booking() {
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
 
-  const numbers = settings?.whatsapp || []
+  const numbers = Array.isArray(settings?.whatsapp) ? settings.whatsapp : []
+  const brandName = settings?.restaurantName || BRAND.name
 
   const buildText = () => {
     const t = TYPES.find((x) => x.key === type)?.label || ''
     return [
-      `*استفسار ${t} — ${BRAND.name}*`,
+      `*استفسار ${t} — ${brandName}*`,
       `النوع: ${t}`,
-      name ? `الاسم: ${name}` : '',
-      phone ? `الجوال: ${phone}` : '',
-      guests ? `عدد الضيوف: ${guests}` : '',
+      name.trim() ? `الاسم: ${name.trim()}` : '',
+      phone.trim() ? `الجوال: ${phone.trim()}` : '',
+      guests.trim() ? `عدد الضيوف: ${guests.trim()}` : '',
       date ? `التاريخ المطلوب: ${date}` : '',
-      place ? `الموقع / الحي: ${place}` : '',
-      notes ? `ملاحظات: ${notes}` : '',
+      place.trim() ? `الموقع / الحي: ${place.trim()}` : '',
+      notes.trim() ? `ملاحظات: ${notes.trim()}` : '',
     ].filter(Boolean).join('\n')
   }
 
@@ -92,6 +93,7 @@ export default function Booking() {
             {numbers.map((n, i) => (
               <button
                 key={n}
+                type="button"
                 onClick={() => share.whatsapp(n, buildText())}
                 className={i === 0
                   ? 'btn-gold w-full py-2.5 text-[13px] flex items-center justify-center gap-2'
@@ -102,7 +104,7 @@ export default function Booking() {
               </button>
             ))}
           </div>
-          <button onClick={() => setSent(false)} className="text-[12px] text-white/40 mt-3 hover:text-primary">
+          <button type="button" onClick={() => setSent(false)} className="text-[12px] text-white/40 mt-3 hover:text-primary">
             تعديل الاستفسار
           </button>
         </div>
@@ -112,6 +114,7 @@ export default function Booking() {
             {TYPES.map((t) => (
               <button
                 key={t.key}
+                type="button"
                 onClick={() => setType(t.key)}
                 className={`panel p-3 text-right transition ${type === t.key ? 'border-primary/70 bg-primary/10' : ''}`}
               >
@@ -142,7 +145,7 @@ export default function Booking() {
             <p className="mt-3 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-200">{error}</p>
           )}
 
-          <button onClick={() => submit(0)} className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2">
+          <button type="button" onClick={() => submit(0)} className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2">
             <MessageCircle size={17} /> اطلب استفسارًا أو احجز الآن
           </button>
           <p className="text-center text-[10.5px] text-white/30 mt-2">
