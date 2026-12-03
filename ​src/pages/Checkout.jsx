@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check } from 'lucide-react'
+import { Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck } from 'lucide-react'
 import { db } from '../lib/db'
+import { auth } from '../lib/auth'
 import { maps } from '../lib/maps'
 import MapView from '../components/MapView'
 import { money, PAYMENT_LABEL, orderItemsSummary } from '../constants'
@@ -17,6 +18,9 @@ export default function Checkout() {
   const { items, subtotal, discount, coupon, total, clear } = useCart()
   const { settings } = useSettings()
 
+  const [user, setUser] = useState(() => {
+    try { return auth.getCurrentUser() } catch { return null }
+  })
   const [orderType, setOrderType] = useState('delivery')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -29,6 +33,18 @@ export default function Checkout() {
   const [gpsErr, setGpsErr] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+
+  useEffect(() => {
+    const unsub = auth.onAuthChange((u) => {
+      setUser(u || null)
+      if (u?.displayName && !name.trim()) {
+        setName(u.displayName)
+      }
+    })
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [name])
 
   const deliveryFee = orderType === 'delivery' ? Number(settings?.deliveryFee) || 0 : 0
   const grandTotal = Math.max(0, (Number(total) || 0) + deliveryFee)
@@ -70,6 +86,52 @@ export default function Checkout() {
     return d
   }
 
+  const saveCustomerProfile = async (activeUser, cleanPhone, addr, orderNo) => {
+    if (!activeUser?.id) return
+    const customerId = `cust_${String(activeUser.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    let previousCount = 0
+    let createdAt = new Date().toISOString()
+
+    try {
+      const existing = await db.getShared('customers', customerId)
+      if (existing) {
+        previousCount = Number(existing.ordersCount) || 0
+        if (existing.createdAt) createdAt = existing.createdAt
+      }
+    } catch {
+      // في حال عدم وجود سجل سابق نكمل بإنشاء سجل جديد
+    }
+
+    const nowIso = new Date().toISOString()
+    const customerRecord = {
+      userId: activeUser.id,
+      email: activeUser.email || '',
+      accountName: activeUser.displayName || '',
+      name: name.trim(),
+      phone: cleanPhone,
+      district: addr?.district || '',
+      street: addr?.street || '',
+      addressLine: addr ? `${addr.district} — ${addr.street}` : '',
+      lastOrderType: orderType,
+      lastOrderNo: orderNo,
+      lastOrderTotal: grandTotal,
+      lastOrderAt: nowIso,
+      ordersCount: previousCount + 1,
+      createdAt,
+      updatedAt: nowIso,
+    }
+
+    try {
+      await db.upsertShared('customers', customerRecord, customerId, {
+        groupId: 'key:customers',
+        visibleTo: 'creator-and-admin',
+        writableBy: 'admins',
+      })
+    } catch {
+      // عدم إيقاف إتمام الطلب في حال تعذر تحديث ملف العميل مؤقتًا
+    }
+  }
+
   const submit = async () => {
     setError('')
     const cleanPhone = normalizePhone(phone)
@@ -79,55 +141,71 @@ export default function Checkout() {
     if (orderType === 'delivery' && !street.trim()) return setError('الرجاء كتابة الشارع أو رقم المبنى')
 
     setSending(true)
-    const id = newId()
-    const orderNo = String(Date.now()).slice(-5)
-    const orderItems = items.map((i) => ({
-      id: i.id,
-      name: i.name,
-      optionLabel: i.optionLabel,
-      price: Number(i.price) || 0,
-      qty: Number(i.qty) || 1,
-      notes: i.notes || '',
-    }))
-    const addr = orderType === 'delivery'
-      ? { district: district.trim(), street: street.trim() }
-      : null
-
-    const payload = {
-      orderNo,
-      orderNumber: orderNo,
-      status: 'جديد',
-      orderType,
-      customer: { name: name.trim(), phone: cleanPhone },
-      address: addr,
-      location: location || null,
-      payment,
-      paymentLabel: PAYMENT_LABEL[payment],
-      items: orderItems,
-      subtotal: Number(subtotal) || 0,
-      discount: Number(discount) || 0,
-      couponCode: coupon?.code || '',
-      deliveryFee,
-      total: grandTotal,
-      notes: notes.trim(),
-      customerName: name.trim(),
-      customerPhone: cleanPhone,
-      district: addr?.district || '',
-      street: addr?.street || '',
-      neighborhood: addr?.district || '',
-      addressLine: addr ? `${addr.district} — ${addr.street}` : '',
-      paymentMethod: PAYMENT_LABEL[payment],
-      totalAmount: grandTotal,
-      itemsCount: orderItems.reduce((n, i) => n + (Number(i.qty) || 0), 0),
-      itemsSummary: orderItemsSummary(orderItems),
-    }
-
     try {
+      let activeUser = user || auth.getCurrentUser()
+      if (!activeUser) {
+        activeUser = await auth.signIn()
+        if (!activeUser) {
+          setError('يلزم تسجيل الدخول أو إنشاء حساب جديد قبل إرسال الطلب لتسجيله في قاعدة العملاء.')
+          setSending(false)
+          return
+        }
+        setUser(activeUser)
+      }
+
+      const id = newId()
+      const orderNo = String(Date.now()).slice(-5)
+      const orderItems = items.map((i) => ({
+        id: i.id,
+        name: i.name,
+        optionLabel: i.optionLabel,
+        price: Number(i.price) || 0,
+        qty: Number(i.qty) || 1,
+        notes: i.notes || '',
+      }))
+      const addr = orderType === 'delivery'
+        ? { district: district.trim(), street: street.trim() }
+        : null
+
+      const payload = {
+        orderNo,
+        orderNumber: orderNo,
+        status: 'جديد',
+        orderType,
+        customerUserId: activeUser.id,
+        customerEmail: activeUser.email || '',
+        customer: { name: name.trim(), phone: cleanPhone, userId: activeUser.id },
+        address: addr,
+        location: location || null,
+        payment,
+        paymentLabel: PAYMENT_LABEL[payment],
+        items: orderItems,
+        subtotal: Number(subtotal) || 0,
+        discount: Number(discount) || 0,
+        couponCode: coupon?.code || '',
+        deliveryFee,
+        total: grandTotal,
+        notes: notes.trim(),
+        customerName: name.trim(),
+        customerPhone: cleanPhone,
+        district: addr?.district || '',
+        street: addr?.street || '',
+        neighborhood: addr?.district || '',
+        addressLine: addr ? `${addr.district} — ${addr.street}` : '',
+        paymentMethod: PAYMENT_LABEL[payment],
+        totalAmount: grandTotal,
+        itemsCount: orderItems.reduce((n, i) => n + (Number(i.qty) || 0), 0),
+        itemsSummary: orderItemsSummary(orderItems),
+      }
+
       await db.insertShared('orders', payload, id, {
         groupId: 'key:orders',
         visibleTo: 'creator-and-admin',
         writableBy: 'admins',
       })
+
+      await saveCustomerProfile(activeUser, cleanPhone, addr, orderNo)
+
       clear()
       navigate(`/order/${id}`, { replace: true })
     } catch (e) {
@@ -139,6 +217,41 @@ export default function Checkout() {
   return (
     <div className="max-w-3xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
       <h1 className="font-display gold-text text-2xl mb-3">إتمام الطلب</h1>
+
+      {/* تنبيه الحساب وقاعدة العملاء */}
+      <div className="panel p-3 mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <UserCheck size={17} className="text-primary shrink-0" />
+          <div className="text-[11.5px] leading-snug">
+            {user ? (
+              <span className="text-emerald-300 font-bold">
+                مسجل بحساب: {user.displayName || user.email || 'حساب عميل'}
+              </span>
+            ) : (
+              <span className="text-white/65">
+                سيُطلب منك تسجيل الدخول أو إنشاء حساب عند تأكيد الطلب لحفظ بياناتك في قاعدة العملاء.
+              </span>
+            )}
+          </div>
+        </div>
+        {!user && (
+          <button
+            type="button"
+            onClick={async () => {
+              setError('')
+              try {
+                const u = await auth.signIn()
+                if (u) setUser(u)
+              } catch {
+                setError('تعذر فتح نافذة تسجيل الحساب الآن.')
+              }
+            }}
+            className="shrink-0 rounded-lg border border-primary/45 bg-primary/12 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/20"
+          >
+            تسجيل / حساب جديد
+          </button>
+        )}
+      </div>
 
       {/* نوع الطلب */}
       <div className="grid grid-cols-2 gap-2">
