@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus, UtensilsCrossed } from 'lucide-react'
 import { itemPriceLabel } from '../constants'
 import ItemSheet from './ItemSheet'
@@ -20,15 +20,23 @@ export default function ItemCard({ item, image }) {
   const [open, setOpen] = useState(false)
   const [broken, setBroken] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const showImage = image && !broken
 
-  const sizeKey = SIZES[item.imageSize] ? item.imageSize : 'normal'
+  useEffect(() => {
+    setBroken(false)
+    setLoaded(false)
+  }, [image, item?.id])
+
+  if (!item) return null
+
+  const showImage = Boolean(image) && !broken
+  const sizeKey = SIZES[item?.imageSize] ? item.imageSize : 'normal'
   const size = SIZES[sizeKey]
   const isWide = sizeKey === 'wide'
 
   return (
     <>
       <button
+        type="button"
         onClick={() => setOpen(true)}
         className={`group panel overflow-hidden text-right flex hover:border-primary/45 transition-colors active:scale-[0.99] ${size.span} ${
           isWide ? 'flex-row items-stretch' : 'flex-col'
@@ -44,7 +52,7 @@ export default function ItemCard({ item, image }) {
               {!loaded && <div className="absolute inset-0 bg-gradient-to-br from-[#242014] to-[#0c0c10] animate-pulse" />}
               <img
                 src={image}
-                alt={item.name}
+                alt={item.name || ''}
                 loading="lazy"
                 onLoad={() => setLoaded(true)}
                 className={`h-full w-full ${FIT[sizeKey]} object-center brightness-[1.12] saturate-[1.08] transition-transform duration-500 group-hover:scale-[1.05] ${loaded ? 'opacity-100' : 'opacity-0'}`}
@@ -57,7 +65,6 @@ export default function ItemCard({ item, image }) {
               <UtensilsCrossed size={30} />
             </div>
           )}
-          {/* لمسة خفيفة جدًا أسفل الصورة فقط — الصورة تبقى مشرقة وواضحة */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/25 to-transparent" />
           <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-t-[inherit]" />
           {item.priceOnRequest && (
