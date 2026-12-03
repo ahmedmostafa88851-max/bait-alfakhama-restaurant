@@ -95,6 +95,7 @@ function SignInCard() {
           كلمة المرور لوحدها لا تكفي لحماية بيانات عملائك.
         </p>
         <button
+          type="button"
           onClick={async () => {
             setBusy(true)
             try { await auth.signIn() } finally { setBusy(false) }
@@ -152,6 +153,7 @@ export default function Admin() {
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
+            type="button"
             onClick={() => setTab(key)}
             className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold whitespace-nowrap ${
               tab === key ? 'border-primary bg-primary/15 text-primary' : 'border-white/12 text-white/45'
