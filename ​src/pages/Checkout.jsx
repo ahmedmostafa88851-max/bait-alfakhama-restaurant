@@ -4,7 +4,7 @@ import { Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check } f
 import { db } from '../lib/db'
 import { maps } from '../lib/maps'
 import MapView from '../components/MapView'
-import { money, PAYMENT_LABEL } from '../constants'
+import { money, PAYMENT_LABEL, orderItemsSummary } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
 
@@ -31,7 +31,7 @@ export default function Checkout() {
   const [sending, setSending] = useState(false)
 
   const deliveryFee = orderType === 'delivery' ? Number(settings?.deliveryFee) || 0 : 0
-  const grandTotal = total + deliveryFee
+  const grandTotal = Math.max(0, (Number(total) || 0) + deliveryFee)
 
   if (!items.length) {
     return (
@@ -65,7 +65,7 @@ export default function Checkout() {
   }
 
   const normalizePhone = (raw) => {
-    let d = String(raw).replace(/[^\d]/g, '')
+    let d = String(raw || '').replace(/[^\d]/g, '')
     if (d.startsWith('966')) d = `0${d.slice(3)}`
     return d
   }
@@ -85,32 +85,31 @@ export default function Checkout() {
       id: i.id,
       name: i.name,
       optionLabel: i.optionLabel,
-      price: i.price,
-      qty: i.qty,
+      price: Number(i.price) || 0,
+      qty: Number(i.qty) || 1,
       notes: i.notes || '',
     }))
     const addr = orderType === 'delivery'
       ? { district: district.trim(), street: street.trim() }
       : null
+
     const payload = {
       orderNo,
       orderNumber: orderNo,
       status: 'جديد',
       orderType,
-      // الشكل المتداخل (يستخدمه التطبيق والرسائل)
       customer: { name: name.trim(), phone: cleanPhone },
       address: addr,
       location: location || null,
       payment,
       paymentLabel: PAYMENT_LABEL[payment],
       items: orderItems,
-      subtotal,
-      discount: discount || 0,
+      subtotal: Number(subtotal) || 0,
+      discount: Number(discount) || 0,
       couponCode: coupon?.code || '',
       deliveryFee,
       total: grandTotal,
       notes: notes.trim(),
-      // حقول مسطّحة للقراءة المباشرة من لوحة الإدارة والتقارير والفلترة
       customerName: name.trim(),
       customerPhone: cleanPhone,
       district: addr?.district || '',
@@ -132,7 +131,7 @@ export default function Checkout() {
       clear()
       navigate(`/order/${id}`, { replace: true })
     } catch (e) {
-      setError(e?.say || 'تعذر إرسال الطلب. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.')
+      setError(e?.say || e?.message || 'تعذر إرسال الطلب. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.')
       setSending(false)
     }
   }
@@ -144,6 +143,7 @@ export default function Checkout() {
       {/* نوع الطلب */}
       <div className="grid grid-cols-2 gap-2">
         <button
+          type="button"
           onClick={() => setOrderType('delivery')}
           className={`panel p-3 flex flex-col items-center gap-1 transition ${
             orderType === 'delivery' ? 'border-primary/70 bg-primary/10' : ''
@@ -154,6 +154,7 @@ export default function Checkout() {
           <span className="text-[10px] text-white/40">{money(settings?.deliveryFee)} • {settings?.deliveryTime}</span>
         </button>
         <button
+          type="button"
           onClick={() => setOrderType('pickup')}
           className={`panel p-3 flex flex-col items-center gap-1 transition ${
             orderType === 'pickup' ? 'border-primary/70 bg-primary/10' : ''
@@ -177,6 +178,7 @@ export default function Checkout() {
             <input className="field" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="الشارع / رقم المبنى / علامة مميزة" />
 
             <button
+              type="button"
               onClick={grabLocation}
               disabled={gpsBusy}
               className="btn-ghost w-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2"
@@ -212,6 +214,7 @@ export default function Checkout() {
         ].map(({ key, label, icon: Icon }) => (
           <button
             key={key}
+            type="button"
             onClick={() => setPayment(key)}
             className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-right transition ${
               payment === key ? 'border-primary/70 bg-primary/12' : 'border-white/10 bg-white/[0.03]'
@@ -250,7 +253,7 @@ export default function Checkout() {
         <p className="mt-3 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-200">{error}</p>
       )}
 
-      <button onClick={submit} disabled={sending} className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2">
+      <button type="button" onClick={submit} disabled={sending} className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2">
         {sending ? (<><Loader2 size={18} className="animate-spin" /> جاري إرسال الطلب...</>) : 'تأكيد وإرسال الطلب'}
       </button>
       <p className="text-center text-[10.5px] text-white/30 mt-2 flex items-center justify-center gap-1">
