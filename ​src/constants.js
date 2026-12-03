@@ -119,13 +119,11 @@ export const IMAGE_CREDITS = [
   '2SIF', 'salahgraphic', 'moerschy', 'RitaE',
 ]
 
-// أحجام الدجاج الأساسية (تُستخدم كقيمة افتراضية وللعرض المختصر في شريط الأقسام)
 export const CHICKEN_BASE_SIZES = [
   { id: 'full', label: 'حبة دجاج سادة', note: '', price: 30, group: 'size' },
   { id: 'half', label: 'نصف دجاج سادة', note: '', price: 15, group: 'size' },
 ]
 
-// خيارات الرز — بالترتيب المعتمد والأسعار (تُضاف على سعر الطبق)
 export const RICE_CHOICES = [
   { id: 'rice_basmati', label: 'رز بشاور', note: '', price: 7, group: 'choice' },
   { id: 'rice_mandi', label: 'رز مندي', note: '', price: 7, group: 'choice' },
@@ -134,12 +132,10 @@ export const RICE_CHOICES = [
   { id: 'rice_matlotha_mandi', label: 'رز مثلوثة مندي', note: '', price: 9, group: 'choice' },
 ]
 
-// «بدون رز» — يظهر في قسم اللحوم فقط، مع تنبيه (لحفظ النعمة)
 export const NO_RICE_CHOICE = {
   id: 'rice_none', label: 'بدون رز', note: 'لحفظ النعمة', price: 0, group: 'choice',
 }
 
-// إضافات جانبية ثابتة تظهر داخل نافذة تفاصيل الصنف فقط (اختيار متعدد)
 export const SIDE_EXTRAS = [
   { id: 'side_onion', label: 'كشنة بصل', price: 3 },
   { id: 'side_sauce', label: 'دقة / صوص حار', price: 3 },
@@ -149,11 +145,6 @@ export const SIDE_EXTRAS = [
   { id: 'side_dessert_large', label: 'حلى كبير', price: 6 },
 ]
 
-// الأقسام التي تظهر فيها الإضافات الجانبية، وما يظهر داخل كل قسم
-// المشويات: كل الإضافات (كشنة، صوص، إيدام، حلى صغير وكبير)
-// الإيدامات: بدون «إيدام صغير/كبير» (لأنها من نفس القسم) مع إضافة الحلى
-// الحلويات: بدون أي إضافات إطلاقًا
-// العصائر: بدون أي إضافات مالحة
 export const SIDE_EXTRAS_BY_CATEGORY = {
   chicken: ['side_onion', 'side_sauce', 'side_idam_small', 'side_idam_large', 'side_dessert_small', 'side_dessert_large'],
   meat: ['side_onion', 'side_sauce', 'side_idam_small', 'side_idam_large', 'side_dessert_small', 'side_dessert_large'],
@@ -165,16 +156,12 @@ export const SIDE_EXTRAS_BY_CATEGORY = {
 
 export const SIDE_EXTRAS_CATEGORIES = Object.keys(SIDE_EXTRAS_BY_CATEGORY)
 
-// أقسام لا تظهر فيها أي إضافات محفوظة داخل الصنف (حلويات)
 export const NO_ADDONS_CATEGORIES = ['desserts']
 
-// كلمات تدل على إضافة مالحة — تُخفى في العصائر
 export const SAVORY_EXTRA_WORDS = ['كشنة', 'بصل', 'إيدام', 'صوص', 'حار', 'دقة', 'مخلل', 'سلطة']
 
-// الأقسام التي تُخفي الإضافات المالحة المحفوظة داخل الصنف
 export const NO_SAVORY_ADDONS_CATEGORIES = ['drinks']
 
-// رز مجاني مع اللحوم (بدون أي زيادة على سعر الطبق)
 export const FREE_RICE_CATEGORIES = ['meat']
 
 export function sideExtrasFor(category) {
@@ -188,7 +175,6 @@ export function isSavoryExtra(opt) {
   return SAVORY_EXTRA_WORDS.some((w) => t.includes(w))
 }
 
-// الإضافات المحفوظة داخل الصنف بعد تطبيق قواعد القسم
 export function visibleExtraOptions(category, options) {
   const list = options || []
   if (NO_ADDONS_CATEGORIES.includes(category)) return []
@@ -232,7 +218,6 @@ export function optionPrice(opt) {
   return Number(opt?.price) || 0
 }
 
-// اختصارات أسماء الأحجام الطويلة في بطاقة المنيو (الاسم الكامل يظهر داخل صفحة الصنف)
 const SHORT_SIZE_LABEL = {
   'حبة دجاج سادة': 'حبة',
   'نصف دجاج سادة': 'نصف حبة',
@@ -258,9 +243,6 @@ export function formatDate(iso) {
   }
 }
 
-// تطبيع صف الطلب: يقبل الشكل المتداخل (customer / address) والشكل المسطّح
-// (customerName / customerPhone / district / street / paymentMethod / totalAmount)
-// فيظهر الطلب في لوحة الإدارة أياً كان مصدره.
 export function orderView(raw) {
   const o = raw || {}
   const customer = o.customer || {}
@@ -291,8 +273,9 @@ export function orderItemsSummary(items) {
 }
 
 export function buildOrderMessage(order, settings) {
+  const brandName = settings?.restaurantName || BRAND.name
   const lines = []
-  lines.push(`*طلب جديد من ${BRAND.name}*`)
+  lines.push(`*طلب جديد من ${brandName}*`)
   lines.push(`رقم الطلب: ${order.orderNo}`)
   lines.push(`نوع الطلب: ${ORDER_TYPE_LABEL[order.orderType] || order.orderType}`)
   lines.push('')
