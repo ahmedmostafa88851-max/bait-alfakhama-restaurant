@@ -13,7 +13,7 @@ import { popMagicKey, fetchGateStatus, submitGateCode, clearGateToken, gateSeedI
 import { sdkFetch } from './lib/_fetch'
 import { brandingHidden, brandingKnown, onBrandingChange, refreshBranding } from './lib/_branding'
 import { parseOAuthReturnHash } from './lib/_oauth-return'
-import { resolveFaceLang, onFaceLangChange } from './lib/_lang.js'
+import { resolveFaceLang, onFaceLangChange } from './lib/_lang'
 import { onIdentityChange, identityAccountEpoch } from './lib/_identity-change'
 import { pagePublish, askWorkerPublish, isSamePublish } from './lib/_update-check'
 import GateLock from './components/GateLock'
