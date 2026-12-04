@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { HashRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom'
-import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone } from 'lucide-react'
+import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
 import { CartProvider, useCart } from './hooks/useCart'
 import { useSettings } from './hooks/useSite'
 import { money, BRAND } from './constants'
@@ -26,6 +26,9 @@ function ScrollReset({ scrollRef }) {
 function SideNav() {
   const { count, subtotal } = useCart()
   const { settings } = useSettings()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+
   const links = [
     { to: '/', label: 'الرئيسية والمنيو', icon: Home, end: true },
     { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
@@ -35,6 +38,19 @@ function SideNav() {
   ]
 
   const addressText = settings?.address || BRAND?.address || ''
+
+  const goVideos = () => {
+    const jump = () => {
+      const el = document.getElementById('buffet-videos')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    if (pathname === '/') {
+      jump()
+    } else {
+      navigate('/')
+      setTimeout(jump, 140)
+    }
+  }
 
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 border-l border-primary/15 bg-[#0a0a0d] px-3 py-5 overflow-y-auto">
@@ -64,9 +80,18 @@ function SideNav() {
         </NavLink>
       ))}
 
+      <button
+        type="button"
+        onClick={goVideos}
+        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-bold text-white/50 border border-transparent hover:text-primary hover:bg-primary/8 transition-colors text-right"
+      >
+        <Video size={16} />
+        <span className="flex-1">فيديو البوفيهات</span>
+      </button>
+
       {count > 0 && (
-        <div className="mt-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2 text-[11.5px] text-primary">
-          الإجمالي: {money(subtotal)}
+        <div className="mt-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2 text-[11.5px] font-bold text-primary">
+          إجمالي السلة: {money(subtotal)}
         </div>
       )}
 
@@ -91,12 +116,13 @@ function SideNav() {
 
 function Shell() {
   const scrollRef = useRef(null)
+  const { settings } = useSettings()
 
   useEffect(() => {
     document.documentElement.lang = 'ar'
     document.documentElement.dir = 'rtl'
-    document.title = 'مطاعم بيت الفخامة'
-  }, [])
+    document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
+  }, [settings?.restaurantName])
 
   return (
     <div className="h-full flex flex-col bg-[#08080a] text-[#f3ecdd]">
