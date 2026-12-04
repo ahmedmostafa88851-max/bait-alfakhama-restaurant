@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import SmartImage from './SmartImage'
 
 const FALLBACK_BANNERS = [
   {
@@ -38,7 +39,6 @@ function textScrim(b) {
 export default function PromoSlider({ banners }) {
   const slides = banners && banners.length ? banners : FALLBACK_BANNERS
   const [index, setIndex] = useState(0)
-  const [broken, setBroken] = useState({})
   const navigate = useNavigate()
   const timer = useRef(null)
 
@@ -47,11 +47,13 @@ export default function PromoSlider({ banners }) {
   }, [slides.length, index])
 
   useEffect(() => {
+    if (slides.length <= 1) return
+    clearInterval(timer.current)
     timer.current = setInterval(() => {
       setIndex((i) => (i + 1) % slides.length)
     }, 5500)
     return () => clearInterval(timer.current)
-  }, [slides.length])
+  }, [slides.length, index])
 
   const go = (dir) => setIndex((i) => (i + dir + slides.length) % slides.length)
 
@@ -66,7 +68,7 @@ export default function PromoSlider({ banners }) {
   return (
     <div className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[#0e0e12] h-[232px] md:h-[300px] shadow-[0_24px_60px_-38px_rgba(212,164,23,0.7)]">
       {slides.map((b, i) => {
-        const hasImage = b.image && !broken[b.id || i]
+        const cleanImage = typeof b?.image === 'string' ? b.image.trim() : ''
         const { style: scrimStyle } = textScrim(b)
         return (
           <div
@@ -75,13 +77,12 @@ export default function PromoSlider({ banners }) {
           >
             {/* الصورة كاملة الوضوح — بدون تعتيم عام */}
             <div className="absolute inset-0 bg-gradient-to-br from-[#23200f] via-[#141319] to-[#0b0b0e]">
-              {hasImage && (
-                <img
-                  src={b.image}
-                  alt=""
+              {cleanImage && (
+                <SmartImage
+                  src={cleanImage}
+                  alt={b.title || ''}
                   loading="lazy"
                   className="h-full w-full object-cover object-center brightness-[1.14] saturate-[1.1] contrast-[1.02]"
-                  onError={() => setBroken((p) => ({ ...p, [b.id || i]: true }))}
                 />
               )}
             </div>
@@ -106,33 +107,37 @@ export default function PromoSlider({ banners }) {
         )
       })}
 
-      <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
-        <button
-          onClick={() => go(-1)}
-          className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
-          aria-label="السابق"
-        >
-          <ChevronRight size={16} />
-        </button>
-        <button
-          onClick={() => go(1)}
-          className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
-          aria-label="التالي"
-        >
-          <ChevronLeft size={16} />
-        </button>
-      </div>
+      {slides.length > 1 && (
+        <>
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
+            <button
+              onClick={() => go(-1)}
+              className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
+              aria-label="السابق"
+            >
+              <ChevronRight size={16} />
+            </button>
+            <button
+              onClick={() => go(1)}
+              className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
+              aria-label="التالي"
+            >
+              <ChevronLeft size={16} />
+            </button>
+          </div>
 
-      <div className="absolute top-4 right-3 flex items-center gap-1.5 z-10" dir="ltr">
-        {slides.map((_, i) => (
-          <button
-            key={i}
-            onClick={() => setIndex(i)}
-            aria-label={`شريحة ${i + 1}`}
-            className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-primary' : 'w-1.5 bg-white/55'}`}
-          />
-        ))}
-      </div>
+          <div className="absolute top-4 right-3 flex items-center gap-1.5 z-10" dir="ltr">
+            {slides.map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setIndex(i)}
+                aria-label={`شريحة ${i + 1}`}
+                className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-primary' : 'w-1.5 bg-white/55'}`}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }
