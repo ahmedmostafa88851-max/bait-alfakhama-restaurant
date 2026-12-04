@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck } from 'lucide-react'
+import {
+  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, AlertTriangle,
+} from 'lucide-react'
 import { db } from '../lib/db'
 import { auth } from '../lib/auth'
 import { maps } from '../lib/maps'
@@ -13,16 +15,25 @@ function newId() {
   return `ord_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
+function normalizePhone(raw) {
+  let d = String(raw || '').replace(/[^\d]/g, '')
+  if (d.startsWith('966')) d = `0${d.slice(3)}`
+  return d
+}
+
 export default function Checkout() {
   const navigate = useNavigate()
   const { items, subtotal, discount, coupon, total, clear } = useCart()
   const { settings } = useSettings()
+  const isOpen = settings?.isOpen !== false
 
   const [user, setUser] = useState(() => {
     try { return auth.getCurrentUser() } catch { return null }
   })
   const [orderType, setOrderType] = useState('delivery')
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => {
+    try { return auth.getCurrentUser()?.displayName || '' } catch { return '' }
+  })
   const [phone, setPhone] = useState('')
   const [district, setDistrict] = useState('')
   const [street, setStreet] = useState('')
@@ -37,16 +48,34 @@ export default function Checkout() {
   useEffect(() => {
     const unsub = auth.onAuthChange((u) => {
       setUser(u || null)
-      if (u?.displayName && !name.trim()) {
-        setName(u.displayName)
+      if (u?.displayName) {
+        setName((prev) => prev.trim() ? prev : u.displayName)
       }
     })
     return () => {
       if (typeof unsub === 'function') unsub()
     }
-  }, [name])
+  }, [])
 
-  const deliveryFee = orderType === 'delivery' ? Number(settings?.deliveryFee) || 0 : 0
+  useEffect(() => {
+    if (!user?.id) return
+    let active = true
+    const customerId = `cust_${String(user.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    db.getShared('customers', customerId)
+      .then((existing) => {
+        if (!active || !existing) return
+        if (existing.name) setName((prev) => prev.trim() ? prev : existing.name)
+        if (existing.phone) setPhone((prev) => prev.trim() ? prev : existing.phone)
+        if (existing.district) setDistrict((prev) => prev.trim() ? prev : existing.district)
+        if (existing.street) setStreet((prev) => prev.trim() ? prev : existing.street)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [user?.id])
+
+  const deliveryFee = orderType === 'delivery' ? Math.max(0, Number(settings?.deliveryFee) || 0) : 0
   const grandTotal = Math.max(0, (Number(total) || 0) + deliveryFee)
 
   if (!items.length) {
@@ -64,7 +93,7 @@ export default function Checkout() {
     setGpsErr('')
     try {
       const pos = await maps.getCurrentLocation()
-      if (pos && typeof pos.lat === 'number') {
+      if (pos && typeof pos.lat === 'number' && typeof pos.lng === 'number') {
         setLocation({
           lat: pos.lat,
           lng: pos.lng,
@@ -78,12 +107,6 @@ export default function Checkout() {
     } finally {
       setGpsBusy(false)
     }
-  }
-
-  const normalizePhone = (raw) => {
-    let d = String(raw || '').replace(/[^\d]/g, '')
-    if (d.startsWith('966')) d = `0${d.slice(3)}`
-    return d
   }
 
   const saveCustomerProfile = async (activeUser, cleanPhone, addr, orderNo) => {
@@ -158,7 +181,7 @@ export default function Checkout() {
       const orderItems = items.map((i) => ({
         id: i.id,
         name: i.name,
-        optionLabel: i.optionLabel,
+        optionLabel: i.optionLabel || '',
         price: Number(i.price) || 0,
         qty: Number(i.qty) || 1,
         notes: i.notes || '',
@@ -176,7 +199,7 @@ export default function Checkout() {
         customerEmail: activeUser.email || '',
         customer: { name: name.trim(), phone: cleanPhone, userId: activeUser.id },
         address: addr,
-        location: location || null,
+        location: orderType === 'delivery' ? (location || null) : null,
         payment,
         paymentLabel: PAYMENT_LABEL[payment],
         items: orderItems,
@@ -217,6 +240,13 @@ export default function Checkout() {
   return (
     <div className="max-w-3xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
       <h1 className="font-display gold-text text-2xl mb-3">إتمام الطلب</h1>
+
+      {!isOpen && (
+        <div className="panel p-3 mb-3 flex items-start gap-2 border-amber-400/35 bg-amber-400/10 text-amber-200 text-[12px]">
+          <AlertTriangle size={17} className="text-amber-300 shrink-0 mt-0.5" />
+          <span>{settings?.closedMessage || 'المطعم مغلق حاليًا، يمكنك إرسال طلبك وسيتم ترتيبه حسب أوقات العمل.'}</span>
+        </div>
+      )}
 
       {/* تنبيه الحساب وقاعدة العملاء */}
       <div className="panel p-3 mb-3 flex items-center justify-between gap-2">
@@ -264,7 +294,9 @@ export default function Checkout() {
         >
           <Bike size={20} className={orderType === 'delivery' ? 'text-primary' : 'text-white/40'} />
           <span className="text-[12.5px] font-bold">توصيل للمنزل</span>
-          <span className="text-[10px] text-white/40">{money(settings?.deliveryFee)} • {settings?.deliveryTime}</span>
+          <span className="text-[10px] text-white/40">
+            {deliveryFee > 0 ? money(deliveryFee) : 'بدون رسوم توصيل'} • {settings?.deliveryTime}
+          </span>
         </button>
         <button
           type="button"
@@ -290,15 +322,27 @@ export default function Checkout() {
             <input className="field" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="الحي" />
             <input className="field" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="الشارع / رقم المبنى / علامة مميزة" />
 
-            <button
-              type="button"
-              onClick={grabLocation}
-              disabled={gpsBusy}
-              className="btn-ghost w-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2"
-            >
-              {gpsBusy ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
-              {gpsBusy ? 'جاري تحديد الموقع...' : location ? 'تحديث موقعي الحالي GPS' : 'تحديد موقعي الحالي GPS'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={grabLocation}
+                disabled={gpsBusy}
+                className="btn-ghost flex-1 py-2.5 text-[13px] font-bold flex items-center justify-center gap-2"
+              >
+                {gpsBusy ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+                {gpsBusy ? 'جاري تحديد الموقع...' : location ? 'تحديث موقعي الحالي GPS' : 'تحديد موقعي الحالي GPS'}
+              </button>
+              {location && (
+                <button
+                  type="button"
+                  onClick={() => setLocation(null)}
+                  className="h-10 px-3 rounded-xl border border-white/15 bg-white/[0.03] text-white/65 hover:text-white grid place-items-center"
+                  aria-label="إزالة الموقع"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
             {gpsErr && <p className="text-[11.5px] text-rose-300">{gpsErr}</p>}
 
             {location && (
