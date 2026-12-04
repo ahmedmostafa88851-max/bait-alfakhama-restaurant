@@ -25,9 +25,16 @@ function isHalfLabel(label = '') {
   return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
 }
 
+function isChickenItem(item) {
+  if (item?.category === 'chicken') return true
+  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
+  return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined)
+}
+
 function resolveItemPrice(item) {
   const direct = toNumber(item?.price ?? item?.basePrice ?? item?.cost ?? item?.amount, 0)
   if (direct > 0) return direct
+
   if (Array.isArray(item?.sizes) && item.sizes.length) {
     for (const sz of item.sizes) {
       const p = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
@@ -37,6 +44,11 @@ function resolveItemPrice(item) {
       }
     }
   }
+
+  if (isChickenItem(item)) {
+    return 30
+  }
+
   return 0
 }
 
@@ -142,30 +154,37 @@ export default function ItemSheet({ item, image, onClose }) {
 
   const sizeRows = useMemo(() => {
     if (Array.isArray(item?.sizes) && item.sizes.length) {
-      return item.sizes.map((sz, idx) => {
-        const label = sz?.label || sz?.name || 'حجم'
-        const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
-        const fallbackMult = isHalfLabel(label) ? 0.5 : idx === 0 ? 1 : 1
-        const mult = toNumber(sz?.mult, fallbackMult)
-        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
-        return {
-          id: sz?.id || label || `size-${idx}`,
-          label,
-          price: computedPrice,
-          mult,
-        }
-      })
+      const hasAnyPositivePrice = item.sizes.some(
+        (sz) => toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0) > 0,
+      )
+      if (hasAnyPositivePrice || basePrice > 0) {
+        return item.sizes.map((sz, idx) => {
+          const label = sz?.label || sz?.name || 'حجم'
+          const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
+          const fallbackMult = isHalfLabel(label) ? 0.5 : idx === 0 ? 1 : 1
+          const mult = toNumber(sz?.mult, fallbackMult)
+          const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
+          return {
+            id: sz?.id || label || `size-${idx}`,
+            label,
+            price: computedPrice,
+            mult,
+          }
+        })
+      }
     }
 
     if (basePrice > 0) {
+      const fullLabel = isChickenItem(item) ? 'حبة دجاج' : 'حبة'
+      const halfLabel = isChickenItem(item) ? 'نصف دجاج' : 'نصف حبة'
       return [
-        { id: 'full-portion', label: 'حبة', price: basePrice, mult: 1 },
-        { id: 'half-portion', label: 'نصف حبة', price: Math.round(basePrice * 0.5), mult: 0.5 },
+        { id: 'full-portion', label: fullLabel, price: basePrice, mult: 1 },
+        { id: 'half-portion', label: halfLabel, price: Math.round(basePrice * 0.5), mult: 0.5 },
       ]
     }
 
     return []
-  }, [item?.sizes, basePrice])
+  }, [item, basePrice])
 
   const riceOptions = useMemo(() => {
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
