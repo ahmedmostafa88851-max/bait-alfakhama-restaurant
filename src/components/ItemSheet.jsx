@@ -20,6 +20,11 @@ function toNumber(val, fallback = 0) {
   return fallback
 }
 
+function isHalfLabel(label = '') {
+  const txt = String(label).trim()
+  return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
+}
+
 function resolveItemPrice(item) {
   const direct = toNumber(item?.price ?? item?.basePrice ?? item?.cost ?? item?.amount, 0)
   if (direct > 0) return direct
@@ -27,7 +32,7 @@ function resolveItemPrice(item) {
     for (const sz of item.sizes) {
       const p = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
       if (p > 0) {
-        const mult = toNumber(sz?.mult, 1)
+        const mult = toNumber(sz?.mult, isHalfLabel(sz?.label || sz?.name) ? 0.5 : 1)
         return mult > 0 ? Math.round(p / mult) : p
       }
     }
@@ -138,14 +143,16 @@ export default function ItemSheet({ item, image, onClose }) {
   const sizeRows = useMemo(() => {
     if (Array.isArray(item?.sizes) && item.sizes.length) {
       return item.sizes.map((sz, idx) => {
+        const label = sz?.label || sz?.name || 'حجم'
         const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
-        const fallbackMult = idx === 0 ? 1 : idx === 1 ? 0.5 : 1
-        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * fallbackMult)
+        const fallbackMult = isHalfLabel(label) ? 0.5 : idx === 0 ? 1 : 1
+        const mult = toNumber(sz?.mult, fallbackMult)
+        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
         return {
-          id: sz?.id || sz?.label || `size-${idx}`,
-          label: sz?.label || sz?.name || 'حجم',
+          id: sz?.id || label || `size-${idx}`,
+          label,
           price: computedPrice,
-          mult: toNumber(sz?.mult, fallbackMult),
+          mult,
         }
       })
     }
@@ -249,25 +256,21 @@ export default function ItemSheet({ item, image, onClose }) {
     const fullRow = sizeRows.find((r) => toNumber(r.mult, 1) >= 1) || sizeRows[0]
     const halfRow =
       sizeRows.find((r) => toNumber(r.mult, 0) > 0 && toNumber(r.mult, 0) < 1) ||
-      (basePrice > 0
-        ? { id: 'half-portion', label: 'نصف حبة', price: Math.round(basePrice * 0.5), mult: 0.5 }
-        : null)
+      sizeRows.find((r) => isHalfLabel(r.label)) ||
+      null
 
     const next = {}
     if (qp.id === '0.5') {
-      if (halfRow && sizeRows.some((r) => r.id === halfRow.id)) {
-        next[halfRow.id] = 1
-      } else {
-        next[fullRow.id] = 1
-      }
+      if (halfRow) next[halfRow.id] = 1
+      else next[fullRow.id] = 1
     } else if (qp.id === '1') {
       next[fullRow.id] = 1
-    } else if (qp.id === '1.5' && halfRow && sizeRows.some((r) => r.id === halfRow.id)) {
+    } else if (qp.id === '1.5' && halfRow) {
       next[fullRow.id] = 1
       next[halfRow.id] = 1
     } else if (qp.id === '2') {
       next[fullRow.id] = 2
-    } else if (qp.id === '2.5' && halfRow && sizeRows.some((r) => r.id === halfRow.id)) {
+    } else if (qp.id === '2.5' && halfRow) {
       next[fullRow.id] = 2
       next[halfRow.id] = 1
     } else if (qp.id === '3') {
@@ -305,9 +308,10 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [sideExtras, extraCounts])
 
   const singleItemPrice = useMemo(() => {
-    const base = sizesSubtotal > 0 ? sizesSubtotal : basePrice
+    const hasAnySizeSelected = Object.values(sizeCounts).some((v) => toNumber(v, 0) > 0)
+    const base = hasAnySizeSelected ? sizesSubtotal : basePrice
     return Math.max(0, base + riceSubtotal + extrasSubtotal)
-  }, [sizesSubtotal, basePrice, riceSubtotal, extrasSubtotal])
+  }, [sizeCounts, sizesSubtotal, basePrice, riceSubtotal, extrasSubtotal])
 
   const finalQty = Math.max(1, toNumber(orderQty, 1))
   const totalPrice = singleItemPrice * finalQty
@@ -400,7 +404,6 @@ export default function ItemSheet({ item, image, onClose }) {
         className="relative flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-primary/30 bg-[#0b0b0e] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.95)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* صورة الصنف الثابتة في الأعلى مع تفاصيل الصنف */}
         <div className="relative h-48 md:h-56 w-full shrink-0 overflow-hidden bg-[#141419]">
           {heroImg ? (
             <SmartImage
@@ -453,9 +456,7 @@ export default function ItemSheet({ item, image, onClose }) {
           </div>
         </div>
 
-        {/* الأقسام القابلة للتمرير أسفل الصورة الثابتة */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3">
-          {/* الحجم والكمية */}
           <SectionCard
             icon={UtensilsCrossed}
             title="الحجم والكمية"
@@ -524,12 +525,11 @@ export default function ItemSheet({ item, image, onClose }) {
                 {totalPortionsCount} {totalPortionsCount === 1 ? 'وجبة مختارة' : 'وجبات مختارة'}
               </span>
               <span className="text-[13px] font-extrabold text-primary">
-                {money(sizesSubtotal > 0 ? sizesSubtotal : basePrice)}
+                {money(sizesSubtotal)}
               </span>
             </div>
           </SectionCard>
 
-          {/* الرز */}
           <SectionCard title="الرز" hint="اختياري – دمج أنواع وكميات">
             <div className="space-y-2">
               {riceOptions.map((rice) => {
@@ -565,7 +565,6 @@ export default function ItemSheet({ item, image, onClose }) {
             </div>
           </SectionCard>
 
-          {/* إضافات جانبية */}
           <SectionCard title="إضافات جانبية" hint="اختياري – أكثر من واحد">
             <div className="space-y-2">
               {sideExtras.map((ex) => {
@@ -609,7 +608,6 @@ export default function ItemSheet({ item, image, onClose }) {
             </div>
           </SectionCard>
 
-          {/* ملاحظات على الصنف */}
           <SectionCard icon={StickyNote} title="ملاحظات على الصنف" hint="اختياري">
             <textarea
               className="field"
@@ -621,7 +619,6 @@ export default function ItemSheet({ item, image, onClose }) {
           </SectionCard>
         </div>
 
-        {/* شريط سفلي ثابت بعداد الكمية وزر الإضافة */}
         <div className="shrink-0 border-t border-white/10 bg-[#0b0b0e]/98 px-3.5 py-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)]">
           {!canSubmit && (
             <p className="text-[11px] text-amber-300/90 mb-2 text-center">
