@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Minus, Plus, X, Check, UtensilsCrossed, Ruler, ListChecks, PlusCircle, StickyNote, Flame,
@@ -8,6 +8,7 @@ import {
   sideExtrasFor, visibleExtraOptions, FREE_RICE_CATEGORIES,
 } from '../constants'
 import { useCart } from '../hooks/useCart'
+import SmartImage from './SmartImage'
 
 // ارتفاع إطار الصورة في نافذة الصنف — متوسط ومرتب، والصورة كاملة بدون قص
 const FRAME = {
@@ -118,6 +119,16 @@ function StepperRow({ label, note, price, qty, onChange, free }) {
 export default function ItemSheet({ item, onClose, image }) {
   const { add } = useCart()
 
+  const cleanImage = typeof image === 'string' ? image.trim() : ''
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
   const { sizeOpts, choiceOpts, extraOpts } = useMemo(() => {
     const all = (item.options || []).filter((o) => String(o.label || '').trim())
     const size = all.filter((o) => (o.group || 'size') === 'size')
@@ -149,7 +160,11 @@ export default function ItemSheet({ item, onClose, image }) {
   const [qty, setQty] = useState(1)
   const [notes, setNotes] = useState('')
   const [added, setAdded] = useState(false)
-  const [imgBroken, setImgBroken] = useState(false)
+  const [imgExhausted, setImgExhausted] = useState(false)
+
+  useEffect(() => {
+    setImgExhausted(false)
+  }, [cleanImage, item?.id])
 
   const choice = choiceOpts.find((o) => o.id === choiceId) || null
   const sides = sideExtrasFor(item.category)
@@ -194,7 +209,7 @@ export default function ItemSheet({ item, onClose, image }) {
     && (sizeQty[halfOpt?.id] || 0) === p.half
     && Object.keys(sizeQty).every((k) => k === wholeOpt?.id || k === halfOpt?.id)
 
-  const showImage = image && !imgBroken
+  const showImage = Boolean(cleanImage) && !imgExhausted
   const frameClass = FRAME[item.imageSize] || FRAME.normal
   const catName = (CATEGORIES.find((c) => c.key === item.category) || {}).name
   const badge = String(item.badge || '').trim()
@@ -244,7 +259,7 @@ export default function ItemSheet({ item, onClose, image }) {
       priceOnRequest: !!item.priceOnRequest || unit === 0,
       qty,
       notes,
-      image,
+      image: cleanImage,
     })
     setAdded(true)
     setTimeout(() => { onClose() }, 550)
@@ -268,13 +283,18 @@ export default function ItemSheet({ item, onClose, image }) {
           <div className={`relative ${frameClass} rounded-2xl overflow-hidden border border-primary/25 bg-[#08080a]`}>
             {showImage && (
               <>
-                <img src={image} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-40" />
+                <SmartImage
+                  src={cleanImage}
+                  alt=""
+                  aria-hidden
+                  className="absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-40"
+                />
                 <div className="absolute inset-0 grid place-items-center p-2">
-                  <img
-                    src={image}
+                  <SmartImage
+                    src={cleanImage}
                     alt={item.name}
+                    onAllFailed={() => setImgExhausted(true)}
                     className="max-h-full max-w-full object-contain rounded-xl drop-shadow-[0_14px_30px_rgba(0,0,0,0.55)]"
-                    onError={() => setImgBroken(true)}
                   />
                 </div>
               </>
@@ -286,6 +306,7 @@ export default function ItemSheet({ item, onClose, image }) {
             )}
             <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-2xl" />
             <button
+              type="button"
               onClick={onClose}
               className="absolute top-2 left-2 h-9 w-9 grid place-items-center rounded-full bg-black/65 border border-white/25 text-white/85 backdrop-blur-sm"
               aria-label="إغلاق"
@@ -465,37 +486,11 @@ export default function ItemSheet({ item, onClose, image }) {
           <div className="flex items-center gap-2.5">
             <div className="flex items-center gap-1 rounded-xl border border-white/12 bg-white/[0.03] p-1 shrink-0">
               <button
+                type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
                 className="h-9 w-9 grid place-items-center rounded-lg text-white/70 hover:bg-white/10"
                 aria-label="تقليل"
               >
                 <Minus size={16} />
-              </button>
-              <span className="min-w-7 text-center text-[15px] font-extrabold">{qty}</span>
-              <button
-                onClick={() => setQty((q) => q + 1)}
-                className="h-9 w-9 grid place-items-center rounded-lg text-white/70 hover:bg-white/10"
-                aria-label="زيادة"
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-            <button
-              onClick={submit}
-              disabled={added || !canSubmit}
-              className="btn-gold flex-1 min-w-0 py-3 text-[15px] flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {added ? (<><Check size={18} strokeWidth={3} /> تمت الإضافة</>) : (
-                <>
-                  <span className="truncate">أضف للسلة</span>
-                  {unit > 0 && <span className="opacity-80 shrink-0">• {money(total)}</span>}
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    shell,
-  )
-}
+              
+ 
