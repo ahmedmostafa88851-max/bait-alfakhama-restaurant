@@ -18,6 +18,11 @@ const ICONS = {
   salad: Salad, cake: CakeSlice, cup: CupSoda,
 }
 
+function normalizeAssetPath(val) {
+  if (!val || typeof val !== 'string') return ''
+  return val.trim()
+}
+
 export default function Home() {
   const navigate = useNavigate()
   const { settings } = useSettings()
@@ -46,7 +51,9 @@ export default function Home() {
   const nameCardBg = coverGradient
     ? `linear-gradient(180deg, rgba(8,8,10,${(0.30 + covA * 0.10).toFixed(3)}) 0%, rgba(8,8,10,${(0.58 + covA * 0.22).toFixed(3)}) 100%)`
     : `linear-gradient(180deg, rgba(8,8,10,${(0.06 + covA * 0.22).toFixed(3)}) 0%, rgba(8,8,10,${(0.16 + covA * 0.34).toFixed(3)}) 100%)`
-  const logoUrl = customLogo(settings)
+
+  const coverUrl = normalizeAssetPath(settings?.coverImage)
+  const logoUrl = normalizeAssetPath(customLogo(settings) || settings?.logo)
 
   const [active, setActive] = useState(CATEGORIES[0].key)
   const barRef = useRef(null)
@@ -174,11 +181,11 @@ export default function Home() {
 
       {/* البطاقة الرئيسية */}
       <section className="relative isolate overflow-hidden rounded-3xl border border-primary/25 bg-[#0d0d10] px-3 py-5 md:px-8 md:py-8 rise">
-        {settings?.coverImage && (
+        {coverUrl ? (
           <>
             {/* الطبقة 1: الصورة */}
             <SmartImage
-              src={settings.coverImage}
+              src={coverUrl}
               alt=""
               className="absolute inset-0 z-0 h-full w-full object-cover brightness-[1.12] saturate-[1.08]"
               style={{ objectPosition: coverPos }}
@@ -186,8 +193,7 @@ export default function Home() {
             {/* الطبقة 2: التدرج — فوق الصورة، تحت كل النصوص والأزرار والشارات */}
             <div className="absolute inset-0 z-[1] pointer-events-none" style={{ background: coverScrim }} />
           </>
-        )}
-        {!settings?.coverImage && (
+        ) : (
           <div className="absolute inset-0 z-0 bg-[radial-gradient(120%_100%_at_50%_0%,#221d10_0%,#0d0d10_55%,#08080a_100%)]" />
         )}
         <div className="absolute -top-16 right-1/2 z-[1] translate-x-1/2 h-48 w-48 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
@@ -195,7 +201,7 @@ export default function Home() {
         {/* المحتوى داخل بطاقة داكنة خفيفة: النصوص واضحة والصورة تبقى مرئية */}
         <div
           className="relative z-[2] mx-auto w-full max-w-xl rounded-3xl border border-primary/20 backdrop-blur-[2px] px-4 py-5 md:px-6 md:py-7 shadow-[0_24px_60px_-42px_rgba(0,0,0,0.95)]"
-          style={{ background: settings?.coverImage ? nameCardBg : 'rgba(8,8,10,0.55)' }}
+          style={{ background: coverUrl ? nameCardBg : 'rgba(8,8,10,0.55)' }}
         >
           <div className="flex flex-col items-center text-center">
             {logoUrl ? (
