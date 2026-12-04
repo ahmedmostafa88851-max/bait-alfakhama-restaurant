@@ -11,11 +11,32 @@ function normalizeText(val) {
 }
 
 function toNumber(val, fallback = 0) {
-  const n = Number(val)
-  return Number.isFinite(n) ? n : fallback
+  if (typeof val === 'number') return Number.isFinite(val) ? val : fallback
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/[^\d.-]/g, '')
+    const n = Number(cleaned)
+    return Number.isFinite(n) ? n : fallback
+  }
+  return fallback
+}
+
+function resolveItemPrice(item) {
+  const direct = toNumber(item?.price ?? item?.basePrice ?? item?.cost ?? item?.amount, 0)
+  if (direct > 0) return direct
+  if (Array.isArray(item?.sizes) && item.sizes.length) {
+    for (const sz of item.sizes) {
+      const p = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
+      if (p > 0) {
+        const mult = toNumber(sz?.mult, 1)
+        return mult > 0 ? Math.round(p / mult) : p
+      }
+    }
+  }
+  return 0
 }
 
 const QUICK_PORTIONS = [
+  { id: '0.5', label: 'نصف حبة', mult: 0.5 },
   { id: '1', label: 'حبة', mult: 1 },
   { id: '1.5', label: 'حبة ونصف', mult: 1.5 },
   { id: '2', label: 'حبتين', mult: 2 },
@@ -112,23 +133,27 @@ export default function ItemSheet({ item, image, onClose }) {
   const { settings } = useSettings()
 
   const isBuffet = item?.category === 'buffet' || item?.category === 'royal'
-  const basePrice = toNumber(item?.price, 0)
+  const basePrice = useMemo(() => resolveItemPrice(item), [item])
 
   const sizeRows = useMemo(() => {
     if (Array.isArray(item?.sizes) && item.sizes.length) {
-      return item.sizes.map((sz, idx) => ({
-        id: sz?.id || sz?.label || `size-${idx}`,
-        label: sz?.label || sz?.name || 'حجم',
-        price: toNumber(sz?.price, basePrice),
-        mult: toNumber(sz?.mult, idx === 0 ? 1 : idx === 1 ? 0.5 : 1),
-      }))
+      return item.sizes.map((sz, idx) => {
+        const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
+        const fallbackMult = idx === 0 ? 1 : idx === 1 ? 0.5 : 1
+        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * fallbackMult)
+        return {
+          id: sz?.id || sz?.label || `size-${idx}`,
+          label: sz?.label || sz?.name || 'حجم',
+          price: computedPrice,
+          mult: toNumber(sz?.mult, fallbackMult),
+        }
+      })
     }
 
     if (basePrice > 0) {
-      const halfPrice = Math.round(basePrice * 0.5)
       return [
-        { id: 'full-item', label: 'حبة دجاج سادة', price: basePrice, mult: 1 },
-        { id: 'half-item', label: 'نصف دجاج سادة', price: halfPrice, mult: 0.5 },
+        { id: 'full-portion', label: 'حبة', price: basePrice, mult: 1 },
+        { id: 'half-portion', label: 'نصف حبة', price: Math.round(basePrice * 0.5), mult: 0.5 },
       ]
     }
 
@@ -140,7 +165,8 @@ export default function ItemSheet({ item, image, onClose }) {
       return item.riceOptions.map((r, idx) => ({
         id: r?.id || r?.label || `rice-${idx}`,
         label: r?.label || r?.name || 'رز',
-        price: toNumber(r?.price, 0),
+        price: toNumber(r?.price ?? r?.amount, 0),
+        image: normalizeText(r?.image),
       }))
     }
     return DEFAULT_RICE_OPTIONS
@@ -151,7 +177,7 @@ export default function ItemSheet({ item, image, onClose }) {
       return item.extras.map((ex, idx) => ({
         id: ex?.id || ex?.label || `extra-${idx}`,
         label: ex?.label || ex?.name || 'إضافة',
-        price: toNumber(ex?.price, 0),
+        price: toNumber(ex?.price ?? ex?.amount, 0),
       }))
     }
     return DEFAULT_SIDE_EXTRAS
@@ -160,7 +186,9 @@ export default function ItemSheet({ item, image, onClose }) {
   const [sizeCounts, setSizeCounts] = useState({})
   const [activeQuickId, setActiveQuickId] = useState('1')
   const [riceCounts, setRiceCounts] = useState({})
+  const [lastRiceId, setLastRiceId] = useState('')
   const [extraCounts, setExtraCounts] = useState({})
+  const [orderQty, setOrderQty] = useState(1)
   const [notes, setNotes] = useState('')
 
   useEffect(() => {
@@ -172,7 +200,9 @@ export default function ItemSheet({ item, image, onClose }) {
     setSizeCounts(initialSizes)
     setActiveQuickId('1')
     setRiceCounts({})
+    setLastRiceId('')
     setExtraCounts({})
+    setOrderQty(1)
     setNotes('')
   }, [item?.id, sizeRows])
 
@@ -197,22 +227,47 @@ export default function ItemSheet({ item, image, onClose }) {
     })
   }
 
+  const handleRiceChange = (riceId, nextVal) => {
+    const clean = Math.max(0, Math.min(99, toNumber(nextVal, 0)))
+    setRiceCounts((prev) => {
+      const copy = { ...prev }
+      if (clean <= 0) delete copy[riceId]
+      else copy[riceId] = clean
+      return copy
+    })
+    if (clean > 0) {
+      setLastRiceId(riceId)
+    } else if (lastRiceId === riceId) {
+      setLastRiceId('')
+    }
+  }
+
   const handleQuickPortion = (qp) => {
     setActiveQuickId(qp.id)
     if (sizeRows.length === 0) return
 
     const fullRow = sizeRows.find((r) => toNumber(r.mult, 1) >= 1) || sizeRows[0]
-    const halfRow = sizeRows.find((r) => toNumber(r.mult, 0) > 0 && toNumber(r.mult, 0) < 1)
+    const halfRow =
+      sizeRows.find((r) => toNumber(r.mult, 0) > 0 && toNumber(r.mult, 0) < 1) ||
+      (basePrice > 0
+        ? { id: 'half-portion', label: 'نصف حبة', price: Math.round(basePrice * 0.5), mult: 0.5 }
+        : null)
 
     const next = {}
-    if (qp.id === '1') {
+    if (qp.id === '0.5') {
+      if (halfRow && sizeRows.some((r) => r.id === halfRow.id)) {
+        next[halfRow.id] = 1
+      } else {
+        next[fullRow.id] = 1
+      }
+    } else if (qp.id === '1') {
       next[fullRow.id] = 1
-    } else if (qp.id === '1.5' && halfRow) {
+    } else if (qp.id === '1.5' && halfRow && sizeRows.some((r) => r.id === halfRow.id)) {
       next[fullRow.id] = 1
       next[halfRow.id] = 1
     } else if (qp.id === '2') {
       next[fullRow.id] = 2
-    } else if (qp.id === '2.5' && halfRow) {
+    } else if (qp.id === '2.5' && halfRow && sizeRows.some((r) => r.id === halfRow.id)) {
       next[fullRow.id] = 2
       next[halfRow.id] = 1
     } else if (qp.id === '3') {
@@ -249,14 +304,30 @@ export default function ItemSheet({ item, image, onClose }) {
     }, 0)
   }, [sideExtras, extraCounts])
 
-  const totalPrice = useMemo(() => {
+  const singleItemPrice = useMemo(() => {
     const base = sizesSubtotal > 0 ? sizesSubtotal : basePrice
     return Math.max(0, base + riceSubtotal + extrasSubtotal)
   }, [sizesSubtotal, basePrice, riceSubtotal, extrasSubtotal])
 
+  const finalQty = Math.max(1, toNumber(orderQty, 1))
+  const totalPrice = singleItemPrice * finalQty
+
   const isOpen = settings?.isOpen !== false
   const canSubmit = isOpen || isBuffet
   const closedText = settings?.closedMessage || 'المطعم مغلق حاليًا لاستقبال الطلبات'
+
+  const activeRiceObj = useMemo(() => {
+    if (lastRiceId && toNumber(riceCounts[lastRiceId], 0) > 0) {
+      return riceOptions.find((r) => r.id === lastRiceId) || null
+    }
+    const firstSelected = riceOptions.find((r) => toNumber(riceCounts[r.id], 0) > 0)
+    return firstSelected || null
+  }, [lastRiceId, riceCounts, riceOptions])
+
+  const heroImg =
+    normalizeText(activeRiceObj?.image) ||
+    normalizeText(item.image) ||
+    normalizeText(image)
 
   const handleAdd = () => {
     if (!canSubmit) return
@@ -301,10 +372,10 @@ export default function ItemSheet({ item, image, onClose }) {
       itemId: item.id,
       name: item.name,
       category: item.category,
-      image: normalizeText(item.image) || normalizeText(image) || '',
-      unitPrice: totalPrice,
-      price: totalPrice,
-      qty: 1,
+      image: heroImg || '',
+      unitPrice: singleItemPrice,
+      price: singleItemPrice,
+      qty: finalQty,
       portionsCount: totalPortionsCount,
       size: sizeSummary,
       sizes: chosenSizes,
@@ -317,8 +388,6 @@ export default function ItemSheet({ item, image, onClose }) {
     onClose?.()
   }
 
-  const heroImg = normalizeText(item.image) || normalizeText(image)
-
   const content = (
     <div
       className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/80 backdrop-blur-sm p-0 md:p-6"
@@ -328,11 +397,11 @@ export default function ItemSheet({ item, image, onClose }) {
       aria-label={item.name || 'تفاصيل الصنف'}
     >
       <div
-        className="relative flex h-[92dvh] md:h-[88dvh] max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-primary/30 bg-[#0b0b0e] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.95)]"
+        className="relative flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-primary/30 bg-[#0b0b0e] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.95)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* صورة الصنف الثابتة في الأعلى مع تفاصيل الصنف */}
-        <div className="relative h-52 md:h-60 w-full shrink-0 overflow-hidden bg-[#141419]">
+        <div className="relative h-48 md:h-56 w-full shrink-0 overflow-hidden bg-[#141419]">
           {heroImg ? (
             <SmartImage
               src={heroImg}
@@ -366,6 +435,11 @@ export default function ItemSheet({ item, image, onClose }) {
                   يبدأ من {money(basePrice)}
                 </span>
               )}
+              {activeRiceObj && (
+                <span className="inline-flex items-center rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10.5px] font-extrabold text-primary">
+                  {activeRiceObj.label}
+                </span>
+              )}
             </div>
 
             <h3 className="font-display gold-text text-xl md:text-2xl leading-tight">
@@ -387,7 +461,7 @@ export default function ItemSheet({ item, image, onClose }) {
             title="الحجم والكمية"
             hint="يمكن دمج حبة + نصف"
           >
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mb-3">
+            <div className="grid grid-cols-3 gap-1.5 mb-3">
               {QUICK_PORTIONS.map((qp) => {
                 const active = activeQuickId === qp.id
                 return (
@@ -483,7 +557,7 @@ export default function ItemSheet({ item, image, onClose }) {
                       value={count}
                       min={0}
                       max={50}
-                      onChange={(val) => setMapCount(setRiceCounts, rice.id, val)}
+                      onChange={(val) => handleRiceChange(rice.id, val)}
                     />
                   </div>
                 )
@@ -547,23 +621,32 @@ export default function ItemSheet({ item, image, onClose }) {
           </SectionCard>
         </div>
 
-        {/* شريط سفلي ثابت للسعر وزر الإضافة */}
-        <div className="shrink-0 border-t border-white/10 bg-[#0b0b0e]/98 px-3.5 py-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
+        {/* شريط سفلي ثابت بعداد الكمية وزر الإضافة */}
+        <div className="shrink-0 border-t border-white/10 bg-[#0b0b0e]/98 px-3.5 py-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)]">
           {!canSubmit && (
             <p className="text-[11px] text-amber-300/90 mb-2 text-center">
               {closedText}
             </p>
           )}
 
-          <button
-            type="button"
-            disabled={!canSubmit}
-            onClick={handleAdd}
-            className="btn-gold w-full h-11 px-4 rounded-xl text-[13.5px] font-extrabold flex items-center justify-between disabled:opacity-45 disabled:pointer-events-none active:scale-[0.99] transition"
-          >
-            <span>إضافة إلى السلة</span>
-            <span className="text-[14px]">{money(totalPrice)}</span>
-          </button>
+          <div className="flex items-center gap-2.5">
+            <QuantityStepper
+              value={finalQty}
+              min={1}
+              max={99}
+              onChange={(val) => setOrderQty(val)}
+            />
+
+            <button
+              type="button"
+              disabled={!canSubmit}
+              onClick={handleAdd}
+              className="btn-gold flex-1 h-11 px-4 rounded-xl text-[13.5px] font-extrabold flex items-center justify-between disabled:opacity-45 disabled:pointer-events-none active:scale-[0.99] transition"
+            >
+              <span>أضف للسلة</span>
+              <span className="text-[14px]">• {money(totalPrice)}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
