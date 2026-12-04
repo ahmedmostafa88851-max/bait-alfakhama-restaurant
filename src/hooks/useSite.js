@@ -46,6 +46,24 @@ function normalizeRow(row) {
     priceOnRequest: inner.priceOnRequest ?? row.priceOnRequest,
     active: inner.active ?? row.active,
     videoUrl: inner.videoUrl ?? row.videoUrl,
+    restaurantName: inner.restaurantName ?? row.restaurantName,
+    tagline: inner.tagline ?? row.tagline,
+    isOpen: inner.isOpen ?? row.isOpen,
+    deliveryFee: inner.deliveryFee ?? row.deliveryFee,
+    minOrder: inner.minOrder ?? row.minOrder,
+    deliveryTime: inner.deliveryTime ?? row.deliveryTime,
+    pickupTime: inner.pickupTime ?? row.pickupTime,
+    deliveryNote: inner.deliveryNote ?? row.deliveryNote,
+    whatsapp: inner.whatsapp ?? row.whatsapp,
+    phones: inner.phones ?? row.phones,
+    address: inner.address ?? row.address,
+    closedMessage: inner.closedMessage ?? row.closedMessage,
+    logo: inner.logo ?? row.logo,
+    coverImage: inner.coverImage ?? row.coverImage,
+    coverOpacity: inner.coverOpacity ?? row.coverOpacity,
+    coverPosition: inner.coverPosition ?? row.coverPosition,
+    coverGradient: inner.coverGradient ?? row.coverGradient,
+    categoryImages: inner.categoryImages ?? row.categoryImages,
   }
   merged.id = inner.id || row.id
   return merged
@@ -91,8 +109,14 @@ function useFallbackJson(url, shouldLoad) {
 
 export function useSettings() {
   const { data, loading, refetch } = useLiveShared('settings')
-  const normalized = normalizeList(data)
-  const found = normalized.find((r) => r && r.id === 'site') || null
+  const liveNormalized = normalizeList(data)
+  const liveFound = liveNormalized.find((r) => r && r.id === 'site') || null
+
+  const needFallback = !loading && !liveFound
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/settings.json', needFallback)
+  const fallbackFound = fallbackItems.find((r) => r && r.id === 'site') || fallbackItems[0] || null
+
+  const found = liveFound || fallbackFound
 
   const settings = found
     ? {
@@ -113,7 +137,11 @@ export function useSettings() {
       }
     : DEFAULT_SETTINGS
 
-  return { settings, loading, refetch }
+  return {
+    settings,
+    loading: loading || (needFallback && loadingFallback),
+    refetch,
+  }
 }
 
 const CATEGORY_ORDER = CATEGORIES.map((c) => c.key)
