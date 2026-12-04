@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Bike, Drumstick, Beef, Soup, Salad, CakeSlice, CupSoda, Wallet, ShieldCheck, Sparkles, Flame, Info,
-  ArrowUp, Phone, MapPin, UtensilsCrossed, CreditCard,
+  ArrowUp, Phone, MapPin, UtensilsCrossed, CreditCard, Search, X,
 } from 'lucide-react'
 import { BRAND, CATEGORIES, CATEGORY_IMAGES, IMAGE_CREDITS, customLogo, CHICKEN_BASE_SIZES } from '../constants'
 import { useSettings, useMenu, useBanners } from '../hooks/useSite'
@@ -30,6 +30,9 @@ export default function Home() {
   const { banners } = useBanners()
   const open = settings?.isOpen !== false
 
+  const [query, setQuery] = useState('')
+  const cleanQuery = query.trim().toLowerCase()
+
   // خلفية الواجهة: تعتيم قابل للضبط من الإعدادات (0 = مكشوفة تمامًا)
   const coverRaw = Number(settings?.coverOpacity)
   const coverOpacity = Number.isFinite(coverRaw) ? Math.min(100, Math.max(0, coverRaw)) : 32
@@ -40,14 +43,9 @@ export default function Home() {
     settings?.coverPosition === 'top' ? 'center top'
       : settings?.coverPosition === 'bottom' ? 'center bottom'
         : 'center center'
-  // مع التدرج: الصورة تكاد تكون مكشوفة في الأعلى، والتعتيم يزداد تدريجيًا حتى أقصى كثافة
-  // (التي يحددها شريط شدّة التعتيم) عند أسفل الواجهة خلف النصوص والأزرار.
-  // التدرج: شفاف أعلى الصورة، وكثافته تزيد نزولًا حتى تبلغ أقصاها (شريط الشدّة) في الأسفل.
-  // هذه الطبقة تقع فوق الصورة وتحت النصوص فقط — لا تلمس الحروف.
   const coverScrim = coverGradient
     ? `linear-gradient(180deg, rgba(8,8,10,0) 0%, rgba(8,8,10,${(covA * 0.03).toFixed(3)}) 15%, rgba(8,8,10,${(covA * 0.18).toFixed(3)}) 35%, rgba(8,8,10,${(covA * 0.45).toFixed(3)}) 60%, rgba(8,8,10,${(covA * 0.75).toFixed(3)}) 82%, rgba(8,8,10,${covA.toFixed(3)}) 100%)`
     : `linear-gradient(to top, rgba(8,8,10,${(0.22 + covA * 0.72).toFixed(3)}) 0%, rgba(8,8,10,${(0.08 + covA * 0.30).toFixed(3)}) 52%, rgba(8,8,10,${(covA * 0.14).toFixed(3)}) 100%)`
-  // كارت النصوص: أرضية داكنة تضمن قراءة الحروف على أي صورة، مع بقاء التدرج هو الفاصل الأساسي
   const nameCardBg = coverGradient
     ? `linear-gradient(180deg, rgba(8,8,10,${(0.30 + covA * 0.10).toFixed(3)}) 0%, rgba(8,8,10,${(0.58 + covA * 0.22).toFixed(3)}) 100%)`
     : `linear-gradient(180deg, rgba(8,8,10,${(0.06 + covA * 0.22).toFixed(3)}) 0%, rgba(8,8,10,${(0.16 + covA * 0.34).toFixed(3)}) 100%)`
@@ -59,13 +57,10 @@ export default function Home() {
   const barRef = useRef(null)
   const rootRef = useRef(null)
 
-  // حاوية التمرير الفعلية (‏main) — لازمة للزر السريع للعودة للأعلى
   const [scroller, setScroller] = useState(null)
   const [showTop, setShowTop] = useState(false)
 
-  // شريط الأقسام الثابت: نقيس ارتفاعه لضبط موضع الوصول بدقة
   const stickyRef = useRef(null)
-  // قفل مؤقت يمنع مراقب التمرير من تغيير القسم النشط أثناء الانتقال
   const lockRef = useRef(0)
   const fixTimer = useRef(null)
 
@@ -95,9 +90,6 @@ export default function Home() {
     target.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // الانتقال لقسم محدد: نحسب الموضع يدويًا داخل حاوية التمرير مع خصم ارتفاع
-  // شريط الأقسام الثابت. لا نستخدم scrollIntoView لأن الصور التي تُحمّل أثناء
-  // التمرير تغيّر ارتفاعات المحتوى فينتهي التمرير على قسم مجاور.
   const jumpToCat = (key, smooth = true) => {
     const el = document.getElementById(`cat-${key}`)
     if (!el) return
@@ -112,12 +104,20 @@ export default function Home() {
   }
 
   const scrollToCat = (key) => {
+    if (cleanQuery) {
+      setQuery('')
+      setTimeout(() => {
+        if (!document.getElementById(`cat-${key}`)) return
+        setActive(key)
+        jumpToCat(key, true)
+      }, 60)
+      return
+    }
     if (!document.getElementById(`cat-${key}`)) return
     setActive(key)
     lockRef.current = Date.now() + 820
     jumpToCat(key, true)
     clearTimeout(fixTimer.current)
-    // تصحيح ثانٍ بعد استقرار الصور — يضمن الوصول للقسم المطلوب بالضبط
     fixTimer.current = setTimeout(() => {
       jumpToCat(key, false)
       lockRef.current = Date.now() + 240
@@ -126,21 +126,18 @@ export default function Home() {
 
   useEffect(() => () => clearTimeout(fixTimer.current), [])
 
-  // انتقال للقسم من أماكن أخرى (مثل زر «تصفح المنيو» في البنر)
   useEffect(() => {
     const onJump = (e) => { if (e?.detail) scrollToCat(e.detail) }
     window.addEventListener('fakhama-jump-cat', onJump)
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
-  }, [scroller])
+  }, [scroller, cleanQuery])
 
-  // الأقسام التي لديها أصناف فعلاً (شريط الأقسام لا يعرض قسمًا فارغًا)
   const liveCats = useMemo(() => {
     if (!menu.length) return CATEGORIES
     const shown = CATEGORIES.filter((c) => menu.some((m) => m.category === c.key && m.available !== false))
     return shown.length ? shown : CATEGORIES
   }, [menu])
 
-  // تتبّع القسم الظاهر حاليًا ليتلوّن زرّه في شريط الأقسام
   useEffect(() => {
     const sections = liveCats
       .map((c) => document.getElementById(`cat-${c.key}`))
@@ -148,7 +145,6 @@ export default function Home() {
     if (!sections.length) return
     const obs = new IntersectionObserver(
       (entries) => {
-        // أثناء الانتقال بضغطة لا نسمح للمراقب بتغيير القسم النشط
         if (Date.now() < lockRef.current) return
         const visible = entries
           .filter((e) => e.isIntersecting)
@@ -159,15 +155,28 @@ export default function Home() {
     )
     sections.forEach((s) => obs.observe(s))
     return () => obs.disconnect()
-  }, [menu.length, liveCats.length])
+  }, [menu.length, liveCats.length, cleanQuery])
 
-  // تمرير الشريط الأفقي حتى يظهر زر القسم النشط
   useEffect(() => {
     const btn = barRef.current?.querySelector(`[data-cat="${active}"]`)
     if (btn && btn.scrollIntoView) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
   }, [active])
 
-  const byCat = (key) => menu.filter((m) => m.category === key && m.available !== false)
+  const matchesSearch = (m) => {
+    if (!cleanQuery) return true
+    const name = String(m?.name || '').toLowerCase()
+    const desc = String(m?.desc || '').toLowerCase()
+    const badge = String(m?.badge || '').toLowerCase()
+    return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
+  }
+
+  const byCat = (key) => menu.filter((m) => m.category === key && m.available !== false && matchesSearch(m))
+
+  const searchResultsCount = useMemo(() => {
+    if (!cleanQuery) return null
+    return menu.filter((m) => m.available !== false && matchesSearch(m)).length
+  }, [menu, cleanQuery])
+
   const catImage = (key, idx = 0) => {
     const custom = settings?.categoryImages?.[key]
     if (custom) return custom
@@ -183,14 +192,12 @@ export default function Home() {
       <section className="relative isolate overflow-hidden rounded-3xl border border-primary/25 bg-[#0d0d10] px-3 py-5 md:px-8 md:py-8 rise">
         {coverUrl ? (
           <>
-            {/* الطبقة 1: الصورة */}
             <SmartImage
               src={coverUrl}
               alt=""
               className="absolute inset-0 z-0 h-full w-full object-cover brightness-[1.12] saturate-[1.08]"
               style={{ objectPosition: coverPos }}
             />
-            {/* الطبقة 2: التدرج — فوق الصورة، تحت كل النصوص والأزرار والشارات */}
             <div className="absolute inset-0 z-[1] pointer-events-none" style={{ background: coverScrim }} />
           </>
         ) : (
@@ -198,7 +205,6 @@ export default function Home() {
         )}
         <div className="absolute -top-16 right-1/2 z-[1] translate-x-1/2 h-48 w-48 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
 
-        {/* المحتوى داخل بطاقة داكنة خفيفة: النصوص واضحة والصورة تبقى مرئية */}
         <div
           className="relative z-[2] mx-auto w-full max-w-xl rounded-3xl border border-primary/20 backdrop-blur-[2px] px-4 py-5 md:px-6 md:py-7 shadow-[0_24px_60px_-42px_rgba(0,0,0,0.95)]"
           style={{ background: coverUrl ? nameCardBg : 'rgba(8,8,10,0.55)' }}
@@ -207,7 +213,7 @@ export default function Home() {
             {logoUrl ? (
               <SmartImage
                 src={logoUrl}
-                alt=""
+                alt={settings?.restaurantName || BRAND.name}
                 className="h-20 w-20 md:h-24 md:w-24 rounded-full object-cover ring-1 ring-primary/45 shadow-[0_0_46px_-12px_rgba(212,164,23,0.8)]"
               />
             ) : (
@@ -216,7 +222,9 @@ export default function Home() {
             <h1 className="font-display gold-text text-[28px] md:text-5xl mt-2.5 leading-tight drop-shadow-[0_4px_18px_rgba(0,0,0,0.98)]">
               {settings?.restaurantName || BRAND.name}
             </h1>
-            <p className="text-[12px] md:text-sm text-white/75 mt-1 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">{settings?.tagline || BRAND.tagline}</p>
+            <p className="text-[12px] md:text-sm text-white/75 mt-1 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
+              {settings?.tagline || BRAND.tagline}
+            </p>
 
             <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
               <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${
@@ -242,10 +250,18 @@ export default function Home() {
             )}
 
             <div className="flex items-center gap-2 mt-5 w-full max-w-sm">
-              <button onClick={() => scrollToCat('chicken')} className="btn-gold flex-1 py-3 text-[14px]">
+              <button
+                type="button"
+                onClick={() => scrollToCat('chicken')}
+                className="btn-gold flex-1 py-3 text-[14px] active:scale-[0.98] transition-transform"
+              >
                 تصفح المنيو
               </button>
-              <button onClick={() => navigate('/booking?type=buffet')} className="btn-ghost flex-1 py-3 text-[14px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/70">
+              <button
+                type="button"
+                onClick={() => navigate('/booking?type=buffet')}
+                className="btn-ghost flex-1 py-3 text-[14px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/70 active:scale-[0.98] transition-transform"
+              >
                 <Sparkles size={15} /> بوفيه وسفر ملكية
               </button>
             </div>
@@ -264,10 +280,11 @@ export default function Home() {
           <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-8 py-2.5">
             {liveCats.map((c) => {
               const Icon = ICONS[c.icon] || Drumstick
-              const isActive = active === c.key
+              const isActive = !cleanQuery && active === c.key
               return (
                 <button
                   key={c.key}
+                  type="button"
                   data-cat={c.key}
                   onClick={() => scrollToCat(c.key)}
                   aria-current={isActive ? 'true' : undefined}
@@ -283,11 +300,39 @@ export default function Home() {
               )
             })}
           </div>
-          {/* تلاشٍ خفيف على الحافتين ليدلّ على إمكانية السحب الأفقي */}
           <div className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#08080a] to-transparent" />
           <div className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-[#08080a] to-transparent" />
         </div>
         <div className="h-[2px] w-full gold-line opacity-70" />
+      </div>
+
+      {/* بحث سريع داخل المنيو */}
+      <div className="mt-3 flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search size={15} className="absolute top-1/2 -translate-y-1/2 right-3 text-primary/70 pointer-events-none" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ابحث عن طبق... مندي، مظبي، حنيذ، إيدام، مشويات"
+            className="field pr-9 pl-9 py-2 text-[12.5px]"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="مسح البحث"
+              className="absolute top-1/2 -translate-y-1/2 left-2.5 h-6 w-6 grid place-items-center rounded-full text-white/50 hover:text-white"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        {cleanQuery && (
+          <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
+            {searchResultsCount} نتيجة
+          </span>
+        )}
       </div>
 
       {loading && !menu.length && (
@@ -298,13 +343,26 @@ export default function Home() {
         </div>
       )}
 
+      {cleanQuery && searchResultsCount === 0 && (
+        <div className="panel p-6 mt-6 text-center">
+          <p className="text-[13.5px] font-bold text-white/75">لا توجد أطباق مطابقة لبحثك «{query.trim()}»</p>
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="btn-ghost px-4 py-2 mt-3 text-[12px] font-bold"
+          >
+            عرض كامل المنيو
+          </button>
+        </div>
+      )}
+
       {/* الأقسام */}
       {CATEGORIES.map((c) => {
         const items = byCat(c.key)
         if (!items.length) return null
         const Icon = ICONS[c.icon] || Drumstick
         return (
-          <section key={c.key} id={`cat-${c.key}`} className="mt-12 md:mt-16 scroll-mt-[68px]">
+          <section key={c.key} id={`cat-${c.key}`} className="mt-10 md:mt-14 scroll-mt-[68px]">
             <div className="flex items-center gap-2 mb-3">
               <span className="h-9 w-9 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
                 <Icon size={17} />
@@ -347,6 +405,7 @@ export default function Home() {
       {/* الزر السريع للعودة للأعلى */}
       {showTop && typeof document !== 'undefined' && createPortal(
         <button
+          type="button"
           onClick={scrollToTop}
           aria-label="العودة إلى الأعلى"
           className="fixed left-4 md:left-6 bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] md:bottom-8 z-30 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10]/92 text-primary backdrop-blur-md shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] transition-transform active:scale-95 hover:border-primary/70 hover:bg-primary/12"
@@ -417,6 +476,7 @@ export default function Home() {
               الصور: {IMAGE_CREDITS.join(' • ')} — Unsplash
             </div>
             <button
+              type="button"
               onClick={() => navigate('/admin')}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/12 px-3 py-1.5 text-[11.5px] text-white/65 transition-colors hover:border-primary/45 hover:text-primary"
             >
@@ -428,4 +488,3 @@ export default function Home() {
     </div>
   )
 }
- 
