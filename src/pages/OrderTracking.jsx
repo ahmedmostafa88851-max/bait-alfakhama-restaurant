@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone } from 'lucide-react'
+import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
 import { share } from '../lib/share'
 import {
@@ -11,7 +12,9 @@ export default function OrderTracking() {
   const { id } = useParams()
   const { settings } = useSettings()
   const { data, loading } = useLiveShared('orders', { limit: 200 })
-  const order = (data || []).find((o) => o.id === id)
+  const [copied, setCopied] = useState(false)
+
+  const order = (data || []).find((o) => o && (o.id === id || String(o.orderNo) === String(id) || String(o.orderNumber) === String(id)))
 
   if (loading && !order) {
     return (
@@ -27,7 +30,7 @@ export default function OrderTracking() {
       <div className="max-w-md mx-auto w-full px-4 pt-16 pb-28 text-center">
         <XCircle className="mx-auto text-rose-300/70" size={36} />
         <h1 className="font-display gold-text text-2xl mt-3">لم نجد هذا الطلب</h1>
-        <p className="text-[13px] text-white/45 mt-1.5">يمكنك إرسال تفاصيل طلبك للمطعم مباشرة عبر واتساب.</p>
+        <p className="text-[13px] text-white/45 mt-1.5">يمكنك مراجعة قائمة طلباتك أو الرجوع للمنيو وإرسال طلب جديد.</p>
         <div className="flex gap-2 justify-center mt-5">
           <Link to="/orders" className="btn-ghost px-4 py-2.5 text-[13px] font-bold">طلباتي</Link>
           <Link to="/" className="btn-gold px-4 py-2.5 text-[13px]">المنيو</Link>
@@ -36,23 +39,56 @@ export default function OrderTracking() {
     )
   }
 
+  const orderNo = order.orderNo || order.orderNumber || order.id
+  const customerName = order.customer?.name || order.customerName || ''
+  const customerPhone = order.customer?.phone || order.customerPhone || ''
+  const district = order.address?.district || order.district || order.neighborhood || ''
+  const street = order.address?.street || order.street || ''
+  const hasAddress = order.orderType === 'delivery' && (district || street || order.addressLine)
+  const subtotalVal = Number(order.subtotal) || 0
+  const discountVal = Number(order.discount) || 0
+  const deliveryFeeVal = order.orderType === 'delivery' ? (Number(order.deliveryFee) || 0) : 0
+  const totalVal = Number(order.total ?? order.totalAmount) || Math.max(0, subtotalVal - discountVal + deliveryFeeVal)
+
   const meta = statusMeta(order.status)
   const cancelled = order.status === 'ملغي'
   const stepIndex = STATUS_STEPS.indexOf(order.status)
   const message = buildOrderMessage(order, settings)
-  const numbers = settings?.whatsapp || []
+  const numbers = Array.isArray(settings?.whatsapp) ? settings.whatsapp : []
+
+  const copyOrderNo = async () => {
+    try {
+      await navigator.clipboard?.writeText(String(orderNo))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setCopied(false)
+    }
+  }
 
   return (
     <div className="max-w-2xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
       <div className="panel p-4 text-center relative overflow-hidden">
-        <div className="absolute -top-10 right-1/2 translate-x-1/2 h-32 w-32 rounded-full bg-primary/20 blur-3xl" />
+        <div className="absolute -top-10 right-1/2 translate-x-1/2 h-32 w-32 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
         <div className="relative">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-400/10 px-3 py-1 text-[11.5px] font-bold text-emerald-300">
             <Check size={13} strokeWidth={3} /> تم استلام طلبك
           </div>
           <div className="mt-2 text-[12px] text-white/45">رقم الطلب</div>
-          <div className="font-display gold-text text-4xl leading-tight">{order.orderNo}</div>
-          <div className="text-[11px] text-white/35 mt-1">{formatDate(order.createdAt)}</div>
+          <div className="flex items-center justify-center gap-2">
+            <div className="font-display gold-text text-4xl leading-tight">{orderNo}</div>
+            <button
+              type="button"
+              onClick={copyOrderNo}
+              className="h-8 w-8 rounded-full border border-white/15 bg-white/[0.04] text-white/65 hover:text-primary grid place-items-center"
+              aria-label="نسخ رقم الطلب"
+            >
+              {copied ? <Check size={14} className="text-emerald-300" /> : <Copy size={14} />}
+            </button>
+          </div>
+          {order.createdAt && (
+            <div className="text-[11px] text-white/35 mt-1">{formatDate(order.createdAt)}</div>
+          )}
           <span className={`inline-flex items-center gap-1.5 mt-2 rounded-full border px-3 py-1 text-[12px] font-bold ${meta.chip}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} /> {meta.label}
           </span>
@@ -98,7 +134,7 @@ export default function OrderTracking() {
       <div className="panel p-3.5 mt-3">
         <div className="flex items-center justify-between mb-2">
           <div className="text-[12px] font-bold text-white/55">تفاصيل الطلب</div>
-          <span className="text-[11px] text-white/35">{ORDER_TYPE_LABEL[order.orderType]}</span>
+          <span className="text-[11px] text-white/35">{ORDER_TYPE_LABEL[order.orderType] || order.orderType}</span>
         </div>
         <div className="space-y-1.5">
           {(order.items || []).map((it, i) => (
@@ -110,38 +146,49 @@ export default function OrderTracking() {
                 {it.notes && <div className="text-[10.5px] text-white/35">{it.notes}</div>}
               </div>
               <span className="text-primary font-bold shrink-0">
-                {it.price > 0 ? money(it.price * it.qty) : '—'}
+                {Number(it.price) > 0 ? money(Number(it.price) * (Number(it.qty) || 1)) : '—'}
               </span>
             </div>
           ))}
         </div>
         <div className="h-px bg-white/10 my-2" />
         <div className="space-y-1 text-[12.5px]">
-          <div className="flex justify-between text-white/55"><span>المجموع</span><span>{money(order.subtotal)}</span></div>
-          {order.discount > 0 && <div className="flex justify-between text-emerald-300"><span>الخصم</span><span>-{money(order.discount)}</span></div>}
-          {order.orderType === 'delivery' && <div className="flex justify-between text-white/55"><span>التوصيل</span><span>{money(order.deliveryFee)}</span></div>}
+          <div className="flex justify-between text-white/55"><span>المجموع</span><span>{money(subtotalVal)}</span></div>
+          {discountVal > 0 && <div className="flex justify-between text-emerald-300"><span>الخصم</span><span>-{money(discountVal)}</span></div>}
+          {order.orderType === 'delivery' && <div className="flex justify-between text-white/55"><span>التوصيل</span><span>{money(deliveryFeeVal)}</span></div>}
           <div className="flex justify-between items-center pt-1">
             <span className="font-bold">الإجمالي</span>
-            <span className="text-lg font-extrabold gold-text">{money(order.total)}</span>
+            <span className="text-lg font-extrabold gold-text">{money(totalVal)}</span>
           </div>
-          <div className="text-[11px] text-white/35">طريقة الدفع: {PAYMENT_LABEL[order.payment] || order.paymentLabel}</div>
+          <div className="text-[11px] text-white/35">طريقة الدفع: {PAYMENT_LABEL[order.payment] || order.paymentLabel || order.paymentMethod}</div>
         </div>
       </div>
 
       {/* العنوان والموقع */}
       <div className="panel p-3.5 mt-3 text-[12.5px] space-y-1">
         <div className="text-[12px] font-bold text-white/55 mb-1">بيانات الاستلام</div>
-        <div className="flex justify-between"><span className="text-white/40">الاسم</span><span>{order.customer?.name}</span></div>
-        <div className="flex justify-between">
-          <span className="text-white/40">الجوال</span>
-          <a href={`tel:${order.customer?.phone}`} className="text-primary inline-flex items-center gap-1" dir="ltr">
-            <Phone size={11} /> {order.customer?.phone}
-          </a>
-        </div>
-        {order.address && (
+        {customerName && (
+          <div className="flex justify-between"><span className="text-white/40">الاسم</span><span>{customerName}</span></div>
+        )}
+        {customerPhone && (
+          <div className="flex justify-between">
+            <span className="text-white/40">الجوال</span>
+            <a href={`tel:${customerPhone}`} className="text-primary inline-flex items-center gap-1" dir="ltr">
+              <Phone size={11} /> {customerPhone}
+            </a>
+          </div>
+        )}
+        {hasAddress && (
           <>
-            <div className="flex justify-between"><span className="text-white/40">الحي</span><span>{order.address.district}</span></div>
-            <div className="flex justify-between gap-3"><span className="text-white/40 shrink-0">الشارع</span><span className="text-left">{order.address.street}</span></div>
+            {district && (
+              <div className="flex justify-between"><span className="text-white/40">الحي</span><span>{district}</span></div>
+            )}
+            {(street || order.addressLine) && (
+              <div className="flex justify-between gap-3">
+                <span className="text-white/40 shrink-0">الشارع</span>
+                <span className="text-left">{street || order.addressLine}</span>
+              </div>
+            )}
           </>
         )}
         {order.location?.link && (
@@ -153,28 +200,30 @@ export default function OrderTracking() {
       </div>
 
       {/* إرسال واتساب */}
-      <div className="panel p-3.5 mt-3">
-        <div className="text-[12px] font-bold text-white/55 mb-2">أرسل تفاصيل الطلب عبر واتساب</div>
-        <div className="space-y-2">
-          {numbers.map((n, i) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => share.whatsapp(n, message)}
-              className={i === 0
-                ? 'btn-gold w-full py-2.5 text-[13px] flex items-center justify-center gap-2'
-                : 'btn-ghost w-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2'}
-            >
-              <MessageCircle size={15} />
-              {i === 0 ? 'إرسال الطلب للمطعم' : `إرسال للرقم البديل ${i + 1}`}
-              <span className="opacity-60 text-[11px]" dir="ltr">{n}</span>
-            </button>
-          ))}
+      {numbers.length > 0 && (
+        <div className="panel p-3.5 mt-3">
+          <div className="text-[12px] font-bold text-white/55 mb-2">أرسل تفاصيل الطلب عبر واتساب</div>
+          <div className="space-y-2">
+            {numbers.map((n, i) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => share.whatsapp(n, message)}
+                className={i === 0
+                  ? 'btn-gold w-full py-2.5 text-[13px] flex items-center justify-center gap-2'
+                  : 'btn-ghost w-full py-2.5 text-[13px] font-bold flex items-center justify-center gap-2'}
+              >
+                <MessageCircle size={15} />
+                {i === 0 ? 'إرسال الطلب للمطعم' : `إرسال للرقم البديل ${i + 1}`}
+                <span className="opacity-60 text-[11px]" dir="ltr">{n}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-[10.5px] text-white/30 mt-2 leading-relaxed">
+            الطلب محفوظ عند المطعم مباشرة. الإرسال عبر واتساب يؤكد التفاصيل ويسرّع التحضير.
+          </p>
         </div>
-        <p className="text-[10.5px] text-white/30 mt-2 leading-relaxed">
-          الطلب محفوظ عند المطعم مباشرة. الإرسال عبر واتساب يؤكد التفاصيل ويسرّع التحضير.
-        </p>
-      </div>
+      )}
 
       <div className="flex gap-2 mt-3">
         <Link to="/orders" className="btn-ghost flex-1 py-2.5 text-[13px] font-bold text-center">طلباتي</Link>
