@@ -11,6 +11,7 @@ import PromoSlider from '../components/PromoSlider'
 import VideoShowcase from '../components/VideoShowcase'
 import ItemCard from '../components/ItemCard'
 import LogoMark from '../components/LogoMark'
+import SmartImage from '../components/SmartImage'
 
 const ICONS = {
   drumstick: Drumstick, beef: Beef, flame: Flame, soup: Soup,
@@ -176,7 +177,7 @@ export default function Home() {
         {settings?.coverImage && (
           <>
             {/* الطبقة 1: الصورة */}
-            <img
+            <SmartImage
               src={settings.coverImage}
               alt=""
               className="absolute inset-0 z-0 h-full w-full object-cover brightness-[1.12] saturate-[1.08]"
@@ -198,11 +199,10 @@ export default function Home() {
         >
           <div className="flex flex-col items-center text-center">
             {logoUrl ? (
-              <img
+              <SmartImage
                 src={logoUrl}
                 alt=""
                 className="h-20 w-20 md:h-24 md:w-24 rounded-full object-cover ring-1 ring-primary/45 shadow-[0_0_46px_-12px_rgba(212,164,23,0.8)]"
-                onError={(e) => { e.currentTarget.style.display = 'none' }}
               />
             ) : (
               <LogoMark className="h-20 w-20 md:h-24 md:w-24" />
@@ -422,3 +422,4 @@ export default function Home() {
     </div>
   )
 }
+ 
