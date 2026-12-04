@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useLiveShared } from '../lib/useLive'
 import { BRAND, CATEGORIES, PHONE_NUMBERS, WHATSAPP_NUMBERS } from '../constants'
 
@@ -26,9 +27,72 @@ export const DEFAULT_SETTINGS = {
   categoryImages: {},
 }
 
+// توحيد شكل السجل سواء كانت الحقول مباشرة على العنصر أو داخل .data
+function normalizeRow(row) {
+  if (!row || typeof row !== 'object') return null
+  const inner = row.data && typeof row.data === 'object' ? row.data : {}
+  const merged = {
+    ...inner,
+    ...row,
+    name: inner.name ?? row.name,
+    desc: inner.desc ?? row.desc,
+    image: inner.image ?? row.image,
+    price: inner.price ?? row.price,
+    options: inner.options ?? row.options,
+    category: inner.category ?? row.category,
+    available: inner.available ?? row.available,
+    sort: inner.sort ?? row.sort,
+    badge: inner.badge ?? row.badge,
+    priceOnRequest: inner.priceOnRequest ?? row.priceOnRequest,
+    active: inner.active ?? row.active,
+    videoUrl: inner.videoUrl ?? row.videoUrl,
+  }
+  merged.id = inner.id || row.id
+  return merged
+}
+
+function normalizeList(rows) {
+  if (!Array.isArray(rows)) return []
+  return rows.map(normalizeRow).filter(Boolean)
+}
+
+function useFallbackJson(url, shouldLoad) {
+  const [items, setItems] = useState([])
+  const [loadingFallback, setLoadingFallback] = useState(false)
+
+  useEffect(() => {
+    if (!shouldLoad) {
+      setItems([])
+      setLoadingFallback(false)
+      return
+    }
+    let active = true
+    setLoadingFallback(true)
+    fetch(url, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((json) => {
+        if (!active) return
+        setItems(normalizeList(json))
+      })
+      .catch(() => {
+        if (active) setItems([])
+      })
+      .finally(() => {
+        if (active) setLoadingFallback(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [url, shouldLoad])
+
+  return { fallbackItems: items, loadingFallback }
+}
+
 export function useSettings() {
   const { data, loading, refetch } = useLiveShared('settings')
-  const found = Array.isArray(data) ? data.find((r) => r && r.id === 'site') : null
+  const normalized = normalizeList(data)
+  const found = normalized.find((r) => r && r.id === 'site') || null
 
   const settings = found
     ? {
@@ -71,13 +135,27 @@ export function sortMenu(rows) {
 
 export function useMenu() {
   const { data, loading, refetch } = useLiveShared('menu')
-  const rows = Array.isArray(data) ? data : []
-  return { menu: sortMenu(rows), loading, refetch, count: rows.length }
+  const liveRows = normalizeList(data)
+  const needFallback = !loading && liveRows.length === 0
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', needFallback)
+
+  const rows = liveRows.length ? liveRows : fallbackItems
+  return {
+    menu: sortMenu(rows),
+    loading: loading || (needFallback && loadingFallback),
+    refetch,
+    count: rows.length,
+  }
 }
 
 export function useBanners() {
   const { data, loading } = useLiveShared('banners')
-  const rows = (Array.isArray(data) ? data : [])
+  const liveRows = normalizeList(data)
+  const needFallback = !loading && liveRows.length === 0
+  const { fallbackItems } = useFallbackJson('/data/banners.json', needFallback)
+
+  const sourceRows = liveRows.length ? liveRows : fallbackItems
+  const rows = sourceRows
     .filter((b) => b && b.active !== false)
     .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
   return { banners: rows, loading }
@@ -85,7 +163,7 @@ export function useBanners() {
 
 export function useVideos() {
   const { data, loading, refetch } = useLiveShared('videos')
-  const rows = (Array.isArray(data) ? data : [])
+  const rows = normalizeList(data)
     .filter((v) => v && v.active !== false && String(v.videoUrl || '').trim())
     .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
   return { videos: rows, loading, refetch }
@@ -93,7 +171,7 @@ export function useVideos() {
 
 export function useCoupons() {
   const { data, loading } = useLiveShared('coupons')
-  return { coupons: Array.isArray(data) ? data : [], loading }
+  return { coupons: normalizeList(data), loading }
 }
 
 export function findCoupon(coupons, code) {
