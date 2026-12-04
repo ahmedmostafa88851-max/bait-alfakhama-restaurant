@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".JPG", ".JPEG", ".PNG", ".WEBP"];
 
@@ -45,21 +45,36 @@ export default function SmartImage({
   alt = "",
   fallbackSrc = "",
   className = "",
+  onAllFailed,
   ...rest
 }) {
   const candidates = buildCandidates(src);
+  const candidatesKey = candidates.join("|");
   const [index, setIndex] = useState(0);
+  const notifiedRef = useRef(false);
 
   useEffect(() => {
     setIndex(0);
-  }, [src]);
+    notifiedRef.current = false;
+  }, [candidatesKey]);
+
+  useEffect(() => {
+    if (candidates.length === 0 && !fallbackSrc && !notifiedRef.current) {
+      notifiedRef.current = true;
+      onAllFailed?.();
+    }
+  }, [candidates.length, fallbackSrc, onAllFailed]);
 
   const handleError = () => {
     setIndex((prev) => {
       if (prev + 1 < candidates.length) {
         return prev + 1;
       }
-      return candidates.length; // الوصول لمرحلة fallbackSrc أو الإخفاء
+      if (!fallbackSrc && !notifiedRef.current) {
+        notifiedRef.current = true;
+        onAllFailed?.();
+      }
+      return candidates.length;
     });
   };
 
@@ -81,6 +96,12 @@ export default function SmartImage({
         src={fallbackSrc}
         alt={alt}
         className={className}
+        onError={() => {
+          if (!notifiedRef.current) {
+            notifiedRef.current = true;
+            onAllFailed?.();
+          }
+        }}
         {...rest}
       />
     );
@@ -88,4 +109,3 @@ export default function SmartImage({
 
   return null;
 }
-
