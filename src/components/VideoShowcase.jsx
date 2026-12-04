@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Play, X, Video as VideoIcon, Film } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Play, X, Video as VideoIcon, Film, Sparkles } from 'lucide-react'
 import { useVideos } from '../hooks/useSite'
+import SmartImage from './SmartImage'
 
 // تحويل رابط الفيديو إلى مصدر قابل للتشغيل:
 // • يوتيوب / فيميو → مشغّل مدمج (iframe) يُحمّل فقط عند الضغط
@@ -33,20 +35,26 @@ function resolveVideo(url) {
 }
 
 function Poster({ src, title }) {
-  const [state, setState] = useState(src ? 'loading' : 'missing')
+  const cleanSrc = typeof src === 'string' ? src.trim() : ''
+  const [state, setState] = useState(cleanSrc ? 'loading' : 'missing')
+
+  useEffect(() => {
+    setState(cleanSrc ? 'loading' : 'missing')
+  }, [cleanSrc])
+
   return (
     <div className="absolute inset-0 z-0">
       {state === 'loading' && (
         <div className="absolute inset-0 bg-[#121216] animate-pulse" />
       )}
-      {src && state !== 'error' && (
-        <img
-          src={src}
+      {cleanSrc && state !== 'error' && (
+        <SmartImage
+          src={cleanSrc}
           alt=""
           loading="lazy"
           decoding="async"
           onLoad={() => setState('ok')}
-          onError={() => setState('error')}
+          onAllFailed={() => setState('error')}
           className={`h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04] ${state === 'ok' ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
@@ -74,12 +82,12 @@ function initialOrientation(item) {
 }
 
 function Lightbox({ item, onClose }) {
+  const navigate = useNavigate()
   const resolved = resolveVideo(item.videoUrl)
   const [ready, setReady] = useState(false)
   const forced = item?.orientation === 'portrait' || item?.orientation === 'landscape'
   const [orientation, setOrientation] = useState(() => initialOrientation(item))
 
-  // عمودي أم عريض؟
   const isPortrait = orientation === 'portrait'
   const orient = (next) => { if (!forced) setOrientation((prev) => (prev === next ? prev : next)) }
 
@@ -89,7 +97,6 @@ function Lightbox({ item, onClose }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  // صورة الغلاف تعطي فكرة عن الاتجاه قبل تشغيل المقطع (خصوصًا لروابط يوتيوب)
   useEffect(() => {
     if (forced || orientation || !item.poster) return
     let alive = true
@@ -107,12 +114,14 @@ function Lightbox({ item, onClose }) {
   const frameStyle = isPortrait
     ? {
         aspectRatio: '9 / 16',
-        width: 'min(100%, 430px, max(170px, calc((var(--visual-height, 100dvh) - 10.25rem) * 9 / 16)))',
+        width: 'min(100%, 430px, max(170px, calc((var(--visual-height, 100dvh) - 11.25rem) * 9 / 16)))',
       }
     : {
         aspectRatio: '16 / 9',
-        width: 'min(100%, max(260px, calc((var(--visual-height, 100dvh) - 9rem) * 16 / 9)))',
+        width: 'min(100%, max(260px, calc((var(--visual-height, 100dvh) - 10rem) * 16 / 9)))',
       }
+
+  const bookingKind = item?.bookingType === 'royal' ? 'royal' : 'buffet'
 
   return createPortal(
     <div
@@ -138,6 +147,7 @@ function Lightbox({ item, onClose }) {
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
             aria-label="إغلاق"
             className="shrink-0 grid h-10 w-10 place-items-center rounded-full border border-primary/45 bg-[#0d0d10]/95 text-primary hover:bg-primary/15 active:scale-95 transition"
@@ -188,9 +198,21 @@ function Lightbox({ item, onClose }) {
           </div>
         </div>
 
-        <p className="shrink-0 pt-2 text-center text-[10.5px] text-white/35 leading-snug">
-          اضغط خارج المقطع أو زر الإغلاق للرجوع للمنيو
-        </p>
+        <div className="shrink-0 pt-2 flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              navigate(`/booking?type=${bookingKind}`)
+            }}
+            className="btn-gold px-4 py-2 text-[12px] inline-flex items-center gap-1.5"
+          >
+            <Sparkles size={13} /> احجز بوفيهك أو سفرتك الملكية الآن
+          </button>
+          <p className="text-center text-[10.5px] text-white/35 leading-snug">
+            اضغط خارج المقطع أو زر الإغلاق للرجوع للمنيو
+          </p>
+        </div>
       </div>
     </div>,
     document.getElementById('app-shell') || document.body,
@@ -239,6 +261,7 @@ export default function VideoShowcase() {
             return (
               <button
                 key={v.id}
+                type="button"
                 onClick={() => linkable && setPlaying(v)}
                 className={`group relative aspect-video w-full overflow-hidden rounded-2xl border border-primary/25 bg-[#0d0d10] text-right transition-colors ${
                   linkable ? 'hover:border-primary/55 active:scale-[0.99]' : 'opacity-70'
