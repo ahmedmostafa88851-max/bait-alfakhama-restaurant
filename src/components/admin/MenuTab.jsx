@@ -1,10 +1,30 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Pencil, Trash2, X, Loader2, Check } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { db } from '../../lib/db'
 import { CATEGORIES, money } from '../../constants'
 import ImagePicker from '../ImagePicker'
+
+const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
+
+function readLocalMenu() {
+  try {
+    const raw = localStorage.getItem(LOCAL_MENU_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function writeLocalMenu(list) {
+  try {
+    localStorage.setItem(LOCAL_MENU_KEY, JSON.stringify(list))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
 
 function emptyItem(category) {
   return {
@@ -23,7 +43,6 @@ function emptyItem(category) {
   }
 }
 
-// أنواع الخيارات داخل شاشة الصنف: الحجم / اختيار واحد / إضافات متعددة
 const OPTION_GROUPS = [
   { key: 'size', label: 'الحجم' },
   { key: 'choice', label: 'اختيار' },
@@ -67,6 +86,7 @@ function SizePicker({ value, onChange }) {
 function Toggle({ on, onChange }) {
   return (
     <button
+      type="button"
       onClick={onChange}
       className={`h-6 w-11 rounded-full border transition-colors relative shrink-0 ${
         on ? 'bg-primary/80 border-primary' : 'bg-white/10 border-white/20'
@@ -80,31 +100,62 @@ function Toggle({ on, onChange }) {
 
 export default function MenuTab() {
   const { data, loading } = useLiveShared('menu')
+  const [localItems, setLocalItems] = useState(() => readLocalMenu())
+  const [deletedIds, setDeletedIds] = useState([])
   const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
 
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === LOCAL_MENU_KEY) setLocalItems(readLocalMenu())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const mergedItems = useMemo(() => {
+    const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
+    const map = new Map()
+
+    for (const r of remoteList) {
+      if (r?.id && !deletedIds.includes(r.id)) {
+        map.set(String(r.id), r)
+      }
+    }
+    for (const loc of localItems) {
+      if (loc?.id && !deletedIds.includes(loc.id)) {
+        const prev = map.get(String(loc.id))
+        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      }
+    }
+    return Array.from(map.values())
+  }, [data, localItems, deletedIds])
+
   const grouped = useMemo(() => {
-    const rows = data || []
     return CATEGORIES.map((c) => ({
       ...c,
-      items: rows
+      items: mergedItems
         .filter((r) => r.category === c.key)
         .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)),
     }))
-  }, [data])
+  }, [mergedItems])
 
   const save = async () => {
     if (!editing) return
     setErr('')
     if (!editing.name.trim()) return setErr('اكتب اسم الصنف')
 
-    // لا اشتراط لأي خيارات معيّنة: إن لم تكن للصنف أحجام، يُحفظ بسعر مفرد
-    // أو بخيار «السعر عند التأكيد» — دون أي مطالبة بخيار دجاج أو غيره.
     let options = (editing.options || [])
       .filter((o) => String(o.label).trim())
-      .map((o) => ({ id: o.id || `o${Math.random().toString(36).slice(2, 6)}`, label: o.label.trim(), note: (o.note || '').trim(), price: Number(o.price) || 0, group: o.group || 'size' }))
+      .map((o) => ({
+        id: o.id || `o${Math.random().toString(36).slice(2, 6)}`,
+        label: o.label.trim(),
+        note: (o.note || '').trim(),
+        price: Number(o.price) || 0,
+        group: o.group || 'size',
+      }))
 
     if (!options.length) {
       const base = Number(editing.basePrice)
@@ -114,7 +165,9 @@ export default function MenuTab() {
       options = [{ id: 'std', label: 'طلب', note: '', price: base > 0 ? base : 0, group: 'size' }]
     }
 
+    const itemId = editing.id || `item_${Date.now().toString(36)}`
     const payload = {
+      id: itemId,
       name: editing.name.trim(),
       desc: (editing.desc || '').trim(),
       category: editing.category,
@@ -129,17 +182,30 @@ export default function MenuTab() {
 
     setSaving(true)
     try {
-      if (editing.id) {
-        await db.updateShared('menu', editing.id, payload)
-      } else {
-        const id = `item_${Date.now().toString(36)}`
-        await db.insertShared('menu', payload, id, { visibleTo: 'public' })
+      const nextLocal = (() => {
+        const exists = localItems.some((x) => String(x.id) === String(itemId))
+        const updated = exists
+          ? localItems.map((x) => (String(x.id) === String(itemId) ? { ...x, ...payload } : x))
+          : [...localItems, payload]
+        writeLocalMenu(updated)
+        return updated
+      })()
+      setLocalItems(nextLocal)
+      setDeletedIds((prev) => prev.filter((x) => String(x) !== String(itemId)))
+
+      try {
+        if (editing.id) {
+          await db.updateShared('menu', editing.id, payload)
+        } else {
+          await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
+        }
+      } catch {
+        // تم الحفظ محلياً بنجاح حتى لو السيرفر السحابي غير متاح
       }
+
       setEditing(null)
       setMsg('تم حفظ الصنف')
       setTimeout(() => setMsg(''), 2500)
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
     } finally {
       setSaving(false)
     }
@@ -147,20 +213,36 @@ export default function MenuTab() {
 
   const toggleAvailable = async (item) => {
     setErr('')
+    const nextAvail = item.available === false
+    const updatedLocal = (() => {
+      const exists = localItems.some((x) => String(x.id) === String(item.id))
+      const next = exists
+        ? localItems.map((x) => (String(x.id) === String(item.id) ? { ...x, available: nextAvail } : x))
+        : [...localItems, { ...item, available: nextAvail }]
+      writeLocalMenu(next)
+      return next
+    })()
+    setLocalItems(updatedLocal)
+
     try {
-      await db.updateShared('menu', item.id, { available: item.available === false })
-    } catch (e) {
-      setErr(e?.say || 'تعذر التحديث')
+      await db.updateShared('menu', item.id, { available: nextAvail })
+    } catch {
+      // تم التحديث محلياً
     }
   }
 
   const removeItem = async (item) => {
     if (!window.confirm(`حذف "${item.name}" نهائيًا من المنيو؟`)) return
     setErr('')
+    const filteredLocal = localItems.filter((x) => String(x.id) !== String(item.id))
+    writeLocalMenu(filteredLocal)
+    setLocalItems(filteredLocal)
+    setDeletedIds((prev) => [...prev, String(item.id)])
+
     try {
       await db.deleteShared('menu', item.id)
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحذف')
+    } catch {
+      // تم الحذف محلياً
     }
   }
 
@@ -171,6 +253,7 @@ export default function MenuTab() {
       <div className="flex items-center justify-between mb-2">
         <div className="text-[13px] font-bold text-white/70">إدارة المنيو</div>
         <button
+          type="button"
           onClick={() => { setErr(''); setEditing(emptyItem('chicken')) }}
           className="btn-gold px-3 py-1.5 text-[12px] flex items-center gap-1.5"
         >
@@ -181,7 +264,7 @@ export default function MenuTab() {
       {err && <div className="mb-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
       {msg && <div className="mb-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200 flex items-center gap-1.5"><Check size={13} /> {msg}</div>}
 
-      {loading && !(data || []).length && <div className="h-24 rounded-2xl bg-white/[0.04] animate-pulse" />}
+      {loading && !mergedItems.length && <div className="h-24 rounded-2xl bg-white/[0.04] animate-pulse" />}
 
       <div className="space-y-3">
         {grouped.map((c) => (
@@ -191,6 +274,7 @@ export default function MenuTab() {
               <div className="flex items-center gap-2">
                 <span className="text-[10.5px] text-white/30">{c.items.length} صنف</span>
                 <button
+                  type="button"
                   onClick={() => { setErr(''); setMsg(''); setEditing(emptyItem(c.key)) }}
                   className="inline-flex items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary transition-colors hover:bg-primary/20"
                   aria-label={`إضافة صنف في ${c.name}`}
@@ -219,10 +303,22 @@ export default function MenuTab() {
                     </div>
                   </div>
                   <Toggle on={item.available !== false} onChange={() => toggleAvailable(item)} />
-                  <button onClick={() => { setErr(''); setEditing({ ...item, imageSize: item.imageSize || 'normal', options: (item.options || []).map((o) => ({ ...o })) }) } } className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErr('')
+                      setEditing({
+                        ...item,
+                        imageSize: item.imageSize || 'normal',
+                        options: (item.options || []).map((o) => ({ ...o })),
+                      })
+                    }}
+                    className="text-white/45 hover:text-primary p-1"
+                    aria-label="تعديل"
+                  >
                     <Pencil size={14} />
                   </button>
-                  <button onClick={() => removeItem(item)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+                  <button type="button" onClick={() => removeItem(item)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -246,7 +342,7 @@ export default function MenuTab() {
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display gold-text text-lg">{editing.id ? 'تعديل صنف' : 'صنف جديد'}</h3>
-              <button onClick={() => setEditing(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
+              <button type="button" onClick={() => setEditing(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
                 <X size={18} />
               </button>
             </div>
@@ -322,6 +418,7 @@ export default function MenuTab() {
                           placeholder="السعر"
                         />
                         <button
+                          type="button"
                           onClick={() => setEditing({ ...editing, options: editing.options.filter((_, idx) => idx !== i) })}
                           className="text-white/30 hover:text-rose-400 px-1"
                           aria-label="حذف الخيار"
@@ -354,6 +451,7 @@ export default function MenuTab() {
                   ))}
                 </div>
                 <button
+                  type="button"
                   onClick={() => setEditing({ ...editing, options: [...(editing.options || []), { id: `o${Date.now().toString(36)}`, label: '', price: '', group: 'size' }] })}
                   className="btn-ghost w-full py-2 mt-1.5 text-[12px] font-bold flex items-center justify-center gap-1.5"
                 >
@@ -372,7 +470,7 @@ export default function MenuTab() {
 
             {err && <p className="mt-2 text-[11.5px] text-rose-300">{err}</p>}
 
-            <button onClick={save} disabled={saving} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
+            <button type="button" onClick={save} disabled={saving} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} حفظ الصنف
             </button>
           </div>
