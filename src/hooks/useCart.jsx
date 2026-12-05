@@ -42,10 +42,26 @@ export function CartProvider({ children }) {
 
   const add = useCallback((entry) => {
     if (!entry) return
+    const itemId = entry.id || entry.itemId || ''
     const notes = String(entry.notes || '').trim()
-    const optionId = entry.optionId || 'std'
-    const key = `${entry.id}:${optionId}:${notes}`
+
+    const parts = []
+    if (entry.optionLabel) parts.push(String(entry.optionLabel).trim())
+    if (entry.size) parts.push(String(entry.size).trim())
+    if (entry.rice) parts.push(String(entry.rice).trim())
+    if (Array.isArray(entry.extras) && entry.extras.length) {
+      const exTxt = entry.extras
+        .map((ex) => (ex.qty > 1 ? `${ex.label} ×${ex.qty}` : ex.label))
+        .filter(Boolean)
+        .join(' + ')
+      if (exTxt) parts.push(exTxt)
+    }
+
+    const optionLabel = parts.filter(Boolean).join(' | ')
+    const optionId = entry.optionId || optionLabel || 'std'
+    const key = `${itemId}:${optionId}:${notes}`
     const addQty = Math.max(1, Number(entry.qty) || 1)
+    const unitPrice = Math.max(0, Number(entry.price ?? entry.unitPrice) || 0)
 
     setItems((prev) => {
       const found = prev.find((p) => p.key === key)
@@ -56,15 +72,20 @@ export function CartProvider({ children }) {
         ...prev,
         {
           key,
-          id: entry.id,
+          id: itemId,
           name: entry.name || '',
           optionId,
-          optionLabel: entry.optionLabel || '',
-          price: Math.max(0, Number(entry.price) || 0),
+          optionLabel,
+          price: unitPrice,
           priceOnRequest: !!entry.priceOnRequest,
           qty: addQty,
           notes,
           image: entry.image || '',
+          size: entry.size || '',
+          sizes: entry.sizes || [],
+          rice: entry.rice || '',
+          riceOptions: entry.riceOptions || [],
+          extras: entry.extras || [],
         },
       ]
     })
@@ -110,6 +131,7 @@ export function CartProvider({ children }) {
       discount,
       total: Math.max(0, subtotal - discount),
       add,
+      addToCart: add,
       setQty,
       remove,
       clear,
