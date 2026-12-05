@@ -2,11 +2,32 @@ import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, Link2, Trash2, Upload, Check } from 'lucide-react'
 import { storage } from '../lib/storage'
 
-// ضغط الصورة على الجهاز قبل الرفع حتى يكون التحميل سريعًا
+const SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
+const SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+const BUCKET_NAME = 'menu-images'
+
+// ضغط الصورة الكبيرة فقط لتسريع التحميل مع الحفاظ على باقي الصيغ والأحجام
 async function prepare(file) {
   if (!file || !String(file.type || '').startsWith('image/')) {
-    return { blob: file, name: file?.name || 'image.jpg' }
+    return {
+      blob: file,
+      name: file?.name || 'image',
+      contentType: file?.type || 'application/octet-stream',
+    }
   }
+
+  // بعض الصيغ مثل GIF أو SVG أو WebP نرفعها كما هي بدون تحويل لتفادي فقدان الحركة أو الجودة
+  const keepOriginal = ['image/gif', 'image/svg+xml', 'image/webp'].includes(
+    String(file.type || '').toLowerCase()
+  )
+  if (keepOriginal) {
+    return {
+      blob: file,
+      name: file.name || 'image',
+      contentType: file.type || 'application/octet-stream',
+    }
+  }
+
   const objectUrl = URL.createObjectURL(file)
   try {
     const img = await new Promise((resolve, reject) => {
@@ -15,25 +36,75 @@ async function prepare(file) {
       i.onerror = () => reject(new Error('decode'))
       i.src = objectUrl
     })
-    const max = 1400
+    const max = 1600
     const scale = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
-    if (scale >= 1 && file.size < 700 * 1024) {
-      return { blob: file, name: file.name || 'image.jpg' }
+    if (scale >= 1 && file.size < 900 * 1024) {
+      return {
+        blob: file,
+        name: file.name || 'image.jpg',
+        contentType: file.type || 'image/jpeg',
+      }
     }
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale))
     canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale))
     const ctx = canvas.getContext('2d')
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.82))
-    if (!blob) return { blob: file, name: file.name || 'image.jpg' }
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85))
+    if (!blob) {
+      return {
+        blob: file,
+        name: file.name || 'image.jpg',
+        contentType: file.type || 'image/jpeg',
+      }
+    }
     const base = String(file.name || 'image').replace(/\.[^.]+$/, '')
-    return { blob, name: `${base}.jpg` }
+    return {
+      blob,
+      name: `${base}.jpg`,
+      contentType: 'image/jpeg',
+    }
   } catch {
-    return { blob: file, name: file?.name || 'image.jpg' }
+    return {
+      blob: file,
+      name: file?.name || 'image',
+      contentType: file?.type || 'application/octet-stream',
+    }
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
+}
+
+async function uploadToSupabaseBucket(blob, originalName, contentType) {
+  const cleanExt = String(originalName || '')
+    .split('.')
+    .pop()
+    ?.replace(/[^a-zA-Z0-9]/g, '')
+    .toLowerCase()
+  const fallbackExt =
+    contentType && contentType.includes('/') ? contentType.split('/')[1].split('+')[0] : 'bin'
+  const ext = cleanExt || fallbackExt || 'bin'
+  const uniqueName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const objectPath = `items/${uniqueName}`
+
+  const uploadEndpoint = `${SUPABASE_URL}/storage/v1/object/${BUCKET_NAME}/${objectPath}`
+  const res = await fetch(uploadEndpoint, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': contentType || 'application/octet-stream',
+      'x-upsert': 'true',
+    },
+    body: blob,
+  })
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    throw new Error(errText || `Upload failed (${res.status})`)
+  }
+
+  return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${objectPath}`
 }
 
 function blobToDataUrl(blob) {
@@ -68,9 +139,24 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
     setErr('')
     setWarn('')
     try {
-      const { blob, name } = await prepare(file)
+      const { blob, name, contentType } = await prepare(file)
+
+      // 1) المحاولة الأساسية المباشرة على Supabase Storage bucket: menu-images
       try {
-        const res = await storage.upload(blob, name)
+        const publicUrl = await uploadToSupabaseBucket(blob, name, contentType)
+        if (publicUrl) {
+          setBroken(false)
+          setWarn('')
+          onChange(publicUrl)
+          return
+        }
+      } catch (supaErr) {
+        console.warn('Supabase bucket upload error:', supaErr)
+      }
+
+      // 2) محاولة احتياطية عبر storage.upload لو كان مهيأ
+      try {
+        const res = await storage?.upload?.(blob, name)
         if (res?.url) {
           setBroken(false)
           setWarn('')
@@ -78,7 +164,7 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
           return
         }
       } catch {
-        // الانتقال للمعاينة المؤقتة مع تنبيه واضح للمستخدم
+        // تجاهل والانتقال للمعاينة المؤقتة
       }
 
       const dataUrl = await blobToDataUrl(blob)
