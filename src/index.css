@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=El+Messiri:wght@600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -12,6 +12,8 @@ html, body {
   --color-bg: 9 9 11;             /* deep black */
   --color-primary: 212 164 23;    /* luxury gold */
   --color-secondary: 26 26 31;    /* charcoal */
+  --font-sans: 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-display: 'El Messiri', 'Cairo', system-ui, sans-serif;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -21,15 +23,28 @@ html, body {
 html { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 
-body {
-  font-family: 'Almarai', system-ui, -apple-system, sans-serif;
-  background-color: rgb(var(--color-bg));
-  color: #f3ecdd;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    background-color: rgb(var(--color-bg));
+    color: #f3ecdd;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+
+  button, input, textarea, select {
+    font-family: var(--font-sans);
+  }
 }
 
 .font-display {
-  font-family: 'Amiri', 'Almarai', serif;
+  font-family: var(--font-display);
+  font-weight: 700;
   letter-spacing: 0.01em;
 }
 
@@ -38,6 +53,7 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  font-weight: 800;
 }
 
 .gold-line {
@@ -64,12 +80,13 @@ body {
   border-radius: 0.9rem;
   padding: 0.7rem 0.9rem;
   font-size: 15px;
+  font-weight: 700;
   color: #f6f0e2;
-  font-family: inherit;
+  font-family: var(--font-sans);
   outline: none;
   transition: border-color .18s ease, background-color .18s ease;
 }
-.field::placeholder { color: rgba(243, 236, 221, 0.35); }
+.field::placeholder { color: rgba(243, 236, 221, 0.35); font-weight: 600; }
 .field:focus {
   border-color: rgba(212, 164, 23, 0.65);
   background-color: rgba(212, 164, 23, 0.07);
@@ -81,6 +98,7 @@ select.field option { background-color: #131317; color: #f3ecdd; }
 .btn-gold {
   background-image: linear-gradient(115deg, #f6de9c 0%, #d8ab2c 42%, #b8860b 78%, #e6c25c 100%);
   color: #17130a;
+  font-family: var(--font-sans);
   font-weight: 800;
   border-radius: 0.9rem;
   box-shadow: 0 8px 24px -12px rgba(212, 164, 23, 0.85);
@@ -92,6 +110,8 @@ select.field option { background-color: #131317; color: #f3ecdd; }
 .btn-ghost {
   border: 1px solid rgba(212, 164, 23, 0.35);
   color: #e9d79a;
+  font-family: var(--font-sans);
+  font-weight: 700;
   border-radius: 0.9rem;
   transition: background-color .15s ease, border-color .15s ease;
 }
