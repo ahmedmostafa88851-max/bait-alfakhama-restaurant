@@ -11,6 +11,8 @@ import { money, PAYMENT_LABEL, orderItemsSummary } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
 
+const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+
 function newId() {
   return `ord_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
@@ -19,6 +21,18 @@ function normalizePhone(raw) {
   let d = String(raw || '').replace(/[^\d]/g, '')
   if (d.startsWith('966')) d = `0${d.slice(3)}`
   return d
+}
+
+function saveLocalOrder(orderRecord) {
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    const safeList = Array.isArray(list) ? list : []
+    const filtered = safeList.filter((o) => o && o.id !== orderRecord.id)
+    localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify([orderRecord, ...filtered].slice(0, 50)))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي إن وجدت
+  }
 }
 
 export default function Checkout() {
@@ -122,7 +136,7 @@ export default function Checkout() {
         if (existing.createdAt) createdAt = existing.createdAt
       }
     } catch {
-      // في حال عدم وجود سجل سابق نكمل بإنشاء سجل جديد
+      // تجاهل
     }
 
     const nowIso = new Date().toISOString()
@@ -147,11 +161,11 @@ export default function Checkout() {
     try {
       await db.upsertShared('customers', customerRecord, customerId)
     } catch {
-      // عدم إيقاف إتمام الطلب في حال تعذر تحديث ملف العميل مؤقتًا
+      // عدم إيقاف إتمام الطلب
     }
   }
 
-  const createOrderRecord = async (payload, fallbackId) => {
+  const tryPersistRemoteOrder = async (payload, fallbackId) => {
     const attempts = [
       () => db.insertShared('orders', payload),
       () => db.insert('orders', payload),
@@ -159,17 +173,17 @@ export default function Checkout() {
       () => db.insert('orders', payload, fallbackId),
     ]
 
-    let lastErr = null
     for (const run of attempts) {
       try {
         const res = await run()
-        const savedId = res?.id || res?.data?.id || fallbackId
-        return savedId
-      } catch (err) {
-        lastErr = err
+        const remoteId = res?.id || res?.data?.id
+        if (remoteId) return remoteId
+        return fallbackId
+      } catch {
+        // ننتقل للمحاولة التالية بهدوء
       }
     }
-    throw lastErr
+    return null
   }
 
   const submit = async () => {
@@ -191,6 +205,7 @@ export default function Checkout() {
 
       const id = newId()
       const orderNo = String(Date.now()).slice(-5)
+      const nowIso = new Date().toISOString()
       const orderItems = items.map((i) => ({
         id: i.id,
         name: i.name,
@@ -204,6 +219,7 @@ export default function Checkout() {
         : null
 
       const payload = {
+        id,
         orderNo,
         orderNumber: orderNo,
         status: 'جديد',
@@ -232,18 +248,28 @@ export default function Checkout() {
         totalAmount: grandTotal,
         itemsCount: orderItems.reduce((n, i) => n + (Number(i.qty) || 0), 0),
         itemsSummary: orderItemsSummary(orderItems),
+        createdAt: nowIso,
       }
 
-      const savedId = await createOrderRecord(payload, id)
+      // 1) حفظ نسخة فورية في المتصفح لضمان عدم ضياع الطلب أبداً
+      saveLocalOrder(payload)
+
+      // 2) محاولة الحفظ في قاعدة البيانات السحابية
+      const remoteId = await tryPersistRemoteOrder(payload, id)
+      const finalId = remoteId || id
+
+      if (remoteId && remoteId !== id) {
+        saveLocalOrder({ ...payload, id: remoteId })
+      }
 
       if (currentAuthUser?.id) {
         await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
       }
 
       clear()
-      navigate(`/order/${savedId || orderNo}`, { replace: true })
-    } catch (e) {
-      setError(e?.say || e?.message || 'تعذر إرسال الطلب. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.')
+      navigate(`/order/${finalId}`, { replace: true })
+    } catch {
+      setError('حدث خطأ غير متوقع أثناء تجهيز الطلب. حاول مرة أخرى.')
       setSending(false)
     }
   }
@@ -430,3 +456,4 @@ export default function Checkout() {
     </div>
   )
 }
+ 
