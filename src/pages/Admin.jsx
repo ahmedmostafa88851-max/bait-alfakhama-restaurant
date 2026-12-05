@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Lock, ShieldCheck, ArrowRight, LogOut, LayoutGrid, Inbox,
-  UtensilsCrossed, Settings, Tag, PieChart, Image as ImageIcon, Video,
+  UtensilsCrossed, Settings, Tag, PieChart, Image as ImageIcon, Video, RefreshCw,
 } from 'lucide-react'
 import OrdersTab from '../components/admin/OrdersTab'
 import BookingsTab from '../components/admin/BookingsTab'
@@ -15,7 +15,7 @@ import VideosTab from '../components/admin/VideosTab'
 import { useSettings } from '../hooks/useSite'
 
 // غيّر القيمة دي إلى كلمة المرور الخاصة بك
-const ADMIN_PASSCODE = '88850'
+const ADMIN_PASSCODE = '1234'
 const SESSION_KEY = 'fakhama_admin_unlocked_v1'
 
 const TABS = [
@@ -91,6 +91,7 @@ export default function Admin() {
     try { return sessionStorage.getItem(SESSION_KEY) === '1' } catch { return false }
   })
   const [tab, setTab] = useState('orders')
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const unlock = () => {
     try { sessionStorage.setItem(SESSION_KEY, '1') } catch { /* ignore */ }
@@ -105,15 +106,23 @@ export default function Admin() {
   if (!unlocked) return <Gate onUnlock={unlock} />
 
   return (
-    <div className="max-w-6xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
+    <div key={refreshKey} className="max-w-6xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
       <div className="flex items-center gap-2 mb-3">
         <span className="h-9 w-9 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
           <ShieldCheck size={18} />
         </span>
         <div className="flex-1 min-w-0">
           <h1 className="font-display gold-text text-xl leading-tight">لوحة تحكم المطعم</h1>
-          <p className="text-[10.5px] text-white/35">إدارة الطلبات والمنيو والإعدادات</p>
+          <p className="text-[10.5px] text-white/35">إدارة الطلبات والمنيو والإعدادات • وضع التخزين المحلي مفعّل</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setRefreshKey((k) => k + 1)}
+          className="btn-ghost px-2.5 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1 text-white/65 hover:text-primary"
+          title="تحديث عرض التبويب"
+        >
+          <RefreshCw size={13} /> تحديث
+        </button>
         <button
           type="button"
           onClick={lock}
