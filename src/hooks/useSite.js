@@ -190,8 +190,11 @@ function useFallbackJson(url, shouldLoad) {
 
 export function useSettings() {
   const { data, loading, refetch } = useLiveShared('settings')
-  const liveNormalized = normalizeList(data)
-  const liveFound = liveNormalized.find((r) => r && r.id === 'site') || null
+  const liveNormalized = useMemo(() => normalizeList(data), [data])
+  const liveFound = useMemo(
+    () => liveNormalized.find((r) => r && r.id === 'site') || liveNormalized[0] || null,
+    [liveNormalized],
+  )
 
   const needFallback = !loading && !liveFound
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/settings.json', needFallback)
@@ -199,24 +202,25 @@ export function useSettings() {
 
   const found = liveFound || fallbackFound
 
-  const settings = found
-    ? {
-        ...DEFAULT_SETTINGS,
-        ...found,
-        whatsapp:
-          Array.isArray(found.whatsapp) && found.whatsapp.length
-            ? found.whatsapp
-            : DEFAULT_SETTINGS.whatsapp,
-        phones:
-          Array.isArray(found.phones) && found.phones.length
-            ? found.phones
-            : DEFAULT_SETTINGS.phones,
-        categoryImages:
-          found.categoryImages && typeof found.categoryImages === 'object'
-            ? { ...DEFAULT_SETTINGS.categoryImages, ...found.categoryImages }
-            : DEFAULT_SETTINGS.categoryImages,
-      }
-    : DEFAULT_SETTINGS
+  const settings = useMemo(() => {
+    if (!found) return DEFAULT_SETTINGS
+    return {
+      ...DEFAULT_SETTINGS,
+      ...found,
+      whatsapp:
+        Array.isArray(found.whatsapp) && found.whatsapp.length
+          ? found.whatsapp
+          : DEFAULT_SETTINGS.whatsapp,
+      phones:
+        Array.isArray(found.phones) && found.phones.length
+          ? found.phones
+          : DEFAULT_SETTINGS.phones,
+      categoryImages:
+        found.categoryImages && typeof found.categoryImages === 'object'
+          ? { ...DEFAULT_SETTINGS.categoryImages, ...found.categoryImages }
+          : DEFAULT_SETTINGS.categoryImages,
+    }
+  }, [found])
 
   return {
     settings,
@@ -244,7 +248,7 @@ export function sortMenu(rows) {
 
 export function useMenu() {
   const { data, loading, refetch } = useLiveShared('menu')
-  const liveRows = normalizeList(data)
+  const liveRows = useMemo(() => normalizeList(data), [data])
   const needFallback = !loading && liveRows.length === 0
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', needFallback)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localMenu, KEYS.deletedMenu)
@@ -256,7 +260,7 @@ export function useMenu() {
   )
 
   return {
-    menu: sortMenu(merged),
+    menu: useMemo(() => sortMenu(merged), [merged]),
     loading: loading || (needFallback && loadingFallback),
     refetch,
     count: merged.length,
@@ -265,7 +269,7 @@ export function useMenu() {
 
 export function useBanners() {
   const { data, loading, refetch } = useLiveShared('banners')
-  const liveRows = normalizeList(data)
+  const liveRows = useMemo(() => normalizeList(data), [data])
   const needFallback = !loading && liveRows.length === 0
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', needFallback)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localBanners, KEYS.deletedBanners)
@@ -276,9 +280,13 @@ export function useBanners() {
     [baseRows, localItems, deletedIds],
   )
 
-  const rows = merged
-    .filter((b) => b && b.active !== false)
-    .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
+  const rows = useMemo(
+    () =>
+      merged
+        .filter((b) => b && b.active !== false)
+        .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0)),
+    [merged],
+  )
 
   return {
     banners: rows,
@@ -290,7 +298,7 @@ export function useBanners() {
 
 export function useVideos() {
   const { data, loading, refetch } = useLiveShared('videos')
-  const liveRows = normalizeList(data)
+  const liveRows = useMemo(() => normalizeList(data), [data])
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localVideos, KEYS.deletedVideos)
 
   const merged = useMemo(
@@ -298,30 +306,37 @@ export function useVideos() {
     [liveRows, localItems, deletedIds],
   )
 
-  const rows = merged
-    .filter((v) => v && v.active !== false && String(v.videoUrl || '').trim())
-    .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
+  const rows = useMemo(
+    () =>
+      merged
+        .filter((v) => v && v.active !== false && String(v.videoUrl || '').trim())
+        .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0)),
+    [merged],
+  )
 
   return { videos: rows, allVideos: merged, loading, refetch }
 }
 
 export function useCoupons() {
   const { data, loading, refetch } = useLiveShared('coupons')
-  const liveRows = normalizeList(data)
+  const liveRows = useMemo(() => normalizeList(data), [data])
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localCoupons, KEYS.deletedCoupons)
 
-  const merged = useMemo(
-    () => mergeById([...DEFAULT_COUPONS, ...liveRows], normalizeList(localItems), deletedIds),
-    [liveRows, localItems, deletedIds],
-  )
+  const merged = useMemo(() => {
+    const combined = [...DEFAULT_COUPONS, ...liveRows]
+    return mergeById(combined, normalizeList(localItems), deletedIds)
+  }, [liveRows, localItems, deletedIds])
 
-  const byCode = new Map()
-  for (const item of merged) {
-    const key = String(item?.code || '').trim().toUpperCase()
-    if (key) byCode.set(key, item)
-  }
+  const coupons = useMemo(() => {
+    const byCode = new Map()
+    for (const item of merged) {
+      const key = String(item?.code || '').trim().toUpperCase()
+      if (key) byCode.set(key, item)
+    }
+    return Array.from(byCode.values())
+  }, [merged])
 
-  return { coupons: Array.from(byCode.values()), loading, refetch }
+  return { coupons, loading, refetch }
 }
 
 export function findCoupon(coupons, code) {
