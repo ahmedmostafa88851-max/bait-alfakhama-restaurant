@@ -16,44 +16,24 @@
 import { getAuthHeaders, getHeaders } from './_headers'
 import { absorbSessionRenewal } from './_session-expiry'
 import { showWriteLimitNotice } from './_write-notice'
-
-// The account's per-file upload cap in MB, stamped at publish (default 25).
-function uploadMaxMb() {
-  const env = (typeof import.meta !== 'undefined' && import.meta.env) || {}
-  const n = Number(env.VITE_WHACKA_UPLOAD_MAX_MB)
-  return Number.isFinite(n) && n > 0 ? n : 25
-}
 import { showIntegrationNotice } from './_integration-notice'
 import { sdkFetch } from './_fetch'
 import { withVisitorCheck } from './_visitor-check'
 import { throwFromResponse } from './_errors'
 import { overUploadCap } from './_too-large'
 
+function uploadMaxMb() {
+  const env = (typeof import.meta !== 'undefined' && import.meta.env) || {}
+  const n = Number(env.VITE_WHACKA_UPLOAD_MAX_MB)
+  return Number.isFinite(n) && n > 0 ? n : 25
+}
+
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 const PROJECT_ID = import.meta.env.VITE_PROJECT_ID
-// A 25MB upload on a slow uplink, or a slow remote host behind from-url. An
-// account with a raised per-file cap gets the same time per megabyte.
 const UPLOAD_TIMEOUT_MS = 120_000
 const uploadTimeoutMs = () => Math.round(UPLOAD_TIMEOUT_MS * Math.max(1, uploadMaxMb() / 25))
 
 export const storage = {
-  /**
-   * Fetch a file from a remote URL and save it to project storage.
-   * This uses a server-side proxy to avoid CORS restrictions.
-   *
-   * @param {string|{action: string, params?: object}} source - The remote URL
-   *   to fetch, or — for an authenticated download — an action from
-   *   src/actions.json ({ action: 'name', params }): a GET template whose
-   *   headers carry the owner's {{secrets.NAME}}, filled server-side so the
-   *   key never reaches the browser. The target host must be on the app's
-   *   approved-hosts list (the same approval http.fetch uses).
-   * @param {object} [options]
-   * @param {string} [options.filename] - Custom filename (e.g. "hero.jpg"). Auto-generated if omitted.
-   * @param {object} [options.headers] - Extra request headers (no {{secrets.*}}
-   *   here — a stored key goes through an action).
-   * @param {boolean} [options.private] - Store it as a private file.
-   * @returns {Promise<{ url: string }>} URL of the stored file
-   */
   async fromUrl(source, options = {}) {
     const spec = source && typeof source === 'object' ? source : null
     const url = spec ? '' : String(source || '')
@@ -75,14 +55,7 @@ export const storage = {
       try {
         await throwFromResponse(res, 'Failed to fetch and store URL', 'storage/from-url')
       } catch (e) {
-        // Usage-limit refusal: surface it in the shell's own voice — apps rarely
-        // render upload errors (a store app, 2026-07-28). Capacity ceiling
-        // (QUOTA_EXCEEDED) gets the honest permanent-wall wording.
         if (e.status === 429) showWriteLimitNotice({ kind: (e.code === 'QUOTA_EXCEEDED') ? 'uploadFull' : 'upload' })
-        // fromUrl with headers rides the SAME owner-approved-host allowlist as
-        // http.fetch, so it hits the same approval walls — and this path used to
-        // throw a generic message with no code, which apps render as a plain
-        // failure (V12 2026-08-06). Same honest strip as the http client.
         else if (e.code === 'HOST_NOT_APPROVED') showIntegrationNotice({ kind: 'hostPending' })
         else if (e.code === 'SECRET_MISSING') showIntegrationNotice({ kind: 'secretMissing' })
         throw e
@@ -94,27 +67,18 @@ export const storage = {
     return data
   },
 
-  /**
-   * Upload a local file (Blob, File, or canvas data) to project storage.
-   *
-   * @param {Blob|File} blob - The file data to upload
-   * @param {string} [filename] - Filename with extension (e.g. "photo.png"). Defaults to "file.bin".
-   * @param {object} [options]
-   * @param {boolean} [options.private] - Store it as a private file.
-   * @returns {Promise<{ url: string }>} URL of the stored file
-   */
   async upload(blob, filename = 'file.bin', options = {}) {
-    // upload(blob, { private: true }) — the options where the name goes.
     if (filename && typeof filename === 'object') {
       options = filename
       filename = (blob && blob.name) || 'file.bin'
     }
+    if (!blob || typeof blob.size !== 'number') {
+      const err = new Error('الملف غير صالح للرفع')
+      err.code = 'BAD_REQUEST'
+      throw err
+    }
     console.log('[storage] upload:', filename, `(${blob.size} bytes)`)
 
-    // The account's per-file cap, stamped into the bundle at publish
-    // (VITE_WHACKA_UPLOAD_MAX_MB, default 25 — a raised cap lands at the next
-    // publish): refused here, before the upload, as PAYLOAD_TOO_LARGE / 413 —
-    // reported as the size limit and told to the visitor (_too-large.js).
     const maxMb = uploadMaxMb()
     if (blob.size > maxMb * 1024 * 1024) throw overUploadCap('storage/upload', blob.size, maxMb)
 
@@ -133,9 +97,6 @@ export const storage = {
       try {
         await throwFromResponse(res, 'Upload failed', 'storage/upload')
       } catch (e) {
-        // Usage-limit refusal: surface it in the shell's own voice — apps rarely
-        // render upload errors (a store app, 2026-07-28). Capacity ceiling
-        // (QUOTA_EXCEEDED) gets the honest permanent-wall wording.
         if (e.status === 429) showWriteLimitNotice({ kind: (e.code === 'QUOTA_EXCEEDED') ? 'uploadFull' : 'upload' })
         throw e
       }
