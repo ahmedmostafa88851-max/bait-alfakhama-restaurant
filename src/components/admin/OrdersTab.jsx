@@ -10,11 +10,26 @@ import {
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 
+function normalizeOrder(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const inner = raw.data && typeof raw.data === 'object' ? raw.data : {}
+  const merged = {
+    ...inner,
+    ...raw,
+    id: raw.id ?? inner.id,
+    orderNo: raw.orderNo ?? inner.orderNo,
+    orderNumber: raw.orderNumber ?? inner.orderNumber,
+    status: raw.status ?? inner.status ?? 'جديد',
+    createdAt: raw.createdAt ?? inner.createdAt,
+  }
+  return merged
+}
+
 function readLocalOrders() {
   try {
     const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
     const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+    return Array.isArray(parsed) ? parsed.map(normalizeOrder).filter(Boolean) : []
   } catch {
     return []
   }
@@ -69,16 +84,21 @@ export default function OrdersTab({ settings }) {
   const [err, setErr] = useState('')
 
   useEffect(() => {
+    const sync = () => setLocalVersion((v) => v + 1)
     const onStorage = (e) => {
-      if (!e || !e.key || e.key === LOCAL_ORDERS_KEY) setLocalVersion((v) => v + 1)
+      if (!e || !e.key || e.key === LOCAL_ORDERS_KEY) sync()
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('focus', sync)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', sync)
+    }
   }, [])
 
   const allOrders = useMemo(() => {
     void localVersion
-    const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
+    const remoteList = Array.isArray(data) ? data.map(normalizeOrder).filter(Boolean) : []
     const localList = readLocalOrders()
 
     const merged = new Map()
