@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
@@ -8,13 +8,36 @@ import {
 } from '../constants'
 import { useSettings } from '../hooks/useSite'
 
+const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+
+function readLocalOrders() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 export default function OrderTracking() {
   const { id } = useParams()
   const { settings } = useSettings()
   const { data, loading } = useLiveShared('orders', { limit: 200 })
   const [copied, setCopied] = useState(false)
 
-  const order = (data || []).find((o) => o && (o.id === id || String(o.orderNo) === String(id) || String(o.orderNumber) === String(id)))
+  const localOrder = useMemo(() => {
+    const list = readLocalOrders()
+    return list.find(
+      (o) => o && (o.id === id || String(o.orderNo) === String(id) || String(o.orderNumber) === String(id)),
+    ) || null
+  }, [id])
+
+  const remoteOrder = (data || []).find(
+    (o) => o && (o.id === id || String(o.orderNo) === String(id) || String(o.orderNumber) === String(id)),
+  )
+
+  const order = remoteOrder || localOrder
 
   if (loading && !order) {
     return (
