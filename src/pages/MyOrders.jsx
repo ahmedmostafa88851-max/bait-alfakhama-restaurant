@@ -1,11 +1,56 @@
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { ReceiptText, ChevronLeft, Loader2, AlertCircle } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
 import { statusMeta, money, formatDate, ORDER_TYPE_LABEL } from '../constants'
 
+const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+
+function readLocalOrders() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function orderKey(o) {
+  return String(o?.id || o?.orderNo || o?.orderNumber || '')
+}
+
+function orderTimestamp(o) {
+  const t = o?.createdAt ? Date.parse(o.createdAt) : NaN
+  return Number.isFinite(t) ? t : 0
+}
+
 export default function MyOrders() {
   const { data, loading, error } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
-  const orders = Array.isArray(data) ? data.filter(Boolean) : []
+
+  const orders = useMemo(() => {
+    const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
+    const localList = readLocalOrders()
+
+    const merged = new Map()
+
+    // نبدأ بالطلبات المحلية أولاً كقاعدة آمنة
+    for (const loc of localList) {
+      const k = orderKey(loc)
+      if (!k) continue
+      merged.set(k, loc)
+    }
+
+    // نحدث أو نضيف طلبات السيرفر لأنها تحمل أحدث حالة (مثل: مقبول، قيد التحضير...)
+    for (const rem of remoteList) {
+      const k = orderKey(rem)
+      if (!k) continue
+      const existing = merged.get(k)
+      merged.set(k, existing ? { ...existing, ...rem } : rem)
+    }
+
+    return Array.from(merged.values()).sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
+  }, [data])
 
   return (
     <div className="max-w-2xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
@@ -47,6 +92,7 @@ export default function MyOrders() {
         {orders.map((o) => {
           const meta = statusMeta(o.status)
           const orderNo = o.orderNo || o.orderNumber || o.id
+          const targetId = o.id || o.orderNo || o.orderNumber
           const itemsCount = Array.isArray(o.items)
             ? o.items.reduce((sum, it) => sum + (Number(it?.qty) || 1), 0)
             : (Number(o.itemsCount) || 0)
@@ -54,8 +100,8 @@ export default function MyOrders() {
 
           return (
             <Link
-              key={o.id}
-              to={`/order/${o.id}`}
+              key={targetId}
+              to={`/order/${targetId}`}
               className="panel p-3 flex items-center gap-3 hover:border-primary/45 transition-colors"
             >
               <div className="h-11 w-11 shrink-0 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary font-display text-[15px]">
