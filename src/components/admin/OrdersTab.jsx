@@ -20,15 +20,20 @@ function readLocalOrders() {
   }
 }
 
-function updateLocalOrderStatus(orderId, status) {
+function updateLocalOrderStatus(orderObj, status) {
   try {
+    const ids = new Set(
+      [orderObj?.id, orderObj?.orderNo, orderObj?.orderNumber]
+        .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+        .map(String),
+    )
     const list = readLocalOrders()
     const next = list.map((o) => {
       if (!o) return o
       const match =
-        String(o.id) === String(orderId) ||
-        String(o.orderNo) === String(orderId) ||
-        String(o.orderNumber) === String(orderId)
+        ids.has(String(o.id ?? '')) ||
+        ids.has(String(o.orderNo ?? '')) ||
+        ids.has(String(o.orderNumber ?? ''))
       return match ? { ...o, status } : o
     })
     localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(next))
@@ -55,7 +60,7 @@ function toIntl(phone) {
 }
 
 export default function OrdersTab({ settings }) {
-  const { data, loading } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
+  const { data, loading, refetch } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
   const [localVersion, setLocalVersion] = useState(0)
   const [statusOverrides, setStatusOverrides] = useState({})
   const [filter, setFilter] = useState('الكل')
@@ -65,7 +70,7 @@ export default function OrdersTab({ settings }) {
 
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key === LOCAL_ORDERS_KEY) setLocalVersion((v) => v + 1)
+      if (!e || !e.key || e.key === LOCAL_ORDERS_KEY) setLocalVersion((v) => v + 1)
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
@@ -92,7 +97,11 @@ export default function OrdersTab({ settings }) {
     return Array.from(merged.values())
       .map((o) => {
         const k = orderKey(o)
-        const ov = statusOverrides[k] ?? statusOverrides[o.id] ?? statusOverrides[o.orderNo]
+        const ov =
+          statusOverrides[k] ??
+          (o.id != null ? statusOverrides[String(o.id)] : undefined) ??
+          (o.orderNo != null ? statusOverrides[String(o.orderNo)] : undefined) ??
+          (o.orderNumber != null ? statusOverrides[String(o.orderNumber)] : undefined)
         return ov ? { ...o, status: ov } : o
       })
       .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
@@ -110,26 +119,34 @@ export default function OrdersTab({ settings }) {
   }, [allOrders])
 
   const changeStatus = async (orderObj, status) => {
-    const targetId = orderObj?.id || orderObj?.orderNo || orderObj?.orderNumber
+    const rowKey = orderKey(orderObj)
+    const targetId = orderObj?.id ?? orderObj?.orderNo ?? orderObj?.orderNumber
     if (!targetId) return
 
-    setBusyId(targetId)
+    setBusyId(rowKey)
     setErr('')
 
-    // تحديث فوري محلياً لتبقى الحالة متناسقة حتى لو السيرفر رفض
-    updateLocalOrderStatus(targetId, status)
+    updateLocalOrderStatus(orderObj, status)
     setStatusOverrides((prev) => ({
       ...prev,
-      [targetId]: status,
-      ...(orderObj?.orderNo ? { [orderObj.orderNo]: status } : {}),
-      ...(orderObj?.id ? { [orderObj.id]: status } : {}),
+      ...(rowKey ? { [rowKey]: status } : {}),
+      ...(orderObj?.id != null ? { [String(orderObj.id)]: status } : {}),
+      ...(orderObj?.orderNo != null ? { [String(orderObj.orderNo)]: status } : {}),
+      ...(orderObj?.orderNumber != null ? { [String(orderObj.orderNumber)]: status } : {}),
     }))
     setLocalVersion((v) => v + 1)
 
     try {
-      await db.updateShared('orders', targetId, { status })
-    } catch {
-      // تم التحديث محلياً بنجاح ولا نوقف الواجهة
+      await db.updateShared('orders', String(targetId), { status })
+      if (typeof refetch === 'function') {
+        await refetch()
+      }
+    } catch (e) {
+      setErr(
+        e?.message
+          ? `تم تحديث الحالة محليًا، لكن تعذر تثبيتها على السيرفر: ${e.message}`
+          : 'تم تحديث الحالة محليًا، لكن تعذر تثبيتها على السيرفر.',
+      )
     } finally {
       setBusyId('')
     }
@@ -139,13 +156,21 @@ export default function OrdersTab({ settings }) {
     <div>
       <div className="flex items-center justify-between gap-2 mb-2">
         <div className="text-[13px] font-bold text-white/70">الطلبات المباشرة</div>
-        <div className="flex items-center gap-1.5 text-[11px] text-white/35">
+        <button
+          type="button"
+          onClick={() => typeof refetch === 'function' && refetch()}
+          className="flex items-center gap-1.5 text-[11px] text-white/45 hover:text-primary"
+        >
           {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
           تحديث لحظي
-        </div>
+        </button>
       </div>
 
-      {err && <div className="mb-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
+      {err && (
+        <div className="mb-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
+          {err}
+        </div>
+      )}
 
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
         {['الكل', ...STATUSES.map((s) => s.key)].map((k) => {
