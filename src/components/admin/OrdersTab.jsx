@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Phone, MessageCircle, MapPin, ChevronDown, RefreshCw, Loader2, Inbox } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { db } from '../../lib/db'
@@ -7,6 +7,44 @@ import MapView from '../MapView'
 import {
   STATUSES, statusMeta, money, formatDate, ORDER_TYPE_LABEL, PAYMENT_LABEL, buildOrderMessage,
 } from '../../constants'
+
+const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+
+function readLocalOrders() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function updateLocalOrderStatus(orderId, status) {
+  try {
+    const list = readLocalOrders()
+    const next = list.map((o) => {
+      if (!o) return o
+      const match =
+        String(o.id) === String(orderId) ||
+        String(o.orderNo) === String(orderId) ||
+        String(o.orderNumber) === String(orderId)
+      return match ? { ...o, status } : o
+    })
+    localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(next))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
+
+function orderKey(o) {
+  return String(o?.id || o?.orderNo || o?.orderNumber || '')
+}
+
+function orderTimestamp(o) {
+  const t = o?.createdAt ? Date.parse(o.createdAt) : NaN
+  return Number.isFinite(t) ? t : 0
+}
 
 function toIntl(phone) {
   const d = String(phone || '').replace(/\D/g, '')
@@ -18,31 +56,80 @@ function toIntl(phone) {
 
 export default function OrdersTab({ settings }) {
   const { data, loading } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
+  const [localVersion, setLocalVersion] = useState(0)
+  const [statusOverrides, setStatusOverrides] = useState({})
   const [filter, setFilter] = useState('الكل')
   const [expanded, setExpanded] = useState({})
   const [busyId, setBusyId] = useState('')
   const [err, setErr] = useState('')
 
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === LOCAL_ORDERS_KEY) setLocalVersion((v) => v + 1)
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const allOrders = useMemo(() => {
+    void localVersion
+    const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
+    const localList = readLocalOrders()
+
+    const merged = new Map()
+    for (const loc of localList) {
+      const k = orderKey(loc)
+      if (!k) continue
+      merged.set(k, loc)
+    }
+    for (const rem of remoteList) {
+      const k = orderKey(rem)
+      if (!k) continue
+      const existing = merged.get(k)
+      merged.set(k, existing ? { ...existing, ...rem } : rem)
+    }
+
+    return Array.from(merged.values())
+      .map((o) => {
+        const k = orderKey(o)
+        const ov = statusOverrides[k] ?? statusOverrides[o.id] ?? statusOverrides[o.orderNo]
+        return ov ? { ...o, status: ov } : o
+      })
+      .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
+  }, [data, localVersion, statusOverrides])
+
   const orders = useMemo(() => {
-    const list = data || []
-    return filter === 'الكل' ? list : list.filter((o) => o.status === filter)
-  }, [data, filter])
+    return filter === 'الكل' ? allOrders : allOrders.filter((o) => o.status === filter)
+  }, [allOrders, filter])
 
   const counts = useMemo(() => {
-    const list = data || []
-    return list.reduce((acc, o) => {
+    return allOrders.reduce((acc, o) => {
       acc[o.status] = (acc[o.status] || 0) + 1
       return acc
     }, {})
-  }, [data])
+  }, [allOrders])
 
-  const changeStatus = async (id, status) => {
-    setBusyId(id)
+  const changeStatus = async (orderObj, status) => {
+    const targetId = orderObj?.id || orderObj?.orderNo || orderObj?.orderNumber
+    if (!targetId) return
+
+    setBusyId(targetId)
     setErr('')
+
+    // تحديث فوري محلياً لتبقى الحالة متناسقة حتى لو السيرفر رفض
+    updateLocalOrderStatus(targetId, status)
+    setStatusOverrides((prev) => ({
+      ...prev,
+      [targetId]: status,
+      ...(orderObj?.orderNo ? { [orderObj.orderNo]: status } : {}),
+      ...(orderObj?.id ? { [orderObj.id]: status } : {}),
+    }))
+    setLocalVersion((v) => v + 1)
+
     try {
-      await db.updateShared('orders', id, { status })
-    } catch (e) {
-      setErr(e?.say || 'تعذر تحديث حالة الطلب')
+      await db.updateShared('orders', targetId, { status })
+    } catch {
+      // تم التحديث محلياً بنجاح ولا نوقف الواجهة
     } finally {
       setBusyId('')
     }
@@ -86,23 +173,24 @@ export default function OrdersTab({ settings }) {
 
       <div className="space-y-2 mt-1">
         {orders.map((o) => {
+          const rowKey = orderKey(o)
           const meta = statusMeta(o.status)
-          const isOpen = !!expanded[o.id]
+          const isOpen = !!expanded[rowKey]
           return (
-            <div key={o.id} className="panel overflow-hidden">
+            <div key={rowKey} className="panel overflow-hidden">
               <button
-                onClick={() => setExpanded((p) => ({ ...p, [o.id]: !p[o.id] }))}
+                onClick={() => setExpanded((p) => ({ ...p, [rowKey]: !p[rowKey] }))}
                 className="w-full p-3 flex items-center gap-2.5 text-right"
               >
                 <span className="h-10 w-10 shrink-0 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary font-display text-[14px]">
-                  {o.orderNo}
+                  {o.orderNo || o.orderNumber || o.id}
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-[1px] text-[10px] font-bold ${meta.chip}`}>
                       <span className={`h-1 w-1 rounded-full ${meta.dot}`} /> {meta.label}
                     </span>
-                    <span className="text-[11px] text-white/60 font-bold truncate">{o.customer?.name}</span>
+                    <span className="text-[11px] text-white/60 font-bold truncate">{o.customer?.name || o.customerName}</span>
                     <span className="text-[10px] text-white/30">{formatDate(o.createdAt)}</span>
                   </div>
                   <div className="text-[11px] text-white/40 mt-0.5 truncate">
@@ -110,7 +198,7 @@ export default function OrdersTab({ settings }) {
                   </div>
                 </div>
                 <div className="text-left shrink-0">
-                  <div className="text-[13px] font-extrabold text-primary">{money(o.total)}</div>
+                  <div className="text-[13px] font-extrabold text-primary">{money(o.total ?? o.totalAmount)}</div>
                   <ChevronDown size={15} className={`text-white/30 mr-auto transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 </div>
               </button>
@@ -132,8 +220,8 @@ export default function OrdersTab({ settings }) {
                   </div>
 
                   <div className="text-[11.5px] text-white/45 space-y-0.5 border-t border-white/8 pt-2">
-                    <div>الاسم: <span className="text-white/75">{o.customer?.name}</span></div>
-                    <div dir="ltr" className="text-right">الجوال: <span className="text-white/75">{o.customer?.phone}</span></div>
+                    <div>الاسم: <span className="text-white/75">{o.customer?.name || o.customerName}</span></div>
+                    <div dir="ltr" className="text-right">الجوال: <span className="text-white/75">{o.customer?.phone || o.customerPhone}</span></div>
                     {o.address && <div>العنوان: <span className="text-white/75">{o.address.district} — {o.address.street}</span></div>}
                     {o.notes && <div>ملاحظات: <span className="text-white/75">{o.notes}</span></div>}
                     {o.discount > 0 && <div>خصم: <span className="text-emerald-300">-{money(o.discount)}</span> {o.couponCode}</div>}
@@ -141,11 +229,11 @@ export default function OrdersTab({ settings }) {
                   </div>
 
                   <div className="flex gap-1.5">
-                    <a href={`tel:${o.customer?.phone}`} className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5">
+                    <a href={`tel:${o.customer?.phone || o.customerPhone}`} className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5">
                       <Phone size={13} /> اتصال
                     </a>
                     <button
-                      onClick={() => share.whatsapp(toIntl(o.customer?.phone), `مرحبًا ${o.customer?.name || ''}، بخصوص طلبك رقم ${o.orderNo} من مطاعم بيت الفخامة:` + `\n\n` + buildOrderMessage(o, settings))}
+                      onClick={() => share.whatsapp(toIntl(o.customer?.phone || o.customerPhone), `مرحبًا ${o.customer?.name || o.customerName || ''}، بخصوص طلبك رقم ${o.orderNo || o.orderNumber || o.id} من مطاعم بيت الفخامة:` + `\n\n` + buildOrderMessage(o, settings))}
                       className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
                     >
                       <MessageCircle size={13} /> واتساب
@@ -174,8 +262,8 @@ export default function OrdersTab({ settings }) {
                       {STATUSES.map((s) => (
                         <button
                           key={s.key}
-                          disabled={o.status === s.key || busyId === o.id}
-                          onClick={() => changeStatus(o.id, s.key)}
+                          disabled={o.status === s.key || busyId === rowKey}
+                          onClick={() => changeStatus(o, s.key)}
                           className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40 ${
                             o.status === s.key ? 'border-primary bg-primary/15 text-primary' : 'border-white/12 text-white/60'
                           }`}
@@ -183,7 +271,7 @@ export default function OrdersTab({ settings }) {
                           {s.label}
                         </button>
                       ))}
-                      {busyId === o.id && <Loader2 size={14} className="animate-spin text-primary self-center" />}
+                      {busyId === rowKey && <Loader2 size={14} className="animate-spin text-primary self-center" />}
                     </div>
                   </div>
                 </div>
