@@ -49,7 +49,7 @@ function Gate({ onUnlock }) {
   }
 
   return (
-    <div className="max-w-sm mx-auto w-full px-4 pt-14 pb-28">
+    <div className="w-full max-w-sm mx-auto px-4 pt-14 pb-28">
       <div className="panel p-6 text-center">
         <div className="mx-auto h-14 w-14 grid place-items-center rounded-full bg-primary/12 border border-primary/35 text-primary">
           <Lock size={24} />
@@ -61,7 +61,7 @@ function Gate({ onUnlock }) {
 
         <form onSubmit={submit} className="mt-4 space-y-2">
           <input
-            className="field text-center tracking-[0.35em] font-extrabold"
+            className="field text-center tracking-[0.35em] font-extrabold w-full"
             type="password"
             value={code}
             onChange={(e) => {
@@ -106,55 +106,66 @@ export default function Admin() {
   if (!unlocked) return <Gate onUnlock={unlock} />
 
   return (
-    <div key={refreshKey} className="max-w-6xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
-      <div className="flex items-center gap-2 mb-3">
-        <span className="h-9 w-9 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
-          <ShieldCheck size={18} />
-        </span>
-        <div className="flex-1 min-w-0">
-          <h1 className="font-display gold-text text-xl leading-tight">لوحة تحكم المطعم</h1>
-          <p className="text-[10.5px] text-white/35">إدارة الطلبات والمنيو والإعدادات • وضع التخزين المحلي مفعّل</p>
+    <div key={refreshKey} className="block w-full max-w-6xl mx-auto px-3 md:px-6 pt-4 pb-28 md:pb-12">
+      <div className="flex items-center justify-between gap-2 mb-3 w-full">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="h-9 w-9 shrink-0 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
+            <ShieldCheck size={18} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="font-display gold-text text-xl leading-tight truncate">لوحة تحكم المطعم</h1>
+            <p className="text-[10.5px] text-white/35 truncate">إدارة الطلبات والمنيو والإعدادات • وضع التخزين المحلي مفعّل</p>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setRefreshKey((k) => k + 1)}
-          className="btn-ghost px-2.5 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1 text-white/65 hover:text-primary"
-          title="تحديث عرض التبويب"
-        >
-          <RefreshCw size={13} /> تحديث
-        </button>
-        <button
-          type="button"
-          onClick={lock}
-          className="btn-ghost px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1.5 text-white/65 hover:text-rose-300"
-        >
-          <LogOut size={13} /> قفل اللوحة
-        </button>
-      </div>
 
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2.5 md:flex-wrap">
-        {TABS.map(({ key, label, icon: Icon }) => (
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
-            key={key}
             type="button"
-            onClick={() => setTab(key)}
-            className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold whitespace-nowrap ${
-              tab === key ? 'border-primary bg-primary/15 text-primary' : 'border-white/12 text-white/45'
-            }`}
+            onClick={() => setRefreshKey((k) => k + 1)}
+            className="btn-ghost px-2.5 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1 text-white/65 hover:text-primary"
+            title="تحديث عرض التبويب"
           >
-            <Icon size={13} /> {label}
+            <RefreshCw size={13} /> تحديث
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={lock}
+            className="btn-ghost px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1.5 text-white/65 hover:text-rose-300"
+          >
+            <LogOut size={13} /> قفل اللوحة
+          </button>
+        </div>
       </div>
 
-      {tab === 'orders' && <OrdersTab settings={settings} />}
-      {tab === 'bookings' && <BookingsTab />}
-      {tab === 'menu' && <MenuTab />}
-      {tab === 'images' && <ImagesTab />}
-      {tab === 'videos' && <VideosTab />}
-      {tab === 'settings' && <SettingsTab />}
-      {tab === 'offers' && <OffersTab />}
-      {tab === 'summary' && <SummaryTab />}
+      {/* شريط التبويبات بعرض كامل ومستقل */}
+      <div className="w-full overflow-x-auto no-scrollbar pb-3 mb-2">
+        <div className="flex items-center gap-1.5 w-max min-w-full md:flex-wrap md:w-full">
+          {TABS.map(({ key, label, icon: Icon }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold whitespace-nowrap transition-colors ${
+                tab === key ? 'border-primary bg-primary/15 text-primary' : 'border-white/12 bg-white/[0.02] text-white/55 hover:border-primary/40'
+              }`}
+            >
+              <Icon size={13} /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* منطقة محتوى التبويب بعرض كامل */}
+      <div className="w-full">
+        {tab === 'orders' && <OrdersTab settings={settings} />}
+        {tab === 'bookings' && <BookingsTab />}
+        {tab === 'menu' && <MenuTab />}
+        {tab === 'images' && <ImagesTab />}
+        {tab === 'videos' && <VideosTab />}
+        {tab === 'settings' && <SettingsTab />}
+        {tab === 'offers' && <OffersTab />}
+        {tab === 'summary' && <SummaryTab />}
+      </div>
     </div>
   )
 }
