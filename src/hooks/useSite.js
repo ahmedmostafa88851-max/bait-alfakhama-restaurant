@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveShared } from '../lib/useLive'
 import { BRAND, CATEGORIES, PHONE_NUMBERS, WHATSAPP_NUMBERS } from '../constants'
 
@@ -18,11 +18,8 @@ export const DEFAULT_SETTINGS = {
   closedMessage: 'المطعم مغلق حاليًا، تستطيع تصفح المنيو.',
   logo: '',
   coverImage: '',
-  // شدّة تعتيم خلفية الواجهة (0 = صورة مكشوفة تمامًا، 100 = تعتيم كامل)
   coverOpacity: 32,
-  // تأطير صورة الواجهة: top | center | bottom
   coverPosition: 'center',
-  // تدرج تعتيم من الأعلى (شفاف) إلى الأسفل (أقصى كثافة = coverOpacity)
   coverGradient: true,
   categoryImages: {},
 }
@@ -37,7 +34,76 @@ export const DEFAULT_COUPONS = [
   },
 ]
 
-// توحيد شكل السجل سواء كانت الحقول مباشرة على العنصر أو داخل .data
+const KEYS = {
+  localMenu: 'fakhama_local_menu_v1',
+  deletedMenu: 'fakhama_deleted_menu_v1',
+  localBanners: 'fakhama_local_banners_v1',
+  deletedBanners: 'fakhama_deleted_banners_v1',
+  localCoupons: 'fakhama_local_coupons_v1',
+  deletedCoupons: 'fakhama_deleted_coupons_v1',
+}
+
+function readStorageArray(key) {
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function useSyncedStorage(localKey, deletedKey) {
+  const [localItems, setLocalItems] = useState(() => readStorageArray(localKey))
+  const [deletedIds, setDeletedIds] = useState(() =>
+    deletedKey ? readStorageArray(deletedKey).map(String) : [],
+  )
+
+  useEffect(() => {
+    const sync = () => {
+      setLocalItems(readStorageArray(localKey))
+      if (deletedKey) setDeletedIds(readStorageArray(deletedKey).map(String))
+    }
+    const onStorage = (e) => {
+      if (!e || !e.key || e.key === localKey || (deletedKey && e.key === deletedKey)) {
+        sync()
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('focus', sync)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', sync)
+    }
+  }, [localKey, deletedKey])
+
+  return { localItems, deletedIds }
+}
+
+function mergeById(remoteList, localList, deletedIds) {
+  const deletedSet = new Set((deletedIds || []).map(String))
+  const map = new Map()
+
+  for (const row of Array.isArray(remoteList) ? remoteList : []) {
+    if (!row || row.id == null) continue
+    const idStr = String(row.id)
+    if (!deletedSet.has(idStr)) {
+      map.set(idStr, row)
+    }
+  }
+
+  for (const loc of Array.isArray(localList) ? localList : []) {
+    if (!loc || loc.id == null) continue
+    const idStr = String(loc.id)
+    if (!deletedSet.has(idStr)) {
+      const prev = map.get(idStr)
+      map.set(idStr, prev ? { ...prev, ...loc } : loc)
+    }
+  }
+
+  return Array.from(map.values())
+}
+
 function normalizeRow(row) {
   if (!row || typeof row !== 'object') return null
   const inner = row.data && typeof row.data === 'object' ? row.data : {}
@@ -179,27 +245,45 @@ export function useMenu() {
   const liveRows = normalizeList(data)
   const needFallback = !loading && liveRows.length === 0
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', needFallback)
+  const { localItems, deletedIds } = useSyncedStorage(KEYS.localMenu, KEYS.deletedMenu)
 
-  const rows = liveRows.length ? liveRows : fallbackItems
+  const baseRows = liveRows.length ? liveRows : fallbackItems
+  const merged = useMemo(
+    () => mergeById(baseRows, normalizeList(localItems), deletedIds),
+    [baseRows, localItems, deletedIds],
+  )
+
   return {
-    menu: sortMenu(rows),
+    menu: sortMenu(merged),
     loading: loading || (needFallback && loadingFallback),
     refetch,
-    count: rows.length,
+    count: merged.length,
   }
 }
 
 export function useBanners() {
-  const { data, loading } = useLiveShared('banners')
+  const { data, loading, refetch } = useLiveShared('banners')
   const liveRows = normalizeList(data)
   const needFallback = !loading && liveRows.length === 0
-  const { fallbackItems } = useFallbackJson('/data/banners.json', needFallback)
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', needFallback)
+  const { localItems, deletedIds } = useSyncedStorage(KEYS.localBanners, KEYS.deletedBanners)
 
-  const sourceRows = liveRows.length ? liveRows : fallbackItems
-  const rows = sourceRows
+  const baseRows = liveRows.length ? liveRows : fallbackItems
+  const merged = useMemo(
+    () => mergeById(baseRows, normalizeList(localItems), deletedIds),
+    [baseRows, localItems, deletedIds],
+  )
+
+  const rows = merged
     .filter((b) => b && b.active !== false)
     .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
-  return { banners: rows, loading }
+
+  return {
+    banners: rows,
+    allBanners: merged,
+    loading: loading || (needFallback && loadingFallback),
+    refetch,
+  }
 }
 
 export function useVideos() {
@@ -211,21 +295,22 @@ export function useVideos() {
 }
 
 export function useCoupons() {
-  const { data, loading } = useLiveShared('coupons')
+  const { data, loading, refetch } = useLiveShared('coupons')
   const liveRows = normalizeList(data)
+  const { localItems, deletedIds } = useSyncedStorage(KEYS.localCoupons, KEYS.deletedCoupons)
+
+  const merged = useMemo(
+    () => mergeById([...DEFAULT_COUPONS, ...liveRows], normalizeList(localItems), deletedIds),
+    [liveRows, localItems, deletedIds],
+  )
+
   const byCode = new Map()
-
-  for (const item of DEFAULT_COUPONS) {
+  for (const item of merged) {
     const key = String(item?.code || '').trim().toUpperCase()
     if (key) byCode.set(key, item)
   }
 
-  for (const item of liveRows) {
-    const key = String(item?.code || '').trim().toUpperCase()
-    if (key) byCode.set(key, item)
-  }
-
-  return { coupons: Array.from(byCode.values()), loading }
+  return { coupons: Array.from(byCode.values()), loading, refetch }
 }
 
 export function findCoupon(coupons, code) {
