@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Pencil, Trash2, X, Loader2, Check } from 'lucide-react'
-import { useLiveShared } from '../../lib/useLive'
+import { useMenu } from '../../hooks/useSite'
 import { db } from '../../lib/db'
 import { CATEGORIES, money } from '../../constants'
 import ImagePicker from '../ImagePicker'
 
 const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
+const DELETED_MENU_KEY = 'fakhama_deleted_menu_v1'
 
-function readLocalMenu() {
+function readList(key) {
   try {
-    const raw = localStorage.getItem(LOCAL_MENU_KEY)
+    const raw = localStorage.getItem(key)
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed.filter(Boolean) : []
   } catch {
@@ -18,9 +19,9 @@ function readLocalMenu() {
   }
 }
 
-function writeLocalMenu(list) {
+function writeList(key, list) {
   try {
-    localStorage.setItem(LOCAL_MENU_KEY, JSON.stringify(list))
+    localStorage.setItem(key, JSON.stringify(list))
   } catch {
     // تجاهل أخطاء التخزين المحلي
   }
@@ -99,9 +100,9 @@ function Toggle({ on, onChange }) {
 }
 
 export default function MenuTab() {
-  const { data, loading } = useLiveShared('menu')
-  const [localItems, setLocalItems] = useState(() => readLocalMenu())
-  const [deletedIds, setDeletedIds] = useState([])
+  const { menu: baseMenu, loading } = useMenu()
+  const [localItems, setLocalItems] = useState(() => readList(LOCAL_MENU_KEY))
+  const [deletedIds, setDeletedIds] = useState(() => readList(DELETED_MENU_KEY).map(String))
   const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
@@ -109,29 +110,32 @@ export default function MenuTab() {
 
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key === LOCAL_MENU_KEY) setLocalItems(readLocalMenu())
+      if (!e || !e.key || e.key === LOCAL_MENU_KEY) setLocalItems(readList(LOCAL_MENU_KEY))
+      if (!e || !e.key || e.key === DELETED_MENU_KEY) setDeletedIds(readList(DELETED_MENU_KEY).map(String))
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
   const mergedItems = useMemo(() => {
-    const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
+    const remoteList = Array.isArray(baseMenu) ? baseMenu.filter(Boolean) : []
+    const deletedSet = new Set(deletedIds.map(String))
     const map = new Map()
 
     for (const r of remoteList) {
-      if (r?.id && !deletedIds.includes(String(r.id))) {
+      if (r?.id != null && !deletedSet.has(String(r.id))) {
         map.set(String(r.id), r)
       }
     }
     for (const loc of localItems) {
-      if (loc?.id && !deletedIds.includes(String(loc.id))) {
-        const prev = map.get(String(loc.id))
-        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      if (loc?.id != null && !deletedSet.has(String(loc.id))) {
+        const key = String(loc.id)
+        const prev = map.get(key)
+        map.set(key, prev ? { ...prev, ...loc } : loc)
       }
     }
     return Array.from(map.values())
-  }, [data, localItems, deletedIds])
+  }, [baseMenu, localItems, deletedIds])
 
   const grouped = useMemo(() => {
     return CATEGORIES.map((c) => ({
@@ -182,16 +186,16 @@ export default function MenuTab() {
 
     setSaving(true)
     try {
-      const nextLocal = (() => {
-        const exists = localItems.some((x) => String(x.id) === String(itemId))
-        const updated = exists
-          ? localItems.map((x) => (String(x.id) === String(itemId) ? { ...x, ...payload } : x))
-          : [...localItems, payload]
-        writeLocalMenu(updated)
-        return updated
-      })()
-      setLocalItems(nextLocal)
-      setDeletedIds((prev) => prev.filter((x) => String(x) !== String(itemId)))
+      const exists = localItems.some((x) => String(x.id) === String(itemId))
+      const updated = exists
+        ? localItems.map((x) => (String(x.id) === String(itemId) ? { ...x, ...payload } : x))
+        : [...localItems, payload]
+      writeList(LOCAL_MENU_KEY, updated)
+      setLocalItems(updated)
+
+      const nextDeleted = deletedIds.filter((x) => String(x) !== String(itemId))
+      writeList(DELETED_MENU_KEY, nextDeleted)
+      setDeletedIds(nextDeleted)
 
       try {
         if (editing.id) {
@@ -200,7 +204,7 @@ export default function MenuTab() {
           await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
         }
       } catch {
-        // تم الحفظ محلياً بنجاح حتى لو السيرفر السحابي غير متاح
+        // تم الحفظ محلياً بنجاح
       }
 
       setEditing(null)
@@ -214,15 +218,12 @@ export default function MenuTab() {
   const toggleAvailable = async (item) => {
     setErr('')
     const nextAvail = item.available === false
-    const updatedLocal = (() => {
-      const exists = localItems.some((x) => String(x.id) === String(item.id))
-      const next = exists
-        ? localItems.map((x) => (String(x.id) === String(item.id) ? { ...x, available: nextAvail } : x))
-        : [...localItems, { ...item, available: nextAvail }]
-      writeLocalMenu(next)
-      return next
-    })()
-    setLocalItems(updatedLocal)
+    const exists = localItems.some((x) => String(x.id) === String(item.id))
+    const next = exists
+      ? localItems.map((x) => (String(x.id) === String(item.id) ? { ...x, available: nextAvail } : x))
+      : [...localItems, { ...item, available: nextAvail }]
+    writeList(LOCAL_MENU_KEY, next)
+    setLocalItems(next)
 
     try {
       await db.updateShared('menu', item.id, { available: nextAvail })
@@ -234,10 +235,14 @@ export default function MenuTab() {
   const removeItem = async (item) => {
     if (!window.confirm(`حذف "${item.name}" نهائيًا من المنيو؟`)) return
     setErr('')
-    const filteredLocal = localItems.filter((x) => String(x.id) !== String(item.id))
-    writeLocalMenu(filteredLocal)
+    const idStr = String(item.id)
+    const filteredLocal = localItems.filter((x) => String(x.id) !== idStr)
+    writeList(LOCAL_MENU_KEY, filteredLocal)
     setLocalItems(filteredLocal)
-    setDeletedIds((prev) => [...prev, String(item.id)])
+
+    const nextDeleted = Array.from(new Set([...deletedIds, idStr]))
+    writeList(DELETED_MENU_KEY, nextDeleted)
+    setDeletedIds(nextDeleted)
 
     try {
       await db.deleteShared('menu', item.id)
@@ -480,4 +485,3 @@ export default function MenuTab() {
     </div>
   )
 }
- 
