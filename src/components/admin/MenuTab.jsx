@@ -120,12 +120,12 @@ export default function MenuTab() {
     const map = new Map()
 
     for (const r of remoteList) {
-      if (r?.id && !deletedIds.includes(r.id)) {
+      if (r?.id && !deletedIds.includes(String(r.id))) {
         map.set(String(r.id), r)
       }
     }
     for (const loc of localItems) {
-      if (loc?.id && !deletedIds.includes(loc.id)) {
+      if (loc?.id && !deletedIds.includes(String(loc.id))) {
         const prev = map.get(String(loc.id))
         map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
       }
@@ -480,3 +480,4 @@ export default function MenuTab() {
     </div>
   )
 }
+ 
