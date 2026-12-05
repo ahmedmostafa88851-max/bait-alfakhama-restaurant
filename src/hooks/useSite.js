@@ -27,6 +27,16 @@ export const DEFAULT_SETTINGS = {
   categoryImages: {},
 }
 
+export const DEFAULT_COUPONS = [
+  {
+    id: 'fakhama10',
+    code: 'FAKHAMA10',
+    type: 'percent',
+    value: 10,
+    active: true,
+  },
+]
+
 // توحيد شكل السجل سواء كانت الحقول مباشرة على العنصر أو داخل .data
 function normalizeRow(row) {
   if (!row || typeof row !== 'object') return null
@@ -45,6 +55,9 @@ function normalizeRow(row) {
     badge: inner.badge ?? row.badge,
     priceOnRequest: inner.priceOnRequest ?? row.priceOnRequest,
     active: inner.active ?? row.active,
+    code: inner.code ?? row.code,
+    type: inner.type ?? row.type,
+    value: inner.value ?? row.value,
     videoUrl: inner.videoUrl ?? row.videoUrl,
     restaurantName: inner.restaurantName ?? row.restaurantName,
     tagline: inner.tagline ?? row.tagline,
@@ -199,7 +212,20 @@ export function useVideos() {
 
 export function useCoupons() {
   const { data, loading } = useLiveShared('coupons')
-  return { coupons: normalizeList(data), loading }
+  const liveRows = normalizeList(data)
+  const byCode = new Map()
+
+  for (const item of DEFAULT_COUPONS) {
+    const key = String(item?.code || '').trim().toUpperCase()
+    if (key) byCode.set(key, item)
+  }
+
+  for (const item of liveRows) {
+    const key = String(item?.code || '').trim().toUpperCase()
+    if (key) byCode.set(key, item)
+  }
+
+  return { coupons: Array.from(byCode.values()), loading }
 }
 
 export function findCoupon(coupons, code) {
