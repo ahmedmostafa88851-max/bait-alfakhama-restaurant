@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ReceiptText, ChevronLeft, Loader2, AlertCircle } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
@@ -27,21 +27,31 @@ function orderTimestamp(o) {
 
 export default function MyOrders() {
   const { data, loading, error } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
+  const [localVersion, setLocalVersion] = useState(0)
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (!e || !e.key || e.key === LOCAL_ORDERS_KEY) {
+        setLocalVersion((v) => v + 1)
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const orders = useMemo(() => {
+    void localVersion
     const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
     const localList = readLocalOrders()
 
     const merged = new Map()
 
-    // نبدأ بالطلبات المحلية أولاً كقاعدة آمنة
     for (const loc of localList) {
       const k = orderKey(loc)
       if (!k) continue
       merged.set(k, loc)
     }
 
-    // نحدث أو نضيف طلبات السيرفر لأنها تحمل أحدث حالة (مثل: مقبول، قيد التحضير...)
     for (const rem of remoteList) {
       const k = orderKey(rem)
       if (!k) continue
@@ -50,7 +60,7 @@ export default function MyOrders() {
     }
 
     return Array.from(merged.values()).sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
-  }, [data])
+  }, [data, localVersion])
 
   return (
     <div className="max-w-2xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
