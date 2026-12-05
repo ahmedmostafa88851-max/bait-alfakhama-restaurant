@@ -49,12 +49,14 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [warn, setWarn] = useState('')
   const [broken, setBroken] = useState(false)
   const [urlMode, setUrlMode] = useState(false)
   const [urlDraft, setUrlDraft] = useState('')
 
   const pick = () => {
     setErr('')
+    setWarn('')
     inputRef.current?.click()
   }
 
@@ -64,23 +66,26 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
     if (!file) return
     setBusy(true)
     setErr('')
+    setWarn('')
     try {
       const { blob, name } = await prepare(file)
       try {
         const res = await storage.upload(blob, name)
         if (res?.url) {
           setBroken(false)
+          setWarn('')
           onChange(res.url)
           return
         }
       } catch {
-        // الانتقال للبديل المحلي إذا تعذر الرفع على الخادم
+        // الانتقال للمعاينة المؤقتة مع تنبيه واضح للمستخدم
       }
 
       const dataUrl = await blobToDataUrl(blob)
       if (!dataUrl) throw new Error('empty_data_url')
       setBroken(false)
       onChange(dataUrl)
+      setWarn('تم عرض الصورة مؤقتًا، لكن تعذر رفعها كرابط دائم على السيرفر. جرّب مرة أخرى أو أدخل رابطًا مباشرًا.')
     } catch (e2) {
       setErr(e2?.say || 'تعذر تجهيز الصورة، جرّب صورة أخرى أو أدخل رابطًا مباشرًا')
     } finally {
@@ -92,6 +97,8 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
     const u = String(urlDraft || '').trim()
     if (!u) return
     setBroken(false)
+    setErr('')
+    setWarn('')
     onChange(u)
     setUrlDraft('')
     setUrlMode(false)
@@ -100,6 +107,7 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
   const clear = () => {
     setBroken(false)
     setErr('')
+    setWarn('')
     onChange('')
   }
 
@@ -186,7 +194,8 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
         </div>
       )}
 
-      {hint && !err && <p className="mt-1.5 text-[10px] text-white/30 leading-relaxed">{hint}</p>}
+      {hint && !err && !warn && <p className="mt-1.5 text-[10px] text-white/30 leading-relaxed">{hint}</p>}
+      {warn && !err && <p className="mt-1.5 text-[10.5px] text-amber-200 leading-relaxed">{warn}</p>}
       {err && <p className="mt-1.5 text-[10.5px] text-rose-300">{err}</p>}
     </div>
   )
