@@ -21,6 +21,17 @@ function normalizePhone(raw) {
   return d
 }
 
+function isChangedOrConflictError(err) {
+  const status = Number(err?.status) || 0
+  const say = String(err?.say || '')
+  return (
+    status === 404 ||
+    status === 409 ||
+    status === 410 ||
+    say.includes('تم تغيير هذا أو حذفه')
+  )
+}
+
 export default function Checkout() {
   const navigate = useNavigate()
   const { items, subtotal, discount, coupon, total, clear } = useCart()
@@ -146,12 +157,27 @@ export default function Checkout() {
 
     try {
       await db.upsertShared('customers', customerRecord, customerId, {
-        groupId: 'key:customers',
         visibleTo: 'creator-and-admin',
-        writableBy: 'admins',
       })
     } catch {
       // عدم إيقاف إتمام الطلب في حال تعذر تحديث ملف العميل مؤقتًا
+    }
+  }
+
+  const insertOrderWithFallback = async (payload, id) => {
+    try {
+      return await db.insertShared('orders', payload, id, {
+        visibleTo: 'creator-and-admin',
+      })
+    } catch (err) {
+      if (!isChangedOrConflictError(err)) throw err
+      const retryId = `${id}_${Math.random().toString(36).slice(2, 5)}`
+      try {
+        return await db.insertShared('orders', payload, retryId)
+      } catch (err2) {
+        if (!isChangedOrConflictError(err2)) throw err2
+        return await db.insert('orders', payload, retryId)
+      }
     }
   }
 
@@ -217,11 +243,7 @@ export default function Checkout() {
         itemsSummary: orderItemsSummary(orderItems),
       }
 
-      await db.insertShared('orders', payload, id, {
-        groupId: 'key:orders',
-        visibleTo: 'creator-and-admin',
-        writableBy: 'admins',
-      })
+      await insertOrderWithFallback(payload, id)
 
       if (currentAuthUser?.id) {
         await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
