@@ -41,6 +41,8 @@ const KEYS = {
   deletedBanners: 'fakhama_deleted_banners_v1',
   localCoupons: 'fakhama_local_coupons_v1',
   deletedCoupons: 'fakhama_deleted_coupons_v1',
+  localVideos: 'fakhama_local_videos_v1',
+  deletedVideos: 'fakhama_deleted_videos_v1',
 }
 
 function readStorageArray(key) {
@@ -288,10 +290,19 @@ export function useBanners() {
 
 export function useVideos() {
   const { data, loading, refetch } = useLiveShared('videos')
-  const rows = normalizeList(data)
+  const liveRows = normalizeList(data)
+  const { localItems, deletedIds } = useSyncedStorage(KEYS.localVideos, KEYS.deletedVideos)
+
+  const merged = useMemo(
+    () => mergeById(liveRows, normalizeList(localItems), deletedIds),
+    [liveRows, localItems, deletedIds],
+  )
+
+  const rows = merged
     .filter((v) => v && v.active !== false && String(v.videoUrl || '').trim())
     .sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
-  return { videos: rows, loading, refetch }
+
+  return { videos: rows, allVideos: merged, loading, refetch }
 }
 
 export function useCoupons() {
