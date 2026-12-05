@@ -420,28 +420,29 @@ export default function ItemSheet({ item, image, onClose }) {
         className="relative flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-primary/30 bg-[#0b0b0e] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.95)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative h-48 md:h-56 w-full shrink-0 overflow-hidden bg-[#141419]">
-          {heroImg ? (
-            <SmartImage
-              src={heroImg}
-              alt={item.name || BRAND.name}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="h-full w-full bg-[radial-gradient(120%_100%_at_50%_0%,#2a220e_0%,#121216_65%,#09090b_100%)]" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0e] via-[#0b0b0e]/35 to-black/35" />
-
+        <div className="relative flex flex-col w-full shrink-0 border-b border-primary/20 bg-gradient-to-b from-[#17140b] via-[#101014] to-[#0b0b0e]">
           <button
             type="button"
             onClick={() => onClose?.()}
             aria-label="إغلاق"
-            className="absolute top-3 left-3 z-10 grid h-9 w-9 place-items-center rounded-full border border-primary/40 bg-[#08080a]/85 text-primary backdrop-blur-md hover:bg-primary/15 active:scale-95 transition"
+            className="absolute top-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border border-primary/40 bg-[#08080a]/85 text-primary backdrop-blur-md hover:bg-primary/15 active:scale-95 transition"
           >
             <X size={17} />
           </button>
 
-          <div className="absolute inset-x-0 bottom-0 z-10 px-4 pb-3">
+          <div className="h-52 md:h-60 w-full overflow-hidden px-4 pt-3 pb-2 flex items-center justify-center">
+            {heroImg ? (
+              <SmartImage
+                src={heroImg}
+                alt={item.name || BRAND.name}
+                className="h-full w-full object-contain rounded-2xl"
+              />
+            ) : (
+              <div className="h-full w-full rounded-2xl bg-[radial-gradient(120%_100%_at_50%_0%,#2a220e_0%,#121216_65%,#09090b_100%)]" />
+            )}
+          </div>
+
+          <div className="px-4 pb-3 pt-1">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               {item.badge && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#f8e7b0]/60 bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow">
