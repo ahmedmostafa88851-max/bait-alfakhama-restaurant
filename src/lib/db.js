@@ -23,6 +23,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 })
 
 const _listeners = new Map()
+let _subSeq = 0
 
 function _storageKey(collection) {
   return `bait_alfakhama_app_data__${collection}`
@@ -272,7 +273,6 @@ export const db = {
     return results
   },
 
-  // Shared aliases kept compatible with existing callers
   async insertShared(tableName, data, id) { return this.insert(tableName, data, id) },
   async insertManyShared(tableName, items) { return this.insertMany(tableName, items) },
   async selectShared(tableName, filters, options) { return this.select(tableName, filters, options) },
@@ -291,21 +291,37 @@ export const db = {
     if (!_listeners.has(tableName)) _listeners.set(tableName, new Set())
     _listeners.get(tableName).add(callback)
 
-    const channel = supabase
-      .channel(`app_data_${tableName}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: TABLE_NAME, filter: `key=eq.${tableName}` },
-        async () => {
-          const latest = await _fetchCollectionRows(tableName)
-          callback({ type: 'SYNC', rows: latest })
+    let channel = null
+    try {
+      const channelName = `realtime_${TABLE_NAME}_${tableName}_${++_subSeq}`
+      channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: TABLE_NAME, filter: `key=eq.${tableName}` },
+          async () => {
+            const latest = await _fetchCollectionRows(tableName)
+            callback({ type: 'SYNC', rows: latest })
+          }
+        )
+      channel.subscribe((status, err) => {
+        if (err) {
+          console.warn(`[db] realtime subscription warning for "${tableName}":`, err.message || err)
         }
-      )
-      .subscribe()
+      })
+    } catch (e) {
+      console.warn(`[db] realtime subscription skipped for "${tableName}":`, e?.message || e)
+    }
 
     return () => {
       _listeners.get(tableName)?.delete(callback)
-      supabase.removeChannel(channel)
+      if (channel) {
+        try {
+          supabase.removeChannel(channel)
+        } catch {
+          // ignore cleanup error
+        }
+      }
     }
   },
 
