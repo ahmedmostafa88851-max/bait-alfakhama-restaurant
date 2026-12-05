@@ -146,10 +146,9 @@ function SectionCard({ icon: Icon, title, hint, children }) {
 }
 
 export default function ItemSheet({ item, image, onClose }) {
-  const { addToCart } = useCart()
+  const { add } = useCart()
   const { settings } = useSettings()
 
-  const isBuffet = item?.category === 'buffet' || item?.category === 'royal'
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
 
   const sizeRows = useMemo(() => {
@@ -336,7 +335,6 @@ export default function ItemSheet({ item, image, onClose }) {
   const totalPrice = singleItemPrice * finalQty
 
   const isOpen = settings?.isOpen !== false
-  const canSubmit = isOpen || isBuffet
   const closedText = settings?.closedMessage || 'المطعم مغلق حاليًا لاستقبال الطلبات'
 
   const activeRiceObj = useMemo(() => {
@@ -353,8 +351,6 @@ export default function ItemSheet({ item, image, onClose }) {
     normalizeText(image)
 
   const handleAdd = () => {
-    if (!canSubmit) return
-
     const chosenSizes = sizeRows
       .filter((r) => toNumber(sizeCounts[r.id], 0) > 0)
       .map((r) => ({
@@ -390,7 +386,7 @@ export default function ItemSheet({ item, image, onClose }) {
       .map((r) => (r.qty > 1 ? `${r.label} ×${r.qty}` : r.label))
       .join(' + ')
 
-    addToCart({
+    add({
       id: item.id,
       itemId: item.id,
       name: item.name,
@@ -398,6 +394,7 @@ export default function ItemSheet({ item, image, onClose }) {
       image: heroImg || '',
       unitPrice: singleItemPrice,
       price: singleItemPrice,
+      priceOnRequest: !!item.priceOnRequest && singleItemPrice === 0,
       qty: finalQty,
       portionsCount: totalPortionsCount,
       size: sizeSummary,
@@ -639,9 +636,9 @@ export default function ItemSheet({ item, image, onClose }) {
         </div>
 
         <div className="shrink-0 border-t border-white/10 bg-[#0b0b0e]/98 px-3.5 py-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)]">
-          {!canSubmit && (
+          {!isOpen && (
             <p className="text-[11px] text-amber-300/90 mb-2 text-center">
-              {closedText}
+              {closedText} — يمكنك إضافة الأصناف للسلة وتجهيز طلبك
             </p>
           )}
 
@@ -655,9 +652,8 @@ export default function ItemSheet({ item, image, onClose }) {
 
             <button
               type="button"
-              disabled={!canSubmit}
               onClick={handleAdd}
-              className="btn-gold flex-1 h-11 px-4 rounded-xl text-[13.5px] font-extrabold flex items-center justify-between disabled:opacity-45 disabled:pointer-events-none active:scale-[0.99] transition"
+              className="btn-gold flex-1 h-11 px-4 rounded-xl text-[13.5px] font-extrabold flex items-center justify-between active:scale-[0.99] transition"
             >
               <span>أضف للسلة</span>
               <span className="text-[14px]">• {money(totalPrice)}</span>
