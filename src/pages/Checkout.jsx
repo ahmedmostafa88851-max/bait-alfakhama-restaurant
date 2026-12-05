@@ -165,15 +165,11 @@ export default function Checkout() {
 
     setSending(true)
     try {
-      let activeUser = user || auth.getCurrentUser()
-      if (!activeUser) {
-        activeUser = await auth.signIn()
-        if (!activeUser) {
-          setError('يلزم تسجيل الدخول أو إنشاء حساب جديد قبل إرسال الطلب لتسجيله في قاعدة العملاء.')
-          setSending(false)
-          return
-        }
-        setUser(activeUser)
+      const currentAuthUser = user || auth.getCurrentUser()
+      const activeUser = currentAuthUser || {
+        id: `guest_${Date.now().toString(36)}`,
+        email: '',
+        displayName: name.trim(),
       }
 
       const id = newId()
@@ -227,7 +223,9 @@ export default function Checkout() {
         writableBy: 'admins',
       })
 
-      await saveCustomerProfile(activeUser, cleanPhone, addr, orderNo)
+      if (currentAuthUser?.id) {
+        await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
+      }
 
       clear()
       navigate(`/order/${id}`, { replace: true })
@@ -248,7 +246,7 @@ export default function Checkout() {
         </div>
       )}
 
-      {/* تنبيه الحساب وقاعدة العملاء */}
+      {/* تنبيه الحساب (اختياري) */}
       <div className="panel p-3 mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <UserCheck size={17} className="text-primary shrink-0" />
@@ -259,7 +257,7 @@ export default function Checkout() {
               </span>
             ) : (
               <span className="text-white/65">
-                سيُطلب منك تسجيل الدخول أو إنشاء حساب عند تأكيد الطلب لحفظ بياناتك في قاعدة العملاء.
+                يمكنك إتمام الطلب مباشرة ببياناتك دون الحاجة لتسجيل الدخول.
               </span>
             )}
           </div>
