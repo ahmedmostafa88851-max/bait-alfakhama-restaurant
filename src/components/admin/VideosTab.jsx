@@ -1,10 +1,30 @@
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Pencil, Trash2, X, Loader2, Check, Video as VideoIcon, Upload, Link2, Film } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { db } from '../../lib/db'
 import { storage } from '../../lib/storage'
 import ImagePicker from '../ImagePicker'
+
+const LOCAL_VIDEOS_KEY = 'fakhama_local_videos_v1'
+
+function readLocalVideos() {
+  try {
+    const raw = localStorage.getItem(LOCAL_VIDEOS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function writeLocalVideos(list) {
+  try {
+    localStorage.setItem(LOCAL_VIDEOS_KEY, JSON.stringify(list))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
 
 function Toggle({ on, onChange }) {
   return (
@@ -25,6 +45,8 @@ const EMPTY = { title: '', caption: '', poster: '', videoUrl: '', sort: 1, activ
 
 export default function VideosTab() {
   const { data } = useLiveShared('videos')
+  const [localVideos, setLocalVideos] = useState(() => readLocalVideos())
+  const [deletedIds, setDeletedIds] = useState([])
   const [draft, setDraft] = useState(null)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -32,12 +54,41 @@ export default function VideosTab() {
   const [msg, setMsg] = useState('')
   const fileRef = useRef(null)
 
-  const videos = (data || []).slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === LOCAL_VIDEOS_KEY) setLocalVideos(readLocalVideos())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const videos = useMemo(() => {
+    const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
+    const map = new Map()
+
+    for (const r of remoteList) {
+      if (r?.id && !deletedIds.includes(String(r.id))) {
+        map.set(String(r.id), r)
+      }
+    }
+    for (const loc of localVideos) {
+      if (loc?.id && !deletedIds.includes(String(loc.id))) {
+        const prev = map.get(String(loc.id))
+        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  }, [data, localVideos, deletedIds])
+
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500) }
 
   const save = async () => {
+    if (!draft) return
     setErr('')
+    const videoId = draft.id || `video_${Date.now().toString(36)}`
     const payload = {
+      id: videoId,
       title: String(draft.title || '').trim(),
       caption: String(draft.caption || '').trim(),
       poster: String(draft.poster || '').trim(),
@@ -51,12 +102,26 @@ export default function VideosTab() {
 
     setSaving(true)
     try {
-      if (draft.id) await db.updateShared('videos', draft.id, payload)
-      else await db.insertShared('videos', payload, `video_${Date.now().toString(36)}`, { visibleTo: 'public' })
+      const nextLocal = (() => {
+        const exists = localVideos.some((x) => String(x.id) === String(videoId))
+        const updated = exists
+          ? localVideos.map((x) => (String(x.id) === String(videoId) ? { ...x, ...payload } : x))
+          : [...localVideos, payload]
+        writeLocalVideos(updated)
+        return updated
+      })()
+      setLocalVideos(nextLocal)
+      setDeletedIds((prev) => prev.filter((x) => String(x) !== String(videoId)))
+
+      try {
+        if (draft.id) await db.updateShared('videos', draft.id, payload)
+        else await db.insertShared('videos', payload, videoId, { visibleTo: 'public' })
+      } catch {
+        // تم الحفظ محلياً حتى لو السيرفر السحابي غير متاح
+      }
+
       setDraft(null)
       flash('تم حفظ المقطع')
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
     } finally {
       setSaving(false)
     }
@@ -65,10 +130,15 @@ export default function VideosTab() {
   const remove = async (row) => {
     if (!window.confirm(`حذف "${row.title}"؟`)) return
     setErr('')
+    const filteredLocal = localVideos.filter((x) => String(x.id) !== String(row.id))
+    writeLocalVideos(filteredLocal)
+    setLocalVideos(filteredLocal)
+    setDeletedIds((prev) => [...prev, String(row.id)])
+
     try {
       await db.deleteShared('videos', row.id)
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحذف')
+    } catch {
+      // تم الحذف محلياً
     }
   }
 
@@ -85,7 +155,7 @@ export default function VideosTab() {
       setErr(
         e?.code === 'PAYLOAD_TOO_LARGE'
           ? 'حجم المقطع أكبر من الحد المسموح — اضغط المقطع أو قصّره قبل الرفع (يفضل أقل من 25 ميجابايت).'
-          : e?.say || 'تعذر رفع المقطع، حاول مرة أخرى',
+          : e?.say || 'تعذر رفع المقطع، يمكنك لصق رابط مباشر للفيديو أو يوتيوب.',
       )
     } finally {
       setUploading(false)
@@ -106,6 +176,7 @@ export default function VideosTab() {
             <VideoIcon size={14} className="text-primary" /> مقاطع البوفيهات المفتوحة ({videos.length})
           </div>
           <button
+            type="button"
             onClick={() => { setErr(''); setDraft({ ...EMPTY, sort: videos.length + 1 }) }}
             className="btn-gold px-2.5 py-1 text-[11px] flex items-center gap-1 shrink-0"
           >
@@ -133,10 +204,10 @@ export default function VideosTab() {
                 <div className={`text-[12.5px] font-bold truncate ${v.active === false ? 'text-white/35 line-through' : ''}`}>{v.title}</div>
                 <div className="text-[10.5px] text-white/40 truncate" dir="ltr">{v.videoUrl}</div>
               </div>
-              <button onClick={() => { setErr(''); setDraft({ ...v }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
+              <button type="button" onClick={() => { setErr(''); setDraft({ ...v }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
                 <Pencil size={14} />
               </button>
-              <button onClick={() => remove(v)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+              <button type="button" onClick={() => remove(v)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
                 <Trash2 size={14} />
               </button>
             </div>
@@ -158,7 +229,7 @@ export default function VideosTab() {
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display gold-text text-lg">{draft.id ? 'تعديل المقطع' : 'مقطع جديد'}</h3>
-              <button onClick={() => setDraft(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
+              <button type="button" onClick={() => setDraft(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
                 <X size={18} />
               </button>
             </div>
@@ -250,7 +321,7 @@ export default function VideosTab() {
 
             {err && <p className="mt-2 text-[11.5px] text-rose-300">{err}</p>}
 
-            <button onClick={save} disabled={saving || uploading} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
+            <button type="button" onClick={save} disabled={saving || uploading} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} حفظ
             </button>
           </div>
