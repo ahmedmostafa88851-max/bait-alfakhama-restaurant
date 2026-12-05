@@ -1,7 +1,89 @@
 [
-{"id":"royal","createdAt":"2026-11-23T13:00:46.9018+00:00","updatedAt":"2026-11-26T00:47:41.481214+00:00","data":{"id":"royal","cta":"احجز سفرتك الملكية","sort":2,"type":"royal","image":"/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/85195da0-109e-4264-81b4-a01ec4b153d1.jpg","title":"السفر الملكية","active":true,"overlay":42,"subtitle":"سفر ملكي فخم للأعراس والولائم — تيس كامل أو نص تيس مع الرز والإيدامات","_createdBy":"1efd95b6-c534-4fa5-8c2b-e68c47b1be99"}},
-{"id":"delivery","createdAt":"2026-11-23T13:00:46.9018+00:00","updatedAt":"2026-11-23T21:53:58.901804+00:00","data":{"id":"delivery","cta":"تصفح المنيو واطلب","sort":3,"type":"menu","image":"/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/cf30dab1-c4ed-4d2b-81b2-a267abfab251.jpg","title":"توصيل سريع لبيتك","active":true,"subtitle":"دجاج مندي ومظبي على الفحم يوصلك لباب البيت مع الرز والإيدامات","_createdBy":"1efd95b6-c534-4fa5-8c2b-e68c47b1be99"}},
-{"id":"buffet","createdAt":"2026-11-23T13:00:46.9018+00:00","updatedAt":"2026-11-26T00:16:31.276303+00:00","data":{"id":"buffet","cta":"اطلب استفسارًا أو احجز الآن","sort":1,"type":"buffet","image":"/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/c0da7f47-c2d6-41e6-92a2-c89e23c5f606.jpg","title":"البوفيهات المفتوحة","active":true,"overlay":35,"subtitle":"بوفيه مفتوح كامل لمناسباتك وولائمك — تشكيلة دجاج ولحوم وإيدامات وحلويات","_createdBy":"1efd95b6-c534-4fa5-8c2b-e68c47b1be99"}},
-{"id":"banner_mwwrv5f5","createdAt":"2026-11-25T23:46:07.851573+00:00","updatedAt":"2026-11-25T23:50:37.227227+00:00","visibility":"public","data":{"cta":"احجز الآن","sort":4,"type":"royal","image":"/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/c840cda1-fb8a-40d6-8304-69a10f72f71f.jpg","title":"عرض خاص على السفره الملكيه 550 بدلا من 700","active":true,"overlay":35,"subtitle":"عرض خاص على السفره الملكيه 550 بدلا من 700","_createdBy":"1efd95b6-c534-4fa5-8c2b-e68c47b1be99"}},
-{"id":"banner_mwwsf710","createdAt":"2026-11-26T00:01:42.80571+00:00","updatedAt":"2026-11-26T00:01:42.80571+00:00","visibility":"public","data":{"cta":"احجز الآن","sort":5,"type":"menu","image":"/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/701ad60b-2f69-4ee4-9e4f-d2c1efaee124.jpg","title":"توصيل","active":true,"overlay":0,"subtitle":"توصيل لجميع أنحاء تبوك","_createdBy":"1efd95b6-c534-4fa5-8c2b-e68c47b1be99"}}
+  {
+    "id": "buffet",
+    "createdAt": "2026-11-23T13:00:46.9018+00:00",
+    "updatedAt": "2026-11-26T00:16:31.276303+00:00",
+    "visibility": "public",
+    "data": {
+      "id": "buffet",
+      "cta": "اطلب استفسارًا أو احجز الآن",
+      "sort": 1,
+      "type": "buffet",
+      "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/c0da7f47-c2d6-41e6-92a2-c89e23c5f606.jpg",
+      "title": "البوفيهات المفتوحة",
+      "active": true,
+      "overlay": 35,
+      "subtitle": "بوفيه مفتوح كامل لمناسباتك وولائمك — تشكيلة دجاج ولحوم وإيدامات وحلويات",
+      "_createdBy": "1efd95b6-c534-4fa5-8c2b-e68c47b1be99"
+    }
+  },
+  {
+    "id": "royal",
+    "createdAt": "2026-11-23T13:00:46.9018+00:00",
+    "updatedAt": "2026-11-26T00:47:41.481214+00:00",
+    "visibility": "public",
+    "data": {
+      "id": "royal",
+      "cta": "احجز سفرتك الملكية",
+      "sort": 2,
+      "type": "royal",
+      "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/85195da0-109e-4264-81b4-a01ec4b153d1.jpg",
+      "title": "السفر الملكية",
+      "active": true,
+      "overlay": 42,
+      "subtitle": "سفر ملكي فخم للأعراس والولائم — تيس كامل أو نص تيس مع الرز والإيدامات",
+      "_createdBy": "1efd95b6-c534-4fa5-8c2b-e68c47b1be99"
+    }
+  },
+  {
+    "id": "delivery",
+    "createdAt": "2026-11-23T13:00:46.9018+00:00",
+    "updatedAt": "2026-11-23T21:53:58.901804+00:00",
+    "visibility": "public",
+    "data": {
+      "id": "delivery",
+      "cta": "تصفح المنيو واطلب",
+      "sort": 3,
+      "type": "menu",
+      "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/cf30dab1-c4ed-4d2b-81b2-a267abfab251.jpg",
+      "title": "توصيل سريع لبيتك",
+      "active": true,
+      "subtitle": "دجاج مندي ومظبي على الفحم يوصلك لباب البيت مع الرز والإيدامات",
+      "_createdBy": "1efd95b6-c534-4fa5-8c2b-e68c47b1be99"
+    }
+  },
+  {
+    "id": "banner_mwwrv5f5",
+    "createdAt": "2026-11-25T23:46:07.851573+00:00",
+    "updatedAt": "2026-11-25T23:50:37.227227+00:00",
+    "visibility": "public",
+    "data": {
+      "cta": "احجز الآن",
+      "sort": 4,
+      "type": "royal",
+      "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/c840cda1-fb8a-40d6-8304-69a10f72f71f.jpg",
+      "title": "عرض خاص على السفره الملكيه 550 بدلا من 700",
+      "active": true,
+      "overlay": 35,
+      "subtitle": "عرض خاص على السفره الملكيه 550 بدلا من 700",
+      "_createdBy": "1efd95b6-c534-4fa5-8c2b-e68c47b1be99"
+    }
+  },
+  {
+    "id": "banner_mwwsf710",
+    "createdAt": "2026-11-26T00:01:42.80571+00:00",
+    "updatedAt": "2026-11-26T00:01:42.80571+00:00",
+    "visibility": "public",
+    "data": {
+      "cta": "احجز الآن",
+      "sort": 5,
+      "type": "menu",
+      "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/701ad60b-2f69-4ee4-9e4f-d2c1efaee124.jpg",
+      "title": "توصيل",
+      "active": true,
+      "overlay": 0,
+      "subtitle": "توصيل لجميع أنحاء تبوك",
+      "_createdBy": "1efd95b6-c534-4fa5-8c2b-e68c47b1be99"
+    }
+  }
 ]
