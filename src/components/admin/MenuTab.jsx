@@ -100,12 +100,13 @@ function Toggle({ on, onChange }) {
 }
 
 export default function MenuTab() {
-  const { menu: baseMenu, loading } = useMenu()
+  const { menu: baseMenu, loading, refetch } = useMenu()
   const [localItems, setLocalItems] = useState(() => readList(LOCAL_MENU_KEY))
   const [deletedIds, setDeletedIds] = useState(() => readList(DELETED_MENU_KEY).map(String))
   const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+  const [warn, setWarn] = useState('')
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
@@ -149,6 +150,7 @@ export default function MenuTab() {
   const save = async () => {
     if (!editing) return
     setErr('')
+    setWarn('')
     if (!editing.name.trim()) return setErr('اكتب اسم الصنف')
 
     let options = (editing.options || [])
@@ -197,19 +199,30 @@ export default function MenuTab() {
       writeList(DELETED_MENU_KEY, nextDeleted)
       setDeletedIds(nextDeleted)
 
+      let syncedRemote = false
       try {
         if (editing.id) {
           await db.updateShared('menu', editing.id, payload)
         } else {
           await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
         }
-      } catch {
-        // تم الحفظ محلياً بنجاح
+        syncedRemote = true
+        if (typeof refetch === 'function') {
+          await refetch()
+        }
+      } catch (e) {
+        setWarn(
+          e?.message
+            ? `تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
+            : 'تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر.',
+        )
       }
 
       setEditing(null)
-      setMsg('تم حفظ الصنف')
-      setTimeout(() => setMsg(''), 2500)
+      if (syncedRemote) {
+        setMsg('تم حفظ الصنف وتثبيته على السيرفر')
+        setTimeout(() => setMsg(''), 2500)
+      }
     } finally {
       setSaving(false)
     }
@@ -217,6 +230,7 @@ export default function MenuTab() {
 
   const toggleAvailable = async (item) => {
     setErr('')
+    setWarn('')
     const nextAvail = item.available === false
     const exists = localItems.some((x) => String(x.id) === String(item.id))
     const next = exists
@@ -227,14 +241,22 @@ export default function MenuTab() {
 
     try {
       await db.updateShared('menu', item.id, { available: nextAvail })
-    } catch {
-      // تم التحديث محلياً
+      if (typeof refetch === 'function') {
+        await refetch()
+      }
+    } catch (e) {
+      setWarn(
+        e?.message
+          ? `تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
+          : 'تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر.',
+      )
     }
   }
 
   const removeItem = async (item) => {
     if (!window.confirm(`حذف "${item.name}" نهائيًا من المنيو؟`)) return
     setErr('')
+    setWarn('')
     const idStr = String(item.id)
     const filteredLocal = localItems.filter((x) => String(x.id) !== idStr)
     writeList(LOCAL_MENU_KEY, filteredLocal)
@@ -246,8 +268,15 @@ export default function MenuTab() {
 
     try {
       await db.deleteShared('menu', item.id)
-    } catch {
-      // تم الحذف محلياً
+      if (typeof refetch === 'function') {
+        await refetch()
+      }
+    } catch (e) {
+      setWarn(
+        e?.message
+          ? `تم الحذف محليًا، لكن تعذر حذفه من السيرفر: ${e.message}`
+          : 'تم الحذف محليًا، لكن تعذر حذفه من السيرفر.',
+      )
     }
   }
 
@@ -259,7 +288,7 @@ export default function MenuTab() {
         <div className="text-[13px] font-bold text-white/70">إدارة المنيو</div>
         <button
           type="button"
-          onClick={() => { setErr(''); setEditing(emptyItem('chicken')) }}
+          onClick={() => { setErr(''); setWarn(''); setEditing(emptyItem('chicken')) }}
           className="btn-gold px-3 py-1.5 text-[12px] flex items-center gap-1.5"
         >
           <Plus size={14} /> صنف جديد
@@ -267,6 +296,7 @@ export default function MenuTab() {
       </div>
 
       {err && <div className="mb-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
+      {warn && <div className="mb-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">{warn}</div>}
       {msg && <div className="mb-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200 flex items-center gap-1.5"><Check size={13} /> {msg}</div>}
 
       {loading && !mergedItems.length && <div className="h-24 rounded-2xl bg-white/[0.04] animate-pulse" />}
@@ -280,7 +310,7 @@ export default function MenuTab() {
                 <span className="text-[10.5px] text-white/30">{c.items.length} صنف</span>
                 <button
                   type="button"
-                  onClick={() => { setErr(''); setMsg(''); setEditing(emptyItem(c.key)) }}
+                  onClick={() => { setErr(''); setWarn(''); setMsg(''); setEditing(emptyItem(c.key)) }}
                   className="inline-flex items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary transition-colors hover:bg-primary/20"
                   aria-label={`إضافة صنف في ${c.name}`}
                 >
@@ -312,6 +342,7 @@ export default function MenuTab() {
                     type="button"
                     onClick={() => {
                       setErr('')
+                      setWarn('')
                       setEditing({
                         ...item,
                         imageSize: item.imageSize || 'normal',
