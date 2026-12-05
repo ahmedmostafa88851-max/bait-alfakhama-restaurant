@@ -18,6 +18,18 @@ const ICONS = {
   salad: Salad, cake: CakeSlice, cup: CupSoda,
 }
 
+const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
+
+function readLocalMenu() {
+  try {
+    const raw = localStorage.getItem(LOCAL_MENU_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
 function normalizeAssetPath(val) {
   if (!val || typeof val !== 'string') return ''
   return val.trim()
@@ -26,9 +38,45 @@ function normalizeAssetPath(val) {
 export default function Home() {
   const navigate = useNavigate()
   const { settings } = useSettings()
-  const { menu, loading } = useMenu()
+  const { menu: remoteMenu, loading } = useMenu()
   const { banners } = useBanners()
   const open = settings?.isOpen !== false
+
+  const [localMenu, setLocalMenu] = useState(() => readLocalMenu())
+
+  useEffect(() => {
+    const syncLocal = () => setLocalMenu(readLocalMenu())
+    const onStorage = (e) => {
+      if (!e || !e.key || e.key === LOCAL_MENU_KEY) syncLocal()
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('focus', syncLocal)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', syncLocal)
+    }
+  }, [])
+
+  const menu = useMemo(() => {
+    const baseList = Array.isArray(remoteMenu) ? remoteMenu.filter(Boolean) : []
+    const currentLocal = localMenu.length ? localMenu : readLocalMenu()
+    const map = new Map()
+
+    for (const item of baseList) {
+      if (item?.id != null) {
+        map.set(String(item.id), item)
+      }
+    }
+    for (const loc of currentLocal) {
+      if (loc?.id != null) {
+        const key = String(loc.id)
+        const prev = map.get(key)
+        map.set(key, prev ? { ...prev, ...loc } : loc)
+      }
+    }
+
+    return Array.from(map.values())
+  }, [remoteMenu, localMenu])
 
   const [query, setQuery] = useState('')
   const cleanQuery = query.trim().toLowerCase()
