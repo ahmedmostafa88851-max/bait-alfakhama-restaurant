@@ -167,23 +167,23 @@ export default function Checkout() {
 
   const tryPersistRemoteOrder = async (payload, fallbackId) => {
     const attempts = [
-      () => db.insertShared('orders', payload),
-      () => db.insert('orders', payload),
       () => db.insertShared('orders', payload, fallbackId),
+      () => db.insertShared('orders', payload),
       () => db.insert('orders', payload, fallbackId),
+      () => db.insert('orders', payload),
     ]
 
+    let lastErr = null
     for (const run of attempts) {
       try {
         const res = await run()
-        const remoteId = res?.id || res?.data?.id
-        if (remoteId) return remoteId
-        return fallbackId
-      } catch {
-        // ننتقل للمحاولة التالية بهدوء
+        const remoteId = res?.id || res?.data?.id || res?.row?.id
+        return { saved: true, id: remoteId || fallbackId, error: null }
+      } catch (e) {
+        lastErr = e
       }
     }
-    return null
+    return { saved: false, id: fallbackId, error: lastErr }
   }
 
   const submit = async () => {
@@ -251,23 +251,29 @@ export default function Checkout() {
         createdAt: nowIso,
       }
 
-      // 1) حفظ نسخة فورية في المتصفح لضمان عدم ضياع الطلب أبداً
-      saveLocalOrder(payload)
-
-      // 2) محاولة الحفظ في قاعدة البيانات السحابية
-      const remoteId = await tryPersistRemoteOrder(payload, id)
-      const finalId = remoteId || id
-
-      if (remoteId && remoteId !== id) {
-        saveLocalOrder({ ...payload, id: remoteId })
+      const remoteResult = await tryPersistRemoteOrder(payload, id)
+      const finalId = remoteResult.id || id
+      const finalOrder = {
+        ...payload,
+        id: finalId,
+        _syncedRemote: remoteResult.saved,
       }
+
+      saveLocalOrder(finalOrder)
 
       if (currentAuthUser?.id) {
         await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
       }
 
       clear()
-      navigate(`/order/${finalId}`, { replace: true })
+      navigate(`/order/${finalId}`, {
+        replace: true,
+        state: {
+          order: finalOrder,
+          remoteSaved: remoteResult.saved,
+          remoteError: remoteResult.error?.message || '',
+        },
+      })
     } catch {
       setError('حدث خطأ غير متوقع أثناء تجهيز الطلب. حاول مرة أخرى.')
       setSending(false)
@@ -456,4 +462,3 @@ export default function Checkout() {
     </div>
   )
 }
- 
