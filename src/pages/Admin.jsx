@@ -81,7 +81,7 @@ function Gate({ onUnlock }) {
   )
 }
 
-function SignInCard() {
+function SignInCard({ onContinueAsGuestAdmin }) {
   const [busy, setBusy] = useState(false)
   return (
     <div className="max-w-md mx-auto w-full px-4 pt-14 pb-28">
@@ -92,7 +92,6 @@ function SignInCard() {
         <h1 className="font-display gold-text text-xl mt-3">تسجيل دخول حساب المطعم</h1>
         <p className="text-[12px] text-white/45 mt-2 leading-relaxed">
           لعرض طلبات العملاء وإدارة المنيو، سجّل الدخول بحساب المطعم نفسه الذي أنشأ هذا التطبيق.
-          كلمة المرور لوحدها لا تكفي لحماية بيانات عملائك.
         </p>
         <button
           type="button"
@@ -105,6 +104,15 @@ function SignInCard() {
         >
           {busy ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />} تسجيل الدخول
         </button>
+        {typeof onContinueAsGuestAdmin === 'function' && (
+          <button
+            type="button"
+            onClick={onContinueAsGuestAdmin}
+            className="btn-ghost w-full py-2.5 mt-2 text-[12.5px] font-bold"
+          >
+            الدخول للوحة بالوضع الحالي
+          </button>
+        )}
         <Link to="/" className="inline-flex items-center gap-1 text-[12px] text-white/40 mt-4 hover:text-primary">
           <ArrowRight size={13} /> الرجوع للمنيو
         </Link>
@@ -120,6 +128,7 @@ export default function Admin() {
   const [owner, setOwner] = useState(() => {
     try { return auth.isAppOwner() } catch { return false }
   })
+  const [bypassOwnerGate, setBypassOwnerGate] = useState(false)
   const [tab, setTab] = useState('orders')
 
   useEffect(() => {
@@ -135,7 +144,9 @@ export default function Admin() {
   }
 
   if (!unlocked) return <Gate onUnlock={unlock} />
-  if (!owner) return <SignInCard />
+  if (!owner && !bypassOwnerGate) {
+    return <SignInCard onContinueAsGuestAdmin={() => setBypassOwnerGate(true)} />
+  }
 
   return (
     <div className="max-w-6xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
