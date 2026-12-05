@@ -4,7 +4,9 @@ import { storage } from '../lib/storage'
 
 // ضغط الصورة على الجهاز قبل الرفع حتى يكون التحميل سريعًا
 async function prepare(file) {
-  if (!file || !String(file.type).startsWith('image/')) return { blob: file, name: file.name || 'image.jpg' }
+  if (!file || !String(file.type || '').startsWith('image/')) {
+    return { blob: file, name: file?.name || 'image.jpg' }
+  }
   const objectUrl = URL.createObjectURL(file)
   try {
     const img = await new Promise((resolve, reject) => {
@@ -13,23 +15,34 @@ async function prepare(file) {
       i.onerror = () => reject(new Error('decode'))
       i.src = objectUrl
     })
-    const max = 1600
+    const max = 1400
     const scale = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
-    if (scale >= 1 && file.size < 900 * 1024) return { blob: file, name: file.name || 'image.jpg' }
+    if (scale >= 1 && file.size < 700 * 1024) {
+      return { blob: file, name: file.name || 'image.jpg' }
+    }
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale))
     canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale))
     const ctx = canvas.getContext('2d')
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.86))
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.82))
     if (!blob) return { blob: file, name: file.name || 'image.jpg' }
     const base = String(file.name || 'image').replace(/\.[^.]+$/, '')
     return { blob, name: `${base}.jpg` }
   } catch {
-    return { blob: file, name: file.name || 'image.jpg' }
+    return { blob: file, name: file?.name || 'image.jpg' }
   } finally {
     URL.revokeObjectURL(objectUrl)
   }
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('read_failed'))
+    reader.readAsDataURL(blob)
+  })
 }
 
 export default function ImagePicker({ value, onChange, label, hint, square = false, disabled = false }) {
@@ -53,11 +66,23 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
     setErr('')
     try {
       const { blob, name } = await prepare(file)
-      const { url } = await storage.upload(blob, name)
+      try {
+        const res = await storage.upload(blob, name)
+        if (res?.url) {
+          setBroken(false)
+          onChange(res.url)
+          return
+        }
+      } catch {
+        // الانتقال للبديل المحلي إذا تعذر الرفع على الخادم
+      }
+
+      const dataUrl = await blobToDataUrl(blob)
+      if (!dataUrl) throw new Error('empty_data_url')
       setBroken(false)
-      onChange(url)
+      onChange(dataUrl)
     } catch (e2) {
-      setErr(e2?.say || (e2?.code === 'PAYLOAD_TOO_LARGE' ? 'الصورة كبيرة جدًا' : 'تعذر رفع الصورة، حاول مرة أخرى'))
+      setErr(e2?.say || 'تعذر تجهيز الصورة، جرّب صورة أخرى أو أدخل رابطًا مباشرًا')
     } finally {
       setBusy(false)
     }
