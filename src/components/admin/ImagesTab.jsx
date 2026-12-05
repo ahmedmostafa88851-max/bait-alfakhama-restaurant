@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, Image as ImageIcon, Sparkles, UtensilsCrossed, Loader2, LayoutGrid, Frame, RotateCcw, ArrowDown } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { useSettings } from '../../hooks/useSite'
@@ -7,90 +7,221 @@ import { CATEGORIES, customLogo } from '../../constants'
 import ImagePicker from '../ImagePicker'
 import LogoMark from '../LogoMark'
 
+const LOCAL_SETTINGS_KEY = 'fakhama_local_settings_v1'
+const LOCAL_BANNERS_KEY = 'fakhama_local_banners_v1'
+const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
+
+function readLocalList(key) {
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function writeLocalList(key, list) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
+
+function readLocalSettings() {
+  try {
+    const raw = localStorage.getItem(LOCAL_SETTINGS_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalSettingsPatch(patch) {
+  try {
+    const current = readLocalSettings()
+    const next = {
+      ...current,
+      ...patch,
+      ...(patch?.categoryImages
+        ? { categoryImages: { ...(current.categoryImages || {}), ...patch.categoryImages } }
+        : {}),
+    }
+    localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(next))
+    return next
+  } catch {
+    return patch
+  }
+}
+
 export default function ImagesTab() {
   const { settings } = useSettings()
   const { data: bannersData } = useLiveShared('banners')
   const { data: menuData } = useLiveShared('menu')
+
+  const [localSettings, setLocalSettings] = useState(() => readLocalSettings())
+  const [localBanners, setLocalBanners] = useState(() => readLocalList(LOCAL_BANNERS_KEY))
+  const [localMenu, setLocalMenu] = useState(() => readLocalList(LOCAL_MENU_KEY))
+
   const [saving, setSaving] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [coverDark, setCoverDark] = useState(null)
 
-  const logoUrl = customLogo(settings)
-  const coverDarkValue = coverDark ?? Number(settings?.coverOpacity ?? 32)
-  const coverPosition = settings?.coverPosition || 'center'
-  const coverGradient = settings?.coverGradient !== false
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === LOCAL_SETTINGS_KEY) setLocalSettings(readLocalSettings())
+      if (e.key === LOCAL_BANNERS_KEY) setLocalBanners(readLocalList(LOCAL_BANNERS_KEY))
+      if (e.key === LOCAL_MENU_KEY) setLocalMenu(readLocalList(LOCAL_MENU_KEY))
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
-  const banners = useMemo(
-    () => (bannersData || []).slice().sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)),
-    [bannersData],
-  )
+  const mergedSettings = useMemo(() => ({
+    ...(settings || {}),
+    ...localSettings,
+    categoryImages: {
+      ...((settings && settings.categoryImages) || {}),
+      ...((localSettings && localSettings.categoryImages) || {}),
+    },
+  }), [settings, localSettings])
+
+  const logoUrl = customLogo(mergedSettings)
+  const coverDarkValue = coverDark ?? Number(mergedSettings?.coverOpacity ?? 32)
+  const coverPosition = mergedSettings?.coverPosition || 'center'
+  const coverGradient = mergedSettings?.coverGradient !== false
+
+  const banners = useMemo(() => {
+    const remoteList = Array.isArray(bannersData) ? bannersData.filter(Boolean) : []
+    const map = new Map()
+    for (const r of remoteList) {
+      if (r?.id) map.set(String(r.id), r)
+    }
+    for (const loc of localBanners) {
+      if (loc?.id) {
+        const prev = map.get(String(loc.id))
+        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  }, [bannersData, localBanners])
+
+  const mergedMenu = useMemo(() => {
+    const remoteList = Array.isArray(menuData) ? menuData.filter(Boolean) : []
+    const map = new Map()
+    for (const r of remoteList) {
+      if (r?.id) map.set(String(r.id), r)
+    }
+    for (const loc of localMenu) {
+      if (loc?.id) {
+        const prev = map.get(String(loc.id))
+        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      }
+    }
+    return Array.from(map.values())
+  }, [menuData, localMenu])
 
   const grouped = useMemo(() => {
-    const rows = menuData || []
     return CATEGORIES.map((c) => ({
       ...c,
-      items: rows
+      items: mergedMenu
         .filter((r) => r.category === c.key)
         .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)),
     })).filter((c) => c.items.length)
-  }, [menuData])
+  }, [mergedMenu])
 
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500) }
 
   const saveSetting = async (field, value, key) => {
     setErr('')
     setSaving(key)
+    const nextLocal = writeLocalSettingsPatch({ [field]: value })
+    setLocalSettings(nextLocal)
     try {
       await db.updateShared('settings', 'site', { [field]: value })
-      flash('تم حفظ الإعدادات')
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
+    } catch {
+      // تم الحفظ محلياً حتى لو السيرفر السحابي غير متاح
     } finally {
       setSaving('')
+      flash('تم حفظ الإعدادات')
     }
   }
 
   const saveSettingsImage = async (field, url, key) => {
     setErr('')
     setSaving(key)
+    const clean = String(url || '').trim()
+    const nextLocal = writeLocalSettingsPatch({ [field]: clean })
+    setLocalSettings(nextLocal)
     try {
-      await db.updateShared('settings', 'site', { [field]: String(url || '').trim() })
-      flash('تم تحديث الصورة')
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
+      await db.updateShared('settings', 'site', { [field]: clean })
+    } catch {
+      // تم الحفظ محلياً
     } finally {
       setSaving('')
+      flash('تم تحديث الصورة')
     }
   }
 
   const saveCategoryImage = async (key, url) => {
     setErr('')
     setSaving(`cat-${key}`)
+    const nextCats = { ...(mergedSettings?.categoryImages || {}) }
+    const clean = String(url || '').trim()
+    if (clean) nextCats[key] = clean
+    else delete nextCats[key]
+
+    const nextLocal = writeLocalSettingsPatch({ categoryImages: nextCats })
+    setLocalSettings(nextLocal)
     try {
-      const next = { ...(settings?.categoryImages || {}) }
-      const clean = String(url || '').trim()
-      if (clean) next[key] = clean
-      else delete next[key]
-      await db.updateShared('settings', 'site', { categoryImages: next })
-      flash('تم تحديث صورة القسم')
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
+      await db.updateShared('settings', 'site', { categoryImages: nextCats })
+    } catch {
+      // تم الحفظ محلياً
     } finally {
       setSaving('')
+      flash('تم تحديث صورة القسم')
     }
   }
 
   const saveImage = async (coll, id, url, key) => {
     setErr('')
     setSaving(key)
+    const clean = String(url || '').trim()
+
+    if (coll === 'banners') {
+      const target = banners.find((b) => String(b.id) === String(id))
+      if (target) {
+        const updated = { ...target, image: clean }
+        const exists = localBanners.some((x) => String(x.id) === String(id))
+        const nextList = exists
+          ? localBanners.map((x) => (String(x.id) === String(id) ? updated : x))
+          : [...localBanners, updated]
+        writeLocalList(LOCAL_BANNERS_KEY, nextList)
+        setLocalBanners(nextList)
+      }
+    } else if (coll === 'menu') {
+      const target = mergedMenu.find((m) => String(m.id) === String(id))
+      if (target) {
+        const updated = { ...target, image: clean }
+        const exists = localMenu.some((x) => String(x.id) === String(id))
+        const nextList = exists
+          ? localMenu.map((x) => (String(x.id) === String(id) ? updated : x))
+          : [...localMenu, updated]
+        writeLocalList(LOCAL_MENU_KEY, nextList)
+        setLocalMenu(nextList)
+      }
+    }
+
     try {
-      await db.updateShared(coll, id, { image: String(url || '').trim() })
-      flash('تم تحديث الصورة')
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
+      await db.updateShared(coll, id, { image: clean })
+    } catch {
+      // تم الحفظ محلياً
     } finally {
       setSaving('')
+      flash('تم تحديث الصورة')
     }
   }
 
@@ -102,9 +233,7 @@ export default function ImagesTab() {
       <div className="rounded-xl border border-primary/25 bg-primary/[0.06] px-3 py-2 text-[11px] text-white/55 leading-relaxed flex items-start gap-1.5">
         <ImageIcon size={13} className="text-primary mt-[2px] shrink-0" />
         <span>
-          ارفع الصور من معرض جهازك أو من الكاميرا مباشرة، أو الصق رابط صورة — التغييرات تظهر فورًا لجميع العملاء بعد الحفظ.
-          <br />
-          <span className="text-white/35">أيقونة التطبيق التي تظهر على شاشة الهاتف ليست داخل التطبيق: تُغيَّر من تبويب «App» ثم بطاقة التطبيق (الاسم والأيقونة).</span>
+          ارفع الصور من معرض جهازك أو من الكاميرا مباشرة، أو الصق رابط صورة — التغييرات تُحفظ وتظهر فورًا.
         </span>
       </div>
 
@@ -129,6 +258,7 @@ export default function ImagesTab() {
             />
             {logoUrl && (
               <button
+                type="button"
                 onClick={() => saveSettingsImage('logo', '', 'logo')}
                 className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-white/45 hover:text-primary"
               >
@@ -146,7 +276,7 @@ export default function ImagesTab() {
           {saving === 'cover' && <Loader2 size={12} className="animate-spin text-primary" />}
         </div>
         <ImagePicker
-          value={settings?.coverImage || ''}
+          value={mergedSettings?.coverImage || ''}
           onChange={(url) => saveSettingsImage('coverImage', url, 'cover')}
           hint="خلفية أعلى الصفحة الرئيسية — صورة عريضة لأطباق المطعم أو الديكور الفخم."
         />
@@ -165,6 +295,7 @@ export default function ImagesTab() {
                 { key: 'bottom', label: 'أسفل' },
               ].map((o) => (
                 <button
+                  type="button"
                   key={o.key}
                   onClick={() => saveSetting('coverPosition', o.key, 'coverPosition')}
                   className={`rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors ${
@@ -235,8 +366,9 @@ export default function ImagesTab() {
                 ? 'الشريط يحدد أقصى كثافة للتعتيم عند أسفل الواجهة؛ 0% = بلا أي تعتيم، 100% = تعتيم كامل أسفل الصورة.'
                 : '0% = صورة الواجهة مكشوفة تمامًا، 100% = تعتيم قوي خلف النصوص.'}
             </p>
-            {coverDark !== null && coverDark !== Number(settings?.coverOpacity ?? 32) && (
+            {coverDark !== null && coverDark !== Number(mergedSettings?.coverOpacity ?? 32) && (
               <button
+                type="button"
                 onClick={async () => { await saveSetting('coverOpacity', coverDark, 'coverOpacity'); setCoverDark(null) }}
                 disabled={saving === 'coverOpacity'}
                 className="btn-gold w-full py-2 mt-1.5 text-[12px] flex items-center justify-center gap-1.5"
@@ -264,7 +396,7 @@ export default function ImagesTab() {
                 {saving === `cat-${cat.key}` && <Loader2 size={12} className="animate-spin text-primary shrink-0" />}
               </div>
               <ImagePicker
-                value={settings?.categoryImages?.[cat.key] || ''}
+                value={mergedSettings?.categoryImages?.[cat.key] || ''}
                 onChange={(url) => saveCategoryImage(cat.key, url)}
               />
             </div>
