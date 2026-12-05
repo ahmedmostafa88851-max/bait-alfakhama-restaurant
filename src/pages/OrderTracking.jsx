@@ -28,14 +28,29 @@ export default function OrderTracking() {
 
   const localOrder = useMemo(() => {
     const list = readLocalOrders()
-    return list.find(
-      (o) => o && (o.id === id || String(o.orderNo) === String(id) || String(o.orderNumber) === String(id)),
-    ) || null
+    return (
+      list.find(
+        (o) =>
+          o &&
+          (String(o.id) === String(id) ||
+            String(o.orderNo) === String(id) ||
+            String(o.orderNumber) === String(id)),
+      ) || null
+    )
   }, [id])
 
-  const remoteOrder = (data || []).find(
-    (o) => o && (o.id === id || String(o.orderNo) === String(id) || String(o.orderNumber) === String(id)),
-  )
+  const remoteOrder = useMemo(() => {
+    const list = Array.isArray(data) ? data : []
+    return (
+      list.find(
+        (o) =>
+          o &&
+          (String(o.id) === String(id) ||
+            String(o.orderNo) === String(id) ||
+            String(o.orderNumber) === String(id)),
+      ) || null
+    )
+  }, [data, id])
 
   const order = remoteOrder || localOrder
 
