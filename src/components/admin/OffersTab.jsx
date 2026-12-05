@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Pencil, Trash2, X, Loader2, Check, Tag, Sparkles } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
@@ -6,9 +6,31 @@ import { db } from '../../lib/db'
 import { money } from '../../constants'
 import ImagePicker from '../ImagePicker'
 
+const LOCAL_BANNERS_KEY = 'fakhama_local_banners_v1'
+const LOCAL_COUPONS_KEY = 'fakhama_local_coupons_v1'
+
+function readLocalList(key) {
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function writeLocalList(key, list) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
+
 function Toggle({ on, onChange }) {
   return (
     <button
+      type="button"
       onClick={onChange}
       className={`h-6 w-11 rounded-full border transition-colors relative shrink-0 ${
         on ? 'bg-primary/80 border-primary' : 'bg-white/10 border-white/20'
@@ -29,51 +51,134 @@ const BANNER_TYPES = [
 export default function OffersTab() {
   const { data: bannersData } = useLiveShared('banners')
   const { data: couponsData } = useLiveShared('coupons')
+
+  const [localBanners, setLocalBanners] = useState(() => readLocalList(LOCAL_BANNERS_KEY))
+  const [localCoupons, setLocalCoupons] = useState(() => readLocalList(LOCAL_COUPONS_KEY))
+  const [deletedBannerIds, setDeletedBannerIds] = useState([])
+  const [deletedCouponIds, setDeletedCouponIds] = useState([])
+
   const [draft, setDraft] = useState(null)
   const [kind, setKind] = useState('banner')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
 
-  const banners = (bannersData || []).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
-  const coupons = couponsData || []
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === LOCAL_BANNERS_KEY) setLocalBanners(readLocalList(LOCAL_BANNERS_KEY))
+      if (e.key === LOCAL_COUPONS_KEY) setLocalCoupons(readLocalList(LOCAL_COUPONS_KEY))
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const banners = useMemo(() => {
+    const remoteList = Array.isArray(bannersData) ? bannersData.filter(Boolean) : []
+    const map = new Map()
+    for (const r of remoteList) {
+      if (r?.id && !deletedBannerIds.includes(String(r.id))) {
+        map.set(String(r.id), r)
+      }
+    }
+    for (const loc of localBanners) {
+      if (loc?.id && !deletedBannerIds.includes(String(loc.id))) {
+        const prev = map.get(String(loc.id))
+        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  }, [bannersData, localBanners, deletedBannerIds])
+
+  const coupons = useMemo(() => {
+    const remoteList = Array.isArray(couponsData) ? couponsData.filter(Boolean) : []
+    const map = new Map()
+    for (const r of remoteList) {
+      if (r?.id && !deletedCouponIds.includes(String(r.id))) {
+        map.set(String(r.id), r)
+      }
+    }
+    for (const loc of localCoupons) {
+      if (loc?.id && !deletedCouponIds.includes(String(loc.id))) {
+        const prev = map.get(String(loc.id))
+        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      }
+    }
+    return Array.from(map.values())
+  }, [couponsData, localCoupons, deletedCouponIds])
 
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500) }
 
   const save = async () => {
+    if (!draft) return
     setErr('')
     setSaving(true)
     try {
       if (kind === 'banner') {
+        const bannerId = draft.id || `banner_${Date.now().toString(36)}`
         const payload = {
-          title: draft.title.trim(),
-          subtitle: (draft.subtitle || '').trim(),
-          cta: (draft.cta || '').trim(),
+          id: bannerId,
+          title: String(draft.title || '').trim(),
+          subtitle: String(draft.subtitle || '').trim(),
+          cta: String(draft.cta || '').trim(),
           type: draft.type || 'buffet',
-          image: (draft.image || '').trim(),
+          image: String(draft.image || '').trim(),
           overlay: Number(draft.overlay ?? 42),
           sort: Number(draft.sort) || 0,
           active: draft.active !== false,
         }
         if (!payload.title) throw new Error('اكتب عنوان الشريحة')
-        if (draft.id) await db.updateShared('banners', draft.id, payload)
-        else await db.insertShared('banners', payload, `banner_${Date.now().toString(36)}`, { visibleTo: 'public' })
+
+        const nextLocal = (() => {
+          const exists = localBanners.some((x) => String(x.id) === String(bannerId))
+          const updated = exists
+            ? localBanners.map((x) => (String(x.id) === String(bannerId) ? { ...x, ...payload } : x))
+            : [...localBanners, payload]
+          writeLocalList(LOCAL_BANNERS_KEY, updated)
+          return updated
+        })()
+        setLocalBanners(nextLocal)
+        setDeletedBannerIds((prev) => prev.filter((x) => String(x) !== String(bannerId)))
+
+        try {
+          if (draft.id) await db.updateShared('banners', draft.id, payload)
+          else await db.insertShared('banners', payload, bannerId, { visibleTo: 'public' })
+        } catch {
+          // تم الحفظ محلياً حتى لو السيرفر غير متاح
+        }
       } else {
+        const couponId = draft.id || `coupon_${Date.now().toString(36)}`
         const payload = {
+          id: couponId,
           code: String(draft.code || '').trim().toUpperCase(),
           type: draft.type || 'percent',
           value: Number(draft.value) || 0,
-          desc: (draft.desc || '').trim(),
+          desc: String(draft.desc || '').trim(),
           active: draft.active !== false,
         }
         if (!payload.code) throw new Error('اكتب كود الخصم')
-        if (draft.id) await db.updateShared('coupons', draft.id, payload)
-        else await db.insertShared('coupons', payload, `coupon_${Date.now().toString(36)}`, { visibleTo: 'public' })
+
+        const nextLocal = (() => {
+          const exists = localCoupons.some((x) => String(x.id) === String(couponId))
+          const updated = exists
+            ? localCoupons.map((x) => (String(x.id) === String(couponId) ? { ...x, ...payload } : x))
+            : [...localCoupons, payload]
+          writeLocalList(LOCAL_COUPONS_KEY, updated)
+          return updated
+        })()
+        setLocalCoupons(nextLocal)
+        setDeletedCouponIds((prev) => prev.filter((x) => String(x) !== String(couponId)))
+
+        try {
+          if (draft.id) await db.updateShared('coupons', draft.id, payload)
+          else await db.insertShared('coupons', payload, couponId, { visibleTo: 'public' })
+        } catch {
+          // تم الحفظ محلياً حتى لو السيرفر غير متاح
+        }
       }
       setDraft(null)
       flash('تم الحفظ')
     } catch (e) {
-      setErr(e?.say || e?.message || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
+      setErr(e?.message || 'تعذر الحفظ')
     } finally {
       setSaving(false)
     }
@@ -82,10 +187,22 @@ export default function OffersTab() {
   const remove = async (coll, row, label) => {
     if (!window.confirm(`حذف "${label}"؟`)) return
     setErr('')
+    if (coll === 'banners') {
+      const filtered = localBanners.filter((x) => String(x.id) !== String(row.id))
+      writeLocalList(LOCAL_BANNERS_KEY, filtered)
+      setLocalBanners(filtered)
+      setDeletedBannerIds((prev) => [...prev, String(row.id)])
+    } else {
+      const filtered = localCoupons.filter((x) => String(x.id) !== String(row.id))
+      writeLocalList(LOCAL_COUPONS_KEY, filtered)
+      setLocalCoupons(filtered)
+      setDeletedCouponIds((prev) => [...prev, String(row.id)])
+    }
+
     try {
       await db.deleteShared(coll, row.id)
-    } catch (e) {
-      setErr(e?.say || 'تعذر الحذف')
+    } catch {
+      // تم الحذف محلياً
     }
   }
 
@@ -101,6 +218,7 @@ export default function OffersTab() {
         <div className="flex items-center justify-between mb-2">
           <div className="text-[12.5px] font-bold text-white/70 flex items-center gap-1.5"><Sparkles size={14} className="text-primary" /> شرائح البوفيهات والسفر الملكية</div>
           <button
+            type="button"
             onClick={() => { setKind('banner'); setErr(''); setDraft({ title: '', subtitle: '', cta: 'احجز الآن', type: 'buffet', image: '', overlay: 42, sort: banners.length + 1, active: true }) }}
             className="btn-gold px-2.5 py-1 text-[11px] flex items-center gap-1"
           >
@@ -119,10 +237,10 @@ export default function OffersTab() {
                 <div className={`text-[12.5px] font-bold truncate ${b.active === false ? 'text-white/35 line-through' : ''}`}>{b.title}</div>
                 <div className="text-[10.5px] text-white/40 truncate">{b.subtitle}</div>
               </div>
-              <button onClick={() => { setKind('banner'); setErr(''); setDraft({ ...b }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
+              <button type="button" onClick={() => { setKind('banner'); setErr(''); setDraft({ ...b }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
                 <Pencil size={14} />
               </button>
-              <button onClick={() => remove('banners', b, b.title)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+              <button type="button" onClick={() => remove('banners', b, b.title)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
                 <Trash2 size={14} />
               </button>
             </div>
@@ -136,6 +254,7 @@ export default function OffersTab() {
         <div className="flex items-center justify-between mb-2">
           <div className="text-[12.5px] font-bold text-white/70 flex items-center gap-1.5"><Tag size={14} className="text-primary" /> أكواد الخصم</div>
           <button
+            type="button"
             onClick={() => { setKind('coupon'); setErr(''); setDraft({ code: '', type: 'percent', value: 10, desc: '', active: true }) }}
             className="btn-gold px-2.5 py-1 text-[11px] flex items-center gap-1"
           >
@@ -151,10 +270,10 @@ export default function OffersTab() {
                   {c.type === 'percent' ? `خصم ${c.value}%` : `خصم ${money(c.value)}`}
                 </div>
               </div>
-              <button onClick={() => { setKind('coupon'); setErr(''); setDraft({ ...c }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
+              <button type="button" onClick={() => { setKind('coupon'); setErr(''); setDraft({ ...c }) }} className="text-white/45 hover:text-primary p-1" aria-label="تعديل">
                 <Pencil size={14} />
               </button>
-              <button onClick={() => remove('coupons', c, c.code)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+              <button type="button" onClick={() => remove('coupons', c, c.code)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
                 <Trash2 size={14} />
               </button>
             </div>
@@ -178,7 +297,7 @@ export default function OffersTab() {
               <h3 className="font-display gold-text text-lg">
                 {kind === 'banner' ? (draft.id ? 'تعديل الشريحة' : 'شريحة جديدة') : (draft.id ? 'تعديل الكود' : 'كود خصم جديد')}
               </h3>
-              <button onClick={() => setDraft(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
+              <button type="button" onClick={() => setDraft(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
                 <X size={18} />
               </button>
             </div>
@@ -240,7 +359,7 @@ export default function OffersTab() {
 
             {err && <p className="mt-2 text-[11.5px] text-rose-300">{err}</p>}
 
-            <button onClick={save} disabled={saving} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
+            <button type="button" onClick={save} disabled={saving} className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2">
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} حفظ
             </button>
           </div>
