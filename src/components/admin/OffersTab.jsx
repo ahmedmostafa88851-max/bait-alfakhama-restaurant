@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Pencil, Trash2, X, Loader2, Check, Tag, Sparkles } from 'lucide-react'
-import { useLiveShared } from '../../lib/useLive'
+import { useBanners, useCoupons } from '../../hooks/useSite'
 import { db } from '../../lib/db'
 import { money } from '../../constants'
 import ImagePicker from '../ImagePicker'
 
 const LOCAL_BANNERS_KEY = 'fakhama_local_banners_v1'
+const DELETED_BANNERS_KEY = 'fakhama_deleted_banners_v1'
 const LOCAL_COUPONS_KEY = 'fakhama_local_coupons_v1'
+const DELETED_COUPONS_KEY = 'fakhama_deleted_coupons_v1'
 
 function readLocalList(key) {
   try {
@@ -49,13 +51,13 @@ const BANNER_TYPES = [
 ]
 
 export default function OffersTab() {
-  const { data: bannersData } = useLiveShared('banners')
-  const { data: couponsData } = useLiveShared('coupons')
+  const { allBanners, banners: activeBanners } = useBanners()
+  const { coupons: baseCoupons } = useCoupons()
 
   const [localBanners, setLocalBanners] = useState(() => readLocalList(LOCAL_BANNERS_KEY))
+  const [deletedBannerIds, setDeletedBannerIds] = useState(() => readLocalList(DELETED_BANNERS_KEY).map(String))
   const [localCoupons, setLocalCoupons] = useState(() => readLocalList(LOCAL_COUPONS_KEY))
-  const [deletedBannerIds, setDeletedBannerIds] = useState([])
-  const [deletedCouponIds, setDeletedCouponIds] = useState([])
+  const [deletedCouponIds, setDeletedCouponIds] = useState(() => readLocalList(DELETED_COUPONS_KEY).map(String))
 
   const [draft, setDraft] = useState(null)
   const [kind, setKind] = useState('banner')
@@ -64,47 +66,65 @@ export default function OffersTab() {
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
+    const sync = () => {
+      setLocalBanners(readLocalList(LOCAL_BANNERS_KEY))
+      setDeletedBannerIds(readLocalList(DELETED_BANNERS_KEY).map(String))
+      setLocalCoupons(readLocalList(LOCAL_COUPONS_KEY))
+      setDeletedCouponIds(readLocalList(DELETED_COUPONS_KEY).map(String))
+    }
     const onStorage = (e) => {
-      if (e.key === LOCAL_BANNERS_KEY) setLocalBanners(readLocalList(LOCAL_BANNERS_KEY))
-      if (e.key === LOCAL_COUPONS_KEY) setLocalCoupons(readLocalList(LOCAL_COUPONS_KEY))
+      if (
+        !e || !e.key ||
+        [LOCAL_BANNERS_KEY, DELETED_BANNERS_KEY, LOCAL_COUPONS_KEY, DELETED_COUPONS_KEY].includes(e.key)
+      ) {
+        sync()
+      }
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('focus', sync)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', sync)
+    }
   }, [])
 
   const banners = useMemo(() => {
-    const remoteList = Array.isArray(bannersData) ? bannersData.filter(Boolean) : []
+    const sourceList = Array.isArray(allBanners) ? allBanners : (Array.isArray(activeBanners) ? activeBanners : [])
+    const deletedSet = new Set(deletedBannerIds.map(String))
     const map = new Map()
-    for (const r of remoteList) {
-      if (r?.id && !deletedBannerIds.includes(String(r.id))) {
+    for (const r of sourceList) {
+      if (r?.id != null && !deletedSet.has(String(r.id))) {
         map.set(String(r.id), r)
       }
     }
     for (const loc of localBanners) {
-      if (loc?.id && !deletedBannerIds.includes(String(loc.id))) {
-        const prev = map.get(String(loc.id))
-        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      if (loc?.id != null && !deletedSet.has(String(loc.id))) {
+        const key = String(loc.id)
+        const prev = map.get(key)
+        map.set(key, prev ? { ...prev, ...loc } : loc)
       }
     }
     return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
-  }, [bannersData, localBanners, deletedBannerIds])
+  }, [allBanners, activeBanners, localBanners, deletedBannerIds])
 
   const coupons = useMemo(() => {
-    const remoteList = Array.isArray(couponsData) ? couponsData.filter(Boolean) : []
+    const sourceList = Array.isArray(baseCoupons) ? baseCoupons : []
+    const deletedSet = new Set(deletedCouponIds.map(String))
     const map = new Map()
-    for (const r of remoteList) {
-      if (r?.id && !deletedCouponIds.includes(String(r.id))) {
+    for (const r of sourceList) {
+      if (r?.id != null && !deletedSet.has(String(r.id))) {
         map.set(String(r.id), r)
       }
     }
     for (const loc of localCoupons) {
-      if (loc?.id && !deletedCouponIds.includes(String(loc.id))) {
-        const prev = map.get(String(loc.id))
-        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+      if (loc?.id != null && !deletedSet.has(String(loc.id))) {
+        const key = String(loc.id)
+        const prev = map.get(key)
+        map.set(key, prev ? { ...prev, ...loc } : loc)
       }
     }
     return Array.from(map.values())
-  }, [couponsData, localCoupons, deletedCouponIds])
+  }, [baseCoupons, localCoupons, deletedCouponIds])
 
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500) }
 
@@ -128,22 +148,22 @@ export default function OffersTab() {
         }
         if (!payload.title) throw new Error('اكتب عنوان الشريحة')
 
-        const nextLocal = (() => {
-          const exists = localBanners.some((x) => String(x.id) === String(bannerId))
-          const updated = exists
-            ? localBanners.map((x) => (String(x.id) === String(bannerId) ? { ...x, ...payload } : x))
-            : [...localBanners, payload]
-          writeLocalList(LOCAL_BANNERS_KEY, updated)
-          return updated
-        })()
-        setLocalBanners(nextLocal)
-        setDeletedBannerIds((prev) => prev.filter((x) => String(x) !== String(bannerId)))
+        const exists = localBanners.some((x) => String(x.id) === String(bannerId))
+        const updated = exists
+          ? localBanners.map((x) => (String(x.id) === String(bannerId) ? { ...x, ...payload } : x))
+          : [...localBanners, payload]
+        writeLocalList(LOCAL_BANNERS_KEY, updated)
+        setLocalBanners(updated)
+
+        const nextDeleted = deletedBannerIds.filter((x) => String(x) !== String(bannerId))
+        writeLocalList(DELETED_BANNERS_KEY, nextDeleted)
+        setDeletedBannerIds(nextDeleted)
 
         try {
           if (draft.id) await db.updateShared('banners', draft.id, payload)
           else await db.insertShared('banners', payload, bannerId, { visibleTo: 'public' })
         } catch {
-          // تم الحفظ محلياً حتى لو السيرفر غير متاح
+          // تم الحفظ محلياً
         }
       } else {
         const couponId = draft.id || `coupon_${Date.now().toString(36)}`
@@ -157,22 +177,22 @@ export default function OffersTab() {
         }
         if (!payload.code) throw new Error('اكتب كود الخصم')
 
-        const nextLocal = (() => {
-          const exists = localCoupons.some((x) => String(x.id) === String(couponId))
-          const updated = exists
-            ? localCoupons.map((x) => (String(x.id) === String(couponId) ? { ...x, ...payload } : x))
-            : [...localCoupons, payload]
-          writeLocalList(LOCAL_COUPONS_KEY, updated)
-          return updated
-        })()
-        setLocalCoupons(nextLocal)
-        setDeletedCouponIds((prev) => prev.filter((x) => String(x) !== String(couponId)))
+        const exists = localCoupons.some((x) => String(x.id) === String(couponId))
+        const updated = exists
+          ? localCoupons.map((x) => (String(x.id) === String(couponId) ? { ...x, ...payload } : x))
+          : [...localCoupons, payload]
+        writeLocalList(LOCAL_COUPONS_KEY, updated)
+        setLocalCoupons(updated)
+
+        const nextDeleted = deletedCouponIds.filter((x) => String(x) !== String(couponId))
+        writeLocalList(DELETED_COUPONS_KEY, nextDeleted)
+        setDeletedCouponIds(nextDeleted)
 
         try {
           if (draft.id) await db.updateShared('coupons', draft.id, payload)
           else await db.insertShared('coupons', payload, couponId, { visibleTo: 'public' })
         } catch {
-          // تم الحفظ محلياً حتى لو السيرفر غير متاح
+          // تم الحفظ محلياً
         }
       }
       setDraft(null)
@@ -187,16 +207,23 @@ export default function OffersTab() {
   const remove = async (coll, row, label) => {
     if (!window.confirm(`حذف "${label}"؟`)) return
     setErr('')
+    const idStr = String(row.id)
     if (coll === 'banners') {
-      const filtered = localBanners.filter((x) => String(x.id) !== String(row.id))
+      const filtered = localBanners.filter((x) => String(x.id) !== idStr)
       writeLocalList(LOCAL_BANNERS_KEY, filtered)
       setLocalBanners(filtered)
-      setDeletedBannerIds((prev) => [...prev, String(row.id)])
+
+      const nextDeleted = Array.from(new Set([...deletedBannerIds, idStr]))
+      writeLocalList(DELETED_BANNERS_KEY, nextDeleted)
+      setDeletedBannerIds(nextDeleted)
     } else {
-      const filtered = localCoupons.filter((x) => String(x.id) !== String(row.id))
+      const filtered = localCoupons.filter((x) => String(x.id) !== idStr)
       writeLocalList(LOCAL_COUPONS_KEY, filtered)
       setLocalCoupons(filtered)
-      setDeletedCouponIds((prev) => [...prev, String(row.id)])
+
+      const nextDeleted = Array.from(new Set([...deletedCouponIds, idStr]))
+      writeLocalList(DELETED_COUPONS_KEY, nextDeleted)
+      setDeletedCouponIds(nextDeleted)
     }
 
     try {
@@ -369,4 +396,3 @@ export default function OffersTab() {
     </div>
   )
 }
- 
