@@ -21,17 +21,6 @@ function normalizePhone(raw) {
   return d
 }
 
-function isChangedOrConflictError(err) {
-  const status = Number(err?.status) || 0
-  const say = String(err?.say || '')
-  return (
-    status === 404 ||
-    status === 409 ||
-    status === 410 ||
-    say.includes('تم تغيير هذا أو حذفه')
-  )
-}
-
 export default function Checkout() {
   const navigate = useNavigate()
   const { items, subtotal, discount, coupon, total, clear } = useCart()
@@ -156,29 +145,31 @@ export default function Checkout() {
     }
 
     try {
-      await db.upsertShared('customers', customerRecord, customerId, {
-        visibleTo: 'creator-and-admin',
-      })
+      await db.upsertShared('customers', customerRecord, customerId)
     } catch {
       // عدم إيقاف إتمام الطلب في حال تعذر تحديث ملف العميل مؤقتًا
     }
   }
 
-  const insertOrderWithFallback = async (payload, id) => {
-    try {
-      return await db.insertShared('orders', payload, id, {
-        visibleTo: 'creator-and-admin',
-      })
-    } catch (err) {
-      if (!isChangedOrConflictError(err)) throw err
-      const retryId = `${id}_${Math.random().toString(36).slice(2, 5)}`
+  const createOrderRecord = async (payload, fallbackId) => {
+    const attempts = [
+      () => db.insertShared('orders', payload),
+      () => db.insert('orders', payload),
+      () => db.insertShared('orders', payload, fallbackId),
+      () => db.insert('orders', payload, fallbackId),
+    ]
+
+    let lastErr = null
+    for (const run of attempts) {
       try {
-        return await db.insertShared('orders', payload, retryId)
-      } catch (err2) {
-        if (!isChangedOrConflictError(err2)) throw err2
-        return await db.insert('orders', payload, retryId)
+        const res = await run()
+        const savedId = res?.id || res?.data?.id || fallbackId
+        return savedId
+      } catch (err) {
+        lastErr = err
       }
     }
+    throw lastErr
   }
 
   const submit = async () => {
@@ -243,14 +234,14 @@ export default function Checkout() {
         itemsSummary: orderItemsSummary(orderItems),
       }
 
-      await insertOrderWithFallback(payload, id)
+      const savedId = await createOrderRecord(payload, id)
 
       if (currentAuthUser?.id) {
         await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
       }
 
       clear()
-      navigate(`/order/${id}`, { replace: true })
+      navigate(`/order/${savedId || orderNo}`, { replace: true })
     } catch (e) {
       setError(e?.say || e?.message || 'تعذر إرسال الطلب. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.')
       setSending(false)
