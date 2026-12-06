@@ -111,12 +111,14 @@ const DEFAULT_RICE_OPTIONS = [
 ]
 
 const DEFAULT_SIDE_EXTRAS = [
-  { id: 'kashna-onion', label: 'كشنة بصل', price: 3, image: '', sort: 1 },
-  { id: 'daqqah-hot', label: 'دقة / صوص حار', price: 3, image: '', sort: 2 },
-  { id: 'edam-sm', label: 'إيدام – صغير', price: 4, image: '', sort: 3 },
-  { id: 'edam-lg', label: 'إيدام – كبير', price: 6, image: '', sort: 4 },
-  { id: 'dessert-sm', label: 'حلى صغير', price: 3, image: '', sort: 5 },
-  { id: 'dessert-lg', label: 'حلى كبير', price: 6, image: '', sort: 6 },
+  { id: 'kashna-onion', label: 'كشنة بصل', price: 3, promoTag: 'مناسبة للولائم', image: '', sort: 1 },
+  { id: 'daqqah-hot', label: 'دقة / صوص حار', price: 3, promoTag: 'مناسبة للولائم', image: '', sort: 2 },
+  { id: 'salad-spicy', label: 'سلطة حار', price: 4, promoTag: 'مناسبة للولائم', image: '', sort: 3 },
+  { id: 'cucumber-yogurt', label: 'خيار باللبن', price: 5, promoTag: 'مناسبة للولائم', image: '', sort: 4 },
+  { id: 'edam-sm', label: 'إيدام – صغير', price: 4, promoTag: '', image: '', sort: 5 },
+  { id: 'edam-lg', label: 'إيدام – كبير', price: 6, promoTag: 'مناسبة للولائم', image: '', sort: 6 },
+  { id: 'dessert-sm', label: 'حلى صغير', price: 3, promoTag: '', image: '', sort: 7 },
+  { id: 'dessert-lg', label: 'حلى كبير', price: 6, promoTag: 'مناسبة للولائم', image: '', sort: 8 },
 ]
 
 function QuantityStepper({ value, min = 0, max = 99, onChange, size = 'md' }) {
@@ -228,6 +230,10 @@ export default function ItemSheet({ item, image, onClose }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  const isChicken = useMemo(() => isChickenItem(item), [item])
+  const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
+  const supportsRice = isChicken || isGrillOrMeat
+
   const managedSideExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
     const hasCustomData = remoteExtras.length > 0 || localExtras.length > 0
@@ -248,23 +254,56 @@ export default function ItemSheet({ item, image, onClose }) {
       const price = toNumber(row.price ?? row.amount, prev ? prev.price : 0)
       const img = normalizeText(row.image) || normalizeText(prev?.image) || ''
       const sort = toNumber(row.sort, prev ? prev.sort : 99)
+      const defaultPromo = DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.promoTag || ''
+      const promoTag = normalizeText(row.promoTag ?? prev?.promoTag ?? defaultPromo)
 
       map.set(key, {
         id: key,
         label,
         price,
+        promoTag,
         image: img,
         sort,
       })
     }
 
-    return Array.from(map.values()).sort((a, b) => (a.sort || 0) - (b.sort || 0))
-  }, [remoteExtras, localExtras, deletedExtraIds])
+    if (isGrillOrMeat) {
+      const pairingDefaults = [
+        { id: 'salad-spicy', label: 'سلطة حار', price: 4, promoTag: 'مناسبة للولائم', image: '', sort: 3 },
+        { id: 'cucumber-yogurt', label: 'خيار باللبن', price: 5, promoTag: 'مناسبة للولائم', image: '', sort: 4 },
+      ]
+      for (const pair of pairingDefaults) {
+        const alreadyExists = Array.from(map.values()).some(
+          (x) => x.id === pair.id || x.label === pair.label,
+        )
+        const removedById = deletedSet.has(pair.id)
+        const removedByLabel = Array.from(map.values()).length === 0 && hasCustomData
+        if (!alreadyExists && !removedById && !removedByLabel) {
+          map.set(pair.id, pair)
+        }
+      }
+    }
+
+    const list = Array.from(map.values())
+    return list.sort((a, b) => {
+      if (isGrillOrMeat) {
+        const aPair = /سلطة حار|خيار باللبن|كشنة|دقة/.test(a.label) ? 0 : 1
+        const bPair = /سلطة حار|خيار باللبن|كشنة|دقة/.test(b.label) ? 0 : 1
+        if (aPair !== bPair) return aPair - bPair
+      }
+      return (a.sort || 0) - (b.sort || 0)
+    })
+  }, [remoteExtras, localExtras, deletedExtraIds, isGrillOrMeat])
+
+  const itemPromoLine = useMemo(() => {
+    const custom = normalizeText(item?.occasionTag || item?.promoText || '')
+    if (custom) return custom
+    if (isGrillOrMeat) return 'مناسبة للولائم'
+    if (supportsRice) return 'مناسبة للولائم والجمعات'
+    return ''
+  }, [item?.occasionTag, item?.promoText, isGrillOrMeat, supportsRice])
 
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
-  const isChicken = useMemo(() => isChickenItem(item), [item])
-  const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
-  const supportsRice = isChicken || isGrillOrMeat
 
   const itemOptions = useMemo(() => {
     return Array.isArray(item?.options)
@@ -374,6 +413,7 @@ export default function ItemSheet({ item, image, onClose }) {
           id: o.id || `extra-${idx}`,
           label: o.label.trim(),
           price: toNumber(o.price, matched ? matched.price : 0),
+          promoTag: matched?.promoTag || '',
           image: normalizeText(o.image) || matched?.image || '',
         }
       })
@@ -386,6 +426,7 @@ export default function ItemSheet({ item, image, onClose }) {
           id: ex?.id || label || `extra-${idx}`,
           label,
           price: toNumber(ex?.price ?? ex?.amount, matched ? matched.price : 0),
+          promoTag: normalizeText(ex?.promoTag) || matched?.promoTag || '',
           image: normalizeText(ex?.image) || matched?.image || '',
         }
       })
@@ -657,8 +698,15 @@ export default function ItemSheet({ item, image, onClose }) {
               <h3 className="font-display gold-text text-xl md:text-2xl leading-tight">
                 {item.name}
               </h3>
+
+              {itemPromoLine && (
+                <p className="mt-1 inline-block italic font-extrabold text-[12px] tracking-wide text-[#f5c85c] bg-amber-500/10 border-r-2 border-[#f5c85c] pr-2 py-0.5 rounded-sm">
+                  {itemPromoLine}
+                </p>
+              )}
+
               {item.desc && (
-                <p className="mt-0.5 text-[11.5px] text-white/75 line-clamp-2 leading-relaxed">
+                <p className="mt-1 text-[11.5px] text-white/75 line-clamp-2 leading-relaxed">
                   {item.desc}
                 </p>
               )}
@@ -784,7 +832,10 @@ export default function ItemSheet({ item, image, onClose }) {
             )}
 
             {sideExtras.length > 0 && (
-              <SectionCard title="إضافات جانبية" hint="اختياري – صور وإضافة سريعة">
+              <SectionCard
+                title="إضافات جانبية"
+                hint={isGrillOrMeat ? 'تناسب الولائم واللحم' : 'اختياري – صور وإضافة سريعة'}
+              >
                 <div className="flex gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1 snap-x">
                   {sideExtras.map((ex) => {
                     const count = toNumber(extraCounts[ex.id], 0)
@@ -795,7 +846,7 @@ export default function ItemSheet({ item, image, onClose }) {
                         onClick={() => {
                           if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
                         }}
-                        className={`w-32 shrink-0 snap-start rounded-2xl border p-2 flex flex-col justify-between transition cursor-pointer ${
+                        className={`w-36 shrink-0 snap-start rounded-2xl border p-2 flex flex-col justify-between transition cursor-pointer ${
                           active
                             ? 'border-primary bg-primary/12 shadow-[0_6px_18px_-8px_rgba(220,174,46,0.5)]'
                             : 'border-white/12 bg-[#16161c] hover:border-primary/40'
@@ -837,6 +888,11 @@ export default function ItemSheet({ item, image, onClose }) {
                           <div className="text-[12px] font-extrabold text-white truncate">
                             {ex.label}
                           </div>
+                          {ex.promoTag && (
+                            <div className="mt-0.5 italic font-bold text-[10px] text-[#f5c85c] truncate">
+                              {ex.promoTag}
+                            </div>
+                          )}
                           <div className="mt-1 flex items-center justify-between gap-1">
                             <span className="text-[11.5px] font-bold text-primary">
                               {money(ex.price)}
