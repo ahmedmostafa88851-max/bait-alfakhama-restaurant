@@ -130,4 +130,803 @@
     "options": [
       { "id": "full", "label": "حبة دجاج سادة", "note": "", "price": 30, "group": "size" },
       { "id": "half", "label": "نصف دجاج سادة", "note": "", "price": 15, "group": "size" },
- 
+      { "id": "rice_basmati", "label": "رز بشاور", "note": "", "price": 7, "group": "choice" },
+      { "id": "rice_mandi", "label": "رز مندي", "note": "", "price": 7, "group": "choice" },
+      { "id": "rice_bukhari", "label": "رز بخاري", "note": "", "price": 7, "group": "choice" },
+      { "id": "rice_matlotha_basmati", "label": "رز مثلوثة بشاور", "note": "", "price": 9, "group": "choice" },
+      { "id": "rice_matlotha_mandi", "label": "رز مثلوثة مندي", "note": "", "price": 9, "group": "choice" }
+    ]
+  },
+  {
+    "id": "chicken-mafdoon",
+    "name": "الدجاج المدفون",
+    "desc": "دجاج مطبوخ ببطء على نار هادئة ليصبح طرياً وغنياً بالنكهة، يُقدّم فوق أرز متبّل مفلفل مع النودلز الذهبية والبصل المقرمش والسلطات.",
+    "category": "chicken",
+    "price": 30,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/49bebcfb-0c28-474b-99c9-45f4c6b63f93.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 7,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "full", "label": "حبة دجاج سادة", "note": "", "price": 30, "group": "size" },
+      { "id": "half", "label": "نصف دجاج سادة", "note": "", "price": 15, "group": "size" },
+      { "id": "rice_basmati", "label": "رز بشاور", "note": "", "price": 7, "group": "choice" },
+      { "id": "rice_mandi", "label": "رز مندي", "note": "", "price": 7, "group": "choice" },
+      { "id": "rice_bukhari", "label": "رز بخاري", "note": "", "price": 7, "group": "choice" },
+      { "id": "rice_matlotha_basmati", "label": "رز مثلوثة بشاور", "note": "", "price": 9, "group": "choice" },
+      { "id": "rice_matlotha_mandi", "label": "رز مثلوثة مندي", "note": "", "price": 9, "group": "choice" }
+    ]
+  },
+  {
+    "id": "meat-tays-full-mandi",
+    "name": "تيس مندي كامل بلدي",
+    "desc": "تيس بلدي كامل مندي مع الرز",
+    "category": "meat",
+    "price": 1500,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/1e64ef36-daa5-4956-935c-293f9cbdd718.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 1,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "full", "label": "كامل", "note": "", "price": 1500, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-tays-full-haneeth",
+    "name": "تيس حنيذ كامل بلدي",
+    "desc": "تيس بلدي كامل حنيذ مع الرز",
+    "category": "meat",
+    "price": 1500,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/a8fc76d8-33ba-4727-be7f-5facf2a178f9.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 2,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "full", "label": "كامل", "note": "", "price": 1500, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-tays-half-mandi",
+    "name": "نص تيس مندي بلدي",
+    "desc": "نصف تيس بلدي مندي مع الرز",
+    "category": "meat",
+    "price": 750,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/9916ae0b-b68c-4626-acd1-a1593ffc2db0.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 3,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "half", "label": "نص", "note": "", "price": 750, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-tays-half-haneeth",
+    "name": "نص تيس حنيذ بلدي",
+    "desc": "نصف تيس بلدي حنيذ مع الرز",
+    "category": "meat",
+    "price": 750,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/29a1f285-7841-4ce3-a471-da3632534f2c.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 4,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "omwvwuhuy", "label": "نص", "note": "", "price": 750, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-tays-quarter-mandi",
+    "name": "ربع تيس مندي بلدي",
+    "desc": "ربع تيس بلدي مندي مع الرز",
+    "category": "meat",
+    "price": 375,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/140e1a21-a232-4587-8276-3271a4c3ff73.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 5,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "quarter", "label": "ربع", "note": "", "price": 375, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-tays-quarter-haneeth",
+    "name": "ربع تيس حنيذ بلدي",
+    "desc": "ربع تيس بلدي حنيذ مع الرز",
+    "category": "meat",
+    "price": 375,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/ed8b36ac-d52e-41e9-a6da-f315fdee0465.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 6,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "quarter", "label": "ربع", "note": "", "price": 375, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-nafar-mandi",
+    "name": "نفر لحم مندي",
+    "desc": "نفر لحم مندي مع الرز",
+    "category": "meat",
+    "price": 85,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/8a5c74f2-f4be-43f4-bb24-165fdd10dc49.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 7,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "نفر", "note": "", "price": 85, "group": "size" }
+    ]
+  },
+  {
+    "id": "meat-nafar-haneeth",
+    "name": "نفر لحم حنيذ",
+    "desc": "نفر لحم حنيذ مع الرز",
+    "category": "meat",
+    "price": 85,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/7b684713-2573-4a8b-a399-ea8c7a93147c.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 8,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "نفر", "note": "", "price": 85, "group": "size" }
+    ]
+  },
+  {
+    "id": "grill-mixed",
+    "name": "مشويات مشكلة",
+    "desc": "تشكيلة من الكباب والشيش طاووق والأوصال، مشوية على الفحم وتُقدّم مع الخبز والصوصات.",
+    "category": "grills",
+    "price": 35,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/4f1f8314-122d-4be4-aa07-d57bc7098115.jpg",
+    "imageSize": "large",
+    "badge": "الأكثر مبيعا 🔥",
+    "bestSeller": true,
+    "sort": 1,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "nafar", "label": "نفر", "note": "", "price": 35, "group": "size" },
+      { "id": "half", "label": "نصف كيلو", "note": "", "price": 70, "group": "size" },
+      { "id": "kilo", "label": "كيلو", "note": "", "price": 140, "group": "size" }
+    ]
+  },
+  {
+    "id": "grill-kabab-meat",
+    "name": "كباب لحم",
+    "desc": "لحم طازج مفروم ومتبّل ببهارات المطعم، مشوي على الفحم حتى الطراوة.",
+    "category": "grills",
+    "price": 35,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/4f9de813-b078-4f85-b41a-9ec9faf9ded2.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 2,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "nafar", "label": "نفر", "note": "", "price": 35, "group": "size" },
+      { "id": "half", "label": "نصف كيلو", "note": "", "price": 70, "group": "size" },
+      { "id": "kilo", "label": "كيلو", "note": "", "price": 140, "group": "size" }
+    ]
+  },
+  {
+    "id": "grill-kabab-chicken",
+    "name": "كباب دجاج",
+    "desc": "دجاج مفروم متبّل بلمسة بهارات خاصة، مشوي على الفحم ويُقدّم مع صوص الثوم.",
+    "category": "grills",
+    "price": 30,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/88179359-e64f-4655-abab-bd0e1a4d175a.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 3,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "nafar", "label": "نفر", "note": "", "price": 30, "group": "size" },
+      { "id": "half", "label": "نصف كيلو", "note": "", "price": 60, "group": "size" },
+      { "id": "kilo", "label": "كيلو", "note": "", "price": 120, "group": "size" }
+    ]
+  },
+  {
+    "id": "grill-shish",
+    "name": "شيش طاووق",
+    "desc": "قطع دجاج طرية متبّلة ومشوية على الفحم، تُقدّم مع صوص الثوم والخبز الطازج.",
+    "category": "grills",
+    "price": 30,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/2bb06e49-cf6f-404f-a33e-ccb46529c9d2.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 4,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "nafar", "label": "نفر", "note": "", "price": 30, "group": "size" },
+      { "id": "half", "label": "نصف كيلو", "note": "", "price": 60, "group": "size" },
+      { "id": "kilo", "label": "كيلو", "note": "", "price": 120, "group": "size" }
+    ]
+  },
+  {
+    "id": "grill-awsal",
+    "name": "أوصال لحم",
+    "desc": "قطع أوصال لحم طازجة مشوية على الفحم، متبّلة ببهارات خفيفة وطرية.",
+    "category": "grills",
+    "price": 35,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/8e27d900-a55f-482d-926e-ead02dc5a8b9.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 5,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "nafar", "label": "نفر", "note": "", "price": 35, "group": "size" },
+      { "id": "half", "label": "نصف كيلو", "note": "", "price": 70, "group": "size" },
+      { "id": "kilo", "label": "كيلو", "note": "", "price": 140, "group": "size" }
+    ]
+  },
+  {
+    "id": "idam-musaqaa",
+    "name": "إيدام مسقعة",
+    "desc": "مسقعة متسبكة طازجة في طاجن فخار ساخن مع الباذنجان والخضار والخبز الطازج.",
+    "category": "idam",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/512b3eb1-9590-4acd-a438-5d53ec7f3df3.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 1,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 4, "group": "size" }
+    ]
+  },
+  {
+    "id": "idam-furn",
+    "name": "إيدام مشكل فرن",
+    "desc": "تشكيلة غنية ومتنوعة من خضار الموسم الطازجة، مطبوخة في الفرن داخل طاجن فخار ساخن بصلصة متسبكة وشرائح الفلفل الملونة، تقدم مع الخبز الحار والورقيات",
+    "category": "idam",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/de42220c-9bbf-4e45-9ca9-211b04672741.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 2,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 4, "group": "size" }
+    ]
+  },
+  {
+    "id": "idam-fakhama",
+    "name": "إيدام مشكل الفخامة",
+    "desc": "مشكل خضار ولحم فاخر مطبوخ ببطء في مرقة غنية وتوابل عطرية، يقدم في طاجن فخار ساخن مع الخبز الطازج والورقيات.",
+    "category": "idam",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/ab63c71e-d470-4a87-a5dc-0cf5234ae5d8.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 3,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 4, "group": "size" }
+    ]
+  },
+  {
+    "id": "idam-molokhia",
+    "name": "إيدام ملوخية",
+    "desc": "إيدام ملوخية طازج بقوام غني ونكهة تقليدية أصيلة، يقدم ساخناً مع الخبز الطازج والورقيات.",
+    "category": "idam",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/a4e295ad-0f5d-4683-82c3-523360dffd6e.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 4,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 4, "group": "size" }
+    ]
+  },
+  {
+    "id": "idam-bamia",
+    "name": "إيدام بامية",
+    "desc": "إيدام بامية طازج مطبوخ ببطء في صلصة طماطم متسبكة وتوابل عطرية، يقدم ساخناً في طاجن فخار مع الخبز الطازج والورقيات.",
+    "category": "idam",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/3a2c2b4d-0610-498b-a74e-ee80ce9aea33.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 5,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 4, "group": "size" }
+    ]
+  },
+  {
+    "id": "idam-khudar",
+    "name": "إيدام مشكل خضار",
+    "desc": "شكيلة خضار طازجة مطبوخة في مرقة متسبكة بنكهة تقليدية شهية، تقدم ساخنة في طاجن فخار مع الخبز الطازج والورقيات.",
+    "category": "idam",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/0d331739-1f8f-4ef6-b49a-12fb24d93fd4.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 6,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 4, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-muqabalat",
+    "name": "مقبلات مشكل",
+    "desc": "إذا محتار وش تختار من المقبلات، لا تشيل هم… مقبلات مشكل من بيت الفخامة تجمع لك أكثر من نكهة في طبق واحد",
+    "category": "salads",
+    "price": 14,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/8138c472-139a-4327-9efc-b47065d3bcc9.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 1,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 14, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 8, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-fattoush",
+    "name": "سلطة فتوش",
+    "desc": "تشكيلة خضار طازجة مقرمشة مع قطع الخبز المحمّص والسماق ولمسة زيت الزيتون والحامض، تقدم منعشة لتفتح الشهية.",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/089f19f6-dd73-436c-984d-08db87f694a9.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 2,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-warq-enab",
+    "name": "ورق عنب",
+    "desc": "ورق عنب طري محشو بخلطة غنية ومتبلة بلمسة حامض وزيت الزيتون، مزين بالليمون والرمان ليمنحك نكهة متوازنة ومنعشة.",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/9cd3d453-0c28-41c3-b39d-3ddf2611962e.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 3,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-khadra",
+    "name": "سلطة خضراء",
+    "desc": "مزيج منعش من الخضروات الورقية والخيار والطماطم، متبلة بعصير الليمون وزيت الزيتون، ومزينة بشرائح الحمضيات الطازجة لإضافة لمسة من الحيوية والنشاط.",
+    "category": "salads",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/abfec1b6-77fd-4e7e-963d-f0324fab4a7e.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 4,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 6, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 3, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-tabbouleh",
+    "name": "سلطة تبولة",
+    "desc": "تبولة طازجة محضّرة من البقدونس المفروم والطماطم والبرغل بتتبيلة الليمون وزيت الزيتون، تبرز تفاصيلها الغنية بنكهة منعشة ومتوازنة.",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/5946e251-6f41-42a7-b859-d799108b6890.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 5,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-colslaw",
+    "name": "سلطة كولوسرو (ملفوف)",
+    "desc": "مزيج الملفوف والجزر المقرمش بصوص كريمي متوازن ولمسة حمضية منعشة من البرتقال والنعناع.",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/5e2a25b6-ee11-40f8-b605-bbeb2ac0dfe0.jpg",
+    "imageSize": "normal",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 6,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-fakhama",
+    "name": "سلطة الفخامة",
+    "desc": "سلطة الفخامة المميزة بمزيج متوازن من حبات الحمص الطرية ومكعبات الخيار والطماطم والجزر والفلفل مع البقدونس الطازج، متبلة بنكهة منعشة ومزينة بشرائح البرتقال وأوراق النعناع",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/b0c70a1a-fcdf-4ca4-9179-d24b8eaa0956.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 7,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-hummus",
+    "name": "حمص",
+    "desc": "حمص طازج محضّر بعناية ومزين بالسماق وأوراق النعناع.",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/8d614792-1ada-4fce-babe-6766a35384ae.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 8,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "salad-mutabbal",
+    "name": "متبل",
+    "desc": "متبل باذنجان كريمي محضّر بعناية مع لمسة رمان ونعناع",
+    "category": "salads",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/128dd46d-949f-4bbe-9637-8cd31fb8c3e1.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 9,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "dessert-tiramisu",
+    "name": "تيراميسو",
+    "desc": "",
+    "category": "desserts",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/ad177cd1-fbf7-48d2-979f-37b2c1c4a1ae.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 1,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "حبة", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "dessert-mahalabia",
+    "name": "مهلبية",
+    "desc": "",
+    "category": "desserts",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/863fd637-e41e-4b52-914e-eefba5f9ead3.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 2,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "حبة", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "dessert-custard",
+    "name": "كاستر",
+    "desc": "",
+    "category": "desserts",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/6f01ee22-f0e1-4f2e-9282-51aaafa96b89.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 3,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "حبة", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "dessert-caramel",
+    "name": "كريم كراميل",
+    "desc": "",
+    "category": "desserts",
+    "price": 6,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/164a855a-bc77-47c1-ad8f-2e9867342f3a.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 4,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "حبة", "note": "", "price": 6, "group": "size" }
+    ]
+  },
+  {
+    "id": "dessert-fruit",
+    "name": "سلطة فواكه",
+    "desc": "",
+    "category": "desserts",
+    "price": 12,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/8d4c30c9-15c1-48a9-a409-f5e4711ab98b.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 5,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "large", "label": "كبير", "note": "", "price": 12, "group": "size" },
+      { "id": "small", "label": "صغير", "note": "", "price": 10, "group": "size" }
+    ]
+  },
+  {
+    "id": "dessert-watermelon",
+    "name": "بطيخ مقطع",
+    "desc": "",
+    "category": "desserts",
+    "price": 8,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/a44a121d-b641-4f72-8401-3a1c93def3f6.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 6,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "one", "label": "طلب", "note": "", "price": 8, "group": "size" }
+    ]
+  },
+  {
+    "id": "item_mwz0kmei",
+    "name": "كنافه الفخامة اللذيذه",
+    "desc": "كنافة شرقية بالقشطة الكريمية مع قوام ذهبي مقرمش",
+    "category": "desserts",
+    "price": 10,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/03f9a98d-4041-4d06-9c40-82e87668b885.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 99,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "std", "label": "طلب", "note": "", "price": 10, "group": "size" }
+    ]
+  },
+  {
+    "id": "juice-fakhama",
+    "name": "عصير الفخامة",
+    "desc": "عصير طازج من اختيار المطعم",
+    "category": "drinks",
+    "price": 0,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/9136eaec-c333-4181-a5a4-a0b413dcc66a.jpg",
+    "imageSize": "normal",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 1,
+    "available": true,
+    "priceOnRequest": true,
+    "options": [
+      { "id": "glass", "label": "كوب", "note": "", "price": 0, "group": "size" }
+    ]
+  },
+  {
+    "id": "juice-orange",
+    "name": "عصير برتقال طازج",
+    "desc": "",
+    "category": "drinks",
+    "price": 0,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/3d335087-c9d0-4430-a232-7dfec492c879.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 2,
+    "available": true,
+    "priceOnRequest": true,
+    "options": [
+      { "id": "glass", "label": "كوب", "note": "", "price": 0, "group": "size" }
+    ]
+  },
+  {
+    "id": "juice-mango",
+    "name": "عصير مانجو",
+    "desc": "",
+    "category": "drinks",
+    "price": 0,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/e07bf4c4-7ee0-4905-a6dc-7ab60b0c0834.jpg",
+    "imageSize": "normal",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 3,
+    "available": true,
+    "priceOnRequest": true,
+    "options": [
+      { "id": "glass", "label": "كوب", "note": "", "price": 0, "group": "size" }
+    ]
+  },
+  {
+    "id": "juice-mixed",
+    "name": "عصير مشكل",
+    "desc": "",
+    "category": "drinks",
+    "price": 0,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/7aa01773-d64a-429a-9cb4-e17548053c0e.jpg",
+    "imageSize": "normal",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 4,
+    "available": true,
+    "priceOnRequest": true,
+    "options": [
+      { "id": "glass", "label": "كوب", "note": "", "price": 0, "group": "size" }
+    ]
+  },
+  {
+    "id": "soda-pepsi",
+    "name": "بيبسي",
+    "desc": "",
+    "category": "drinks",
+    "price": 9,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/b9fc003c-418c-4c34-b9b0-814dfe35d986.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 5,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "family", "label": "حجم عائلي", "note": "", "price": 9, "group": "size" },
+      { "id": "1l", "label": "حجم 1 لتر", "note": "", "price": 5, "group": "size" },
+      { "id": "320", "label": "حجم 320 مل", "note": "", "price": 2.5, "group": "size" },
+      { "id": "230", "label": "حجم 230 مل", "note": "", "price": 2, "group": "size" }
+    ]
+  },
+  {
+    "id": "soda-7up",
+    "name": "سفن أب",
+    "desc": "",
+    "category": "drinks",
+    "price": 9,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/926b109d-f8dc-49af-aad9-9f8bfd0212e1.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 6,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "family", "label": "حجم عائلي", "note": "", "price": 9, "group": "size" },
+      { "id": "1l", "label": "حجم 1 لتر", "note": "", "price": 5, "group": "size" },
+      { "id": "320", "label": "حجم 320 مل", "note": "", "price": 2.5, "group": "size" },
+      { "id": "230", "label": "حجم 230 مل", "note": "", "price": 2, "group": "size" }
+    ]
+  },
+  {
+    "id": "soda-citrus",
+    "name": "حمضيات",
+    "desc": "",
+    "category": "drinks",
+    "price": 9,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/a3bfd145-e883-416b-9555-65ef549d1575.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 7,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "family", "label": "حجم عائلي", "note": "", "price": 9, "group": "size" },
+      { "id": "1l", "label": "حجم 1 لتر", "note": "", "price": 5, "group": "size" },
+      { "id": "320", "label": "حجم 320 مل", "note": "", "price": 2.5, "group": "size" },
+      { "id": "230", "label": "حجم 230 مل", "note": "", "price": 2, "group": "size" }
+    ]
+  },
+  {
+    "id": "soda-mirinda",
+    "name": "مريندا برتقال",
+    "desc": "",
+    "category": "drinks",
+    "price": 9,
+    "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/63997fd8-846f-4a0f-8fcd-03a9a2113393.jpg",
+    "imageSize": "large",
+    "badge": "",
+    "bestSeller": false,
+    "sort": 8,
+    "available": true,
+    "priceOnRequest": false,
+    "options": [
+      { "id": "family", "label": "حجم عائلي", "note": "", "price": 9, "group": "size" },
+      { "id": "1l", "label": "حجم 1 لتر", "note": "", "price": 5, "group": "size" },
+      { "id": "320", "label": "حجم 320 مل", "note": "", "price": 2.5, "group": "size" },
+      { "id": "230", "label": "حجم 230 مل", "note": "", "price": 2, "group": "size" }
+    ]
+  }
+]
