@@ -13,12 +13,14 @@ const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
 const BEST_SELLER_BADGE = 'الأكثر مبيعا 🔥'
 
 const INITIAL_SIDE_EXTRAS = [
-  { id: 'kashna-onion', name: 'كشنة بصل', label: 'كشنة بصل', price: 3, image: '', sort: 1, available: true },
-  { id: 'daqqah-hot', name: 'دقة / صوص حار', label: 'دقة / صوص حار', price: 3, image: '', sort: 2, available: true },
-  { id: 'edam-sm', name: 'إيدام – صغير', label: 'إيدام – صغير', price: 4, image: '', sort: 3, available: true },
-  { id: 'edam-lg', name: 'إيدام – كبير', label: 'إيدام – كبير', price: 6, image: '', sort: 4, available: true },
-  { id: 'dessert-sm', name: 'حلى صغير', label: 'حلى صغير', price: 3, image: '', sort: 5, available: true },
-  { id: 'dessert-lg', name: 'حلى كبير', label: 'حلى كبير', price: 6, image: '', sort: 6, available: true },
+  { id: 'kashna-onion', name: 'كشنة بصل', label: 'كشنة بصل', price: 3, promoTag: 'مناسبة للولائم', image: '', sort: 1, available: true },
+  { id: 'daqqah-hot', name: 'دقة / صوص حار', label: 'دقة / صوص حار', price: 3, promoTag: 'مناسبة للولائم', image: '', sort: 2, available: true },
+  { id: 'salad-spicy', name: 'سلطة حار', label: 'سلطة حار', price: 4, promoTag: 'مناسبة للولائم', image: '', sort: 3, available: true },
+  { id: 'cucumber-yogurt', name: 'خيار باللبن', label: 'خيار باللبن', price: 5, promoTag: 'مناسبة للولائم', image: '', sort: 4, available: true },
+  { id: 'edam-sm', name: 'إيدام – صغير', label: 'إيدام – صغير', price: 4, promoTag: '', image: '', sort: 5, available: true },
+  { id: 'edam-lg', name: 'إيدام – كبير', label: 'إيدام – كبير', price: 6, promoTag: 'مناسبة للولائم', image: '', sort: 6, available: true },
+  { id: 'dessert-sm', name: 'حلى صغير', label: 'حلى صغير', price: 3, promoTag: '', image: '', sort: 7, available: true },
+  { id: 'dessert-lg', name: 'حلى كبير', label: 'حلى كبير', price: 6, promoTag: 'مناسبة للولائم', image: '', sort: 8, available: true },
 ]
 
 function readList(key) {
@@ -67,6 +69,7 @@ function emptyExtra() {
     name: '',
     label: '',
     price: '',
+    promoTag: 'مناسبة للولائم',
     image: '',
     sort: 99,
     available: true,
@@ -184,7 +187,10 @@ export default function MenuTab() {
         const prev = map.get(key)
         const resolvedImg = String(r.image || '').trim() || String(prev?.image || '').trim()
         const title = String(r.name || r.label || prev?.name || '').trim()
-        map.set(key, prev ? { ...prev, ...r, name: title, label: title, image: resolvedImg } : { ...r, name: title, label: title, image: resolvedImg })
+        const promoTag = String(r.promoTag ?? prev?.promoTag ?? '').trim()
+        map.set(key, prev
+          ? { ...prev, ...r, name: title, label: title, promoTag, image: resolvedImg }
+          : { ...r, name: title, label: title, promoTag, image: resolvedImg })
       }
     }
     return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
@@ -212,6 +218,7 @@ export default function MenuTab() {
       name: title,
       label: title,
       price: parsedPrice,
+      promoTag: String(editingExtra.promoTag || '').trim(),
       image: String(editingExtra.image || '').trim(),
       sort: Number(editingExtra.sort) || 0,
       available: editingExtra.available !== false,
@@ -526,6 +533,7 @@ export default function MenuTab() {
         <div className="space-y-1">
           {mergedExtras.map((ex) => {
             const title = ex.name || ex.label || 'إضافة'
+            const promo = String(ex.promoTag || '').trim()
             return (
               <div key={ex.id} className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-2.5 py-2">
                 <div className="h-9 w-9 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-[#0b0b0e] grid place-items-center">
@@ -535,8 +543,11 @@ export default function MenuTab() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-[12.5px] font-bold truncate">{title}</div>
-                  <div className="text-[10.5px] text-primary/80 font-bold truncate">
-                    {money(Number(ex.price) || 0)}
+                  <div className="flex items-center gap-2 flex-wrap text-[10.5px]">
+                    <span className="text-primary/80 font-bold">{money(Number(ex.price) || 0)}</span>
+                    {promo && (
+                      <span className="italic font-semibold text-amber-300/90">• {promo}</span>
+                    )}
                   </div>
                 </div>
                 <button
@@ -548,6 +559,7 @@ export default function MenuTab() {
                       ...ex,
                       name: title,
                       price: ex.price ?? '',
+                      promoTag: promo,
                       image: ex.image || '',
                       sort: ex.sort ?? 99,
                     })
@@ -676,7 +688,7 @@ export default function MenuTab() {
                 className="field"
                 value={editingExtra.name || ''}
                 onChange={(e) => setEditingExtra({ ...editingExtra, name: e.target.value })}
-                placeholder="اسم الإضافة (مثال: كشنة بصل، دقة، إيدام، حلى)"
+                placeholder="اسم الإضافة (مثال: سلطة حار، خيار باللبن، كشنة بصل)"
               />
               <input
                 className="field"
@@ -684,6 +696,12 @@ export default function MenuTab() {
                 inputMode="decimal"
                 onChange={(e) => setEditingExtra({ ...editingExtra, price: e.target.value })}
                 placeholder="سعر الإضافة بالريال"
+              />
+              <input
+                className="field"
+                value={editingExtra.promoTag || ''}
+                onChange={(e) => setEditingExtra({ ...editingExtra, promoTag: e.target.value })}
+                placeholder="عبارة تسويقية (اختياري) — مثل: مناسبة للولائم"
               />
               <input
                 className="field"
