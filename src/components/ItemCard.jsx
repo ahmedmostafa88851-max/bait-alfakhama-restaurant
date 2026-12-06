@@ -50,19 +50,19 @@ export default function ItemCard({ item, image }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={item.name ? `عرض تفاصيل ${item.name}` : 'عرض تفاصيل الصنف'}
-        className={`group panel overflow-hidden text-right flex hover:border-primary/45 transition-colors active:scale-[0.99] ${size.span} ${
+        className={`group panel !bg-black border border-white/10 overflow-hidden text-right flex hover:border-primary/45 transition-colors active:scale-[0.99] ${size.span} ${
           isWide ? 'flex-row items-stretch' : 'flex-col'
         }`}
       >
         <div
-          className={`relative bg-gradient-to-br from-[#201d13] to-[#0b0b0e] overflow-hidden shrink-0 ${
+          className={`relative bg-black overflow-hidden shrink-0 ${
             isWide ? 'w-2/5 min-h-[7rem] h-auto' : `w-full ${size.box}`
           }`}
         >
           {showImage && (
             <>
               {!loaded && (
-                <div className="absolute inset-0 bg-gradient-to-br from-[#242014] to-[#0c0c10] animate-pulse" />
+                <div className="absolute inset-0 bg-black animate-pulse" />
               )}
               <SmartImage
                 src={cleanImage}
@@ -71,30 +71,30 @@ export default function ItemCard({ item, image }) {
                 onLoad={() => setLoaded(true)}
                 onError={() => setExhausted(true)}
                 onAllFailed={() => setExhausted(true)}
-                className={`h-full w-full ${FIT[sizeKey]} object-center brightness-[1.12] saturate-[1.08] transition-transform duration-500 group-hover:scale-[1.05] opacity-100`}
+                className={`h-full w-full ${FIT[sizeKey]} object-center brightness-[1.08] saturate-[1.08] transition-transform duration-500 group-hover:scale-[1.05] opacity-100`}
               />
             </>
           )}
 
           {!showImage && (
-            <div className="absolute inset-0 grid place-items-center text-primary/25">
+            <div className="absolute inset-0 bg-black grid place-items-center text-primary/30">
               <UtensilsCrossed size={30} />
             </div>
           )}
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/25 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/65 to-transparent" />
           <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-t-[inherit]" />
 
           {item.priceOnRequest && (
-            <span className="absolute top-1.5 right-1.5 rounded-full bg-black/75 border border-primary/50 px-1.5 py-[2px] text-[9px] font-bold text-primary backdrop-blur-sm">
+            <span className="absolute top-1.5 right-1.5 rounded-full bg-black/85 border border-primary/50 px-1.5 py-[2px] text-[9px] font-bold text-primary backdrop-blur-sm">
               سعر عند التأكيد
             </span>
           )}
         </div>
 
-        <div className={`p-2.5 flex-1 flex flex-col ${isWide ? 'justify-center' : ''}`}>
+        <div className={`p-2.5 bg-black flex-1 flex flex-col ${isWide ? 'justify-center' : ''}`}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`font-bold leading-snug ${isWide ? 'text-[14.5px]' : 'text-[13.5px]'}`}>
+            <span className={`font-bold text-white leading-snug ${isWide ? 'text-[14.5px]' : 'text-[13.5px]'}`}>
               {item.name}
             </span>
             {showBestSeller && (
@@ -105,7 +105,7 @@ export default function ItemCard({ item, image }) {
             )}
           </div>
           {item.desc && (
-            <div className={`text-[10.5px] text-white/40 mt-0.5 ${isWide ? 'line-clamp-2' : 'line-clamp-1'}`}>
+            <div className={`text-[10.5px] text-white/45 mt-0.5 ${isWide ? 'line-clamp-2' : 'line-clamp-1'}`}>
               {item.desc}
             </div>
           )}
