@@ -10,6 +10,10 @@ import SmartImage from './SmartImage'
 const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
 const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
 
+const BANQUET_TAG_STYLE = {
+  fontFamily: "'Reem Kufi', 'Cairo', 'Tajawal', sans-serif",
+}
+
 const BANQUET_TAG_CLASS =
   'not-italic font-black tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
 
@@ -297,14 +301,6 @@ export default function ItemSheet({ item, image, onClose }) {
       return (a.sort || 0) - (b.sort || 0)
     })
   }, [remoteExtras, localExtras, deletedExtraIds, isGrillOrMeat])
-
-  const itemPromoLine = useMemo(() => {
-    const custom = normalizeText(item?.occasionTag || item?.promoText || '')
-    if (custom) return custom
-    if (isGrillOrMeat) return 'مناسبة للولائم'
-    if (supportsRice) return 'مناسبة للولائم والجمعات'
-    return ''
-  }, [item?.occasionTag, item?.promoText, isGrillOrMeat, supportsRice])
 
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
 
@@ -702,12 +698,6 @@ export default function ItemSheet({ item, image, onClose }) {
                 {item.name}
               </h3>
 
-              {itemPromoLine && (
-                <p className={`mt-1.5 inline-block rounded-md border-r-[3px] px-2.5 py-1 text-[12.5px] leading-snug ${BANQUET_TAG_CLASS}`}>
-                  {itemPromoLine}
-                </p>
-              )}
-
               {item.desc && (
                 <p className="mt-1 text-[11.5px] text-white/75 line-clamp-2 leading-relaxed">
                   {item.desc}
@@ -892,7 +882,10 @@ export default function ItemSheet({ item, image, onClose }) {
                             {ex.label}
                           </div>
                           {ex.promoTag && (
-                            <div className={`mt-1 inline-block rounded border-r-2 px-1.5 py-0.5 text-[10.5px] leading-tight truncate max-w-full ${BANQUET_TAG_CLASS}`}>
+                            <div
+                              style={BANQUET_TAG_STYLE}
+                              className={`mt-1 inline-block rounded border-r-2 px-1.5 py-0.5 text-[11px] leading-tight truncate max-w-full ${BANQUET_TAG_CLASS}`}
+                            >
                               {ex.promoTag}
                             </div>
                           )}
