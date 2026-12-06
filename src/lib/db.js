@@ -11,7 +11,7 @@ const SUPABASE_URL =
 
 const SUPABASE_ANON_KEY =
   import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  'Sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+  'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 
 const TABLE_NAME = 'app_data'
 
@@ -132,7 +132,9 @@ async function _saveCollectionRows(collection, rows) {
 
   if (error) {
     console.error(`[db] write "${collection}" to Supabase failed:`, error.message)
-    throw new Error(error.message || 'Data request failed')
+    throw new Error(
+      `تعذر الحفظ على قاعدة بيانات السيرفر (${error.message}). تأكد من صحة مفتاح Supabase وصلاحيات جدول app_data.`
+    )
   }
 
   return rows
