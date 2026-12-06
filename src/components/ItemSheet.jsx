@@ -1,10 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Plus, Minus, StickyNote, Sparkles, UtensilsCrossed } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
+import { db } from '../lib/db'
 import SmartImage from './SmartImage'
+
+const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
+const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
+
+function readList(key) {
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
 
 function normalizeText(val) {
   return typeof val === 'string' ? val.trim() : ''
@@ -97,42 +111,12 @@ const DEFAULT_RICE_OPTIONS = [
 ]
 
 const DEFAULT_SIDE_EXTRAS = [
-  {
-    id: 'kashna-onion',
-    label: 'كشنة بصل',
-    price: 3,
-    image: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'daqqah-hot',
-    label: 'دقة / صوص حار',
-    price: 3,
-    image: 'https://images.unsplash.com/photo-1574484284002-952d92456975?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'edam-sm',
-    label: 'إيدام – صغير',
-    price: 4,
-    image: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'edam-lg',
-    label: 'إيدام – كبير',
-    price: 6,
-    image: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'dessert-sm',
-    label: 'حلى صغير',
-    price: 3,
-    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'dessert-lg',
-    label: 'حلى كبير',
-    price: 6,
-    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80',
-  },
+  { id: 'kashna-onion', label: 'كشنة بصل', price: 3, image: '', sort: 1 },
+  { id: 'daqqah-hot', label: 'دقة / صوص حار', price: 3, image: '', sort: 2 },
+  { id: 'edam-sm', label: 'إيدام – صغير', price: 4, image: '', sort: 3 },
+  { id: 'edam-lg', label: 'إيدام – كبير', price: 6, image: '', sort: 4 },
+  { id: 'dessert-sm', label: 'حلى صغير', price: 3, image: '', sort: 5 },
+  { id: 'dessert-lg', label: 'حلى كبير', price: 6, image: '', sort: 6 },
 ]
 
 function QuantityStepper({ value, min = 0, max = 99, onChange, size = 'md' }) {
@@ -206,13 +190,86 @@ export default function ItemSheet({ item, image, onClose }) {
   const { add } = useCart()
   const { settings } = useSettings()
 
+  const [remoteExtras, setRemoteExtras] = useState([])
+  const [localExtras, setLocalExtras] = useState(() => readList(LOCAL_EXTRAS_KEY))
+  const [deletedExtraIds, setDeletedExtraIds] = useState(() =>
+    readList(DELETED_EXTRAS_KEY).map(String),
+  )
+
+  const loadRemoteExtras = useCallback(async () => {
+    if (typeof db?.listShared !== 'function') return
+    try {
+      const rows = await db.listShared('side_extras')
+      if (Array.isArray(rows)) {
+        setRemoteExtras(rows.filter(Boolean))
+      }
+    } catch {
+      // الاعتماد على النسخة المحلية في حال تعذر الجلب
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!item) return
+    setLocalExtras(readList(LOCAL_EXTRAS_KEY))
+    setDeletedExtraIds(readList(DELETED_EXTRAS_KEY).map(String))
+    loadRemoteExtras()
+  }, [item, loadRemoteExtras])
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (!e || !e.key || e.key === LOCAL_EXTRAS_KEY) {
+        setLocalExtras(readList(LOCAL_EXTRAS_KEY))
+      }
+      if (!e || !e.key || e.key === DELETED_EXTRAS_KEY) {
+        setDeletedExtraIds(readList(DELETED_EXTRAS_KEY).map(String))
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const managedSideExtras = useMemo(() => {
+    const deletedSet = new Set(deletedExtraIds.map(String))
+    const hasCustomData = remoteExtras.length > 0 || localExtras.length > 0
+    const sourceList = hasCustomData
+      ? [...remoteExtras, ...localExtras]
+      : DEFAULT_SIDE_EXTRAS
+
+    const map = new Map()
+    for (const row of sourceList) {
+      if (!row || row.id == null) continue
+      const key = String(row.id)
+      if (deletedSet.has(key)) continue
+      if (row.available === false) continue
+
+      const prev = map.get(key)
+      const label = normalizeText(row.label || row.name || prev?.label || '')
+      if (!label) continue
+      const price = toNumber(row.price ?? row.amount, prev ? prev.price : 0)
+      const img = normalizeText(row.image) || normalizeText(prev?.image) || ''
+      const sort = toNumber(row.sort, prev ? prev.sort : 99)
+
+      map.set(key, {
+        id: key,
+        label,
+        price,
+        image: img,
+        sort,
+      })
+    }
+
+    return Array.from(map.values()).sort((a, b) => (a.sort || 0) - (b.sort || 0))
+  }, [remoteExtras, localExtras, deletedExtraIds])
+
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
   const isChicken = useMemo(() => isChickenItem(item), [item])
   const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
   const supportsRice = isChicken || isGrillOrMeat
 
   const itemOptions = useMemo(() => {
-    return Array.isArray(item?.options) ? item.options.filter((o) => String(o?.label || '').trim()) : []
+    return Array.isArray(item?.options)
+      ? item.options.filter((o) => String(o?.label || '').trim())
+      : []
   }, [item?.options])
 
   const sizeRows = useMemo(() => {
@@ -310,31 +367,31 @@ export default function ItemSheet({ item, image, onClose }) {
     const optionExtras = itemOptions.filter((o) => o.group === 'extra')
     if (optionExtras.length > 0) {
       return optionExtras.map((o, idx) => {
-        const fallbackImg =
-          DEFAULT_SIDE_EXTRAS.find((d) => d.label === o.label.trim())?.image || ''
+        const matched = managedSideExtras.find(
+          (m) => m.label.trim() === o.label.trim(),
+        )
         return {
           id: o.id || `extra-${idx}`,
           label: o.label.trim(),
-          price: toNumber(o.price, 0),
-          image: normalizeText(o.image) || fallbackImg,
+          price: toNumber(o.price, matched ? matched.price : 0),
+          image: normalizeText(o.image) || matched?.image || '',
         }
       })
     }
     if (Array.isArray(item?.extras) && item.extras.length) {
       return item.extras.map((ex, idx) => {
         const label = ex?.label || ex?.name || 'إضافة'
-        const fallbackImg =
-          DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.image || ''
+        const matched = managedSideExtras.find((m) => m.label.trim() === label.trim())
         return {
           id: ex?.id || label || `extra-${idx}`,
           label,
-          price: toNumber(ex?.price ?? ex?.amount, 0),
-          image: normalizeText(ex?.image) || fallbackImg,
+          price: toNumber(ex?.price ?? ex?.amount, matched ? matched.price : 0),
+          image: normalizeText(ex?.image) || matched?.image || '',
         }
       })
     }
-    return DEFAULT_SIDE_EXTRAS
-  }, [itemOptions, item?.extras])
+    return managedSideExtras
+  }, [itemOptions, item?.extras, managedSideExtras])
 
   const [sizeCounts, setSizeCounts] = useState({})
   const [activeQuickId, setActiveQuickId] = useState('')
@@ -726,93 +783,95 @@ export default function ItemSheet({ item, image, onClose }) {
               </SectionCard>
             )}
 
-            <SectionCard title="إضافات جانبية" hint="اختياري – صور وإضافة سريعة">
-              <div className="flex gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1 snap-x">
-                {sideExtras.map((ex) => {
-                  const count = toNumber(extraCounts[ex.id], 0)
-                  const active = count > 0
-                  return (
-                    <div
-                      key={ex.id}
-                      onClick={() => {
-                        if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
-                      }}
-                      className={`w-32 shrink-0 snap-start rounded-2xl border p-2 flex flex-col justify-between transition cursor-pointer ${
-                        active
-                          ? 'border-primary bg-primary/12 shadow-[0_6px_18px_-8px_rgba(220,174,46,0.5)]'
-                          : 'border-white/12 bg-[#16161c] hover:border-primary/40'
-                      }`}
-                    >
-                      <div className="relative h-20 w-full overflow-hidden rounded-xl bg-black/50 mb-2">
-                        {ex.image ? (
-                          <SmartImage
-                            src={ex.image}
-                            alt={ex.label}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="h-full w-full grid place-items-center text-primary/60 text-xs font-bold">
-                            إضافة
-                          </div>
-                        )}
-
-                        {count === 0 ? (
-                          <button
-                            type="button"
-                            aria-label={`إضافة ${ex.label}`}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setMapCount(setExtraCounts, ex.id, 1)
-                            }}
-                            className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full border border-[#f7e5ab]/70 bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow active:scale-90 transition"
-                          >
-                            <Plus size={15} strokeWidth={2.6} />
-                          </button>
-                        ) : (
-                          <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow">
-                            ×{count}
-                          </span>
-                        )}
-                      </div>
-
-                      <div>
-                        <div className="text-[12px] font-extrabold text-white truncate">
-                          {ex.label}
-                        </div>
-                        <div className="mt-1 flex items-center justify-between gap-1">
-                          <span className="text-[11.5px] font-bold text-primary">
-                            {money(ex.price)}
-                          </span>
-                          {count > 0 && (
-                            <div
-                              className="inline-flex items-center gap-1"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                aria-label="تقليل"
-                                onClick={() => setMapCount(setExtraCounts, ex.id, count - 1)}
-                                className="grid h-6 w-6 place-items-center rounded-md border border-white/15 bg-white/5 text-white hover:border-primary/40"
-                              >
-                                <Minus size={11} />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="زيادة"
-                                onClick={() => setMapCount(setExtraCounts, ex.id, count + 1)}
-                                className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[#17130a]"
-                              >
-                                <Plus size={11} />
-                              </button>
+            {sideExtras.length > 0 && (
+              <SectionCard title="إضافات جانبية" hint="اختياري – صور وإضافة سريعة">
+                <div className="flex gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1 snap-x">
+                  {sideExtras.map((ex) => {
+                    const count = toNumber(extraCounts[ex.id], 0)
+                    const active = count > 0
+                    return (
+                      <div
+                        key={ex.id}
+                        onClick={() => {
+                          if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
+                        }}
+                        className={`w-32 shrink-0 snap-start rounded-2xl border p-2 flex flex-col justify-between transition cursor-pointer ${
+                          active
+                            ? 'border-primary bg-primary/12 shadow-[0_6px_18px_-8px_rgba(220,174,46,0.5)]'
+                            : 'border-white/12 bg-[#16161c] hover:border-primary/40'
+                        }`}
+                      >
+                        <div className="relative h-20 w-full overflow-hidden rounded-xl bg-black/50 mb-2">
+                          {ex.image ? (
+                            <SmartImage
+                              src={ex.image}
+                              alt={ex.label}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="h-full w-full grid place-items-center text-primary/60 text-xs font-bold">
+                              إضافة
                             </div>
                           )}
+
+                          {count === 0 ? (
+                            <button
+                              type="button"
+                              aria-label={`إضافة ${ex.label}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setMapCount(setExtraCounts, ex.id, 1)
+                              }}
+                              className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full border border-[#f7e5ab]/70 bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow active:scale-90 transition"
+                            >
+                              <Plus size={15} strokeWidth={2.6} />
+                            </button>
+                          ) : (
+                            <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow">
+                              ×{count}
+                            </span>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="text-[12px] font-extrabold text-white truncate">
+                            {ex.label}
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-1">
+                            <span className="text-[11.5px] font-bold text-primary">
+                              {money(ex.price)}
+                            </span>
+                            {count > 0 && (
+                              <div
+                                className="inline-flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label="تقليل"
+                                  onClick={() => setMapCount(setExtraCounts, ex.id, count - 1)}
+                                  className="grid h-6 w-6 place-items-center rounded-md border border-white/15 bg-white/5 text-white hover:border-primary/40"
+                                >
+                                  <Minus size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="زيادة"
+                                  onClick={() => setMapCount(setExtraCounts, ex.id, count + 1)}
+                                  className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[#17130a]"
+                                >
+                                  <Plus size={11} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </SectionCard>
+                    )
+                  })}
+                </div>
+              </SectionCard>
+            )}
 
             <SectionCard icon={StickyNote} title="ملاحظات على الصنف" hint="اختياري">
               <textarea
