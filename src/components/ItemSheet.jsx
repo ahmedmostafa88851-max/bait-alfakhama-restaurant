@@ -28,12 +28,27 @@ function isHalfLabel(label = '') {
 function isChickenItem(item) {
   if (item?.category === 'chicken') return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined)
+  return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined) && !/كباب|أوصال|اوصال|شيش/i.test(combined)
+}
+
+function isGrillOrMeatItem(item) {
+  const cat = String(item?.category || '').toLowerCase()
+  if (/grill|grills|bbq|meat|مشاوي|مشويات|لحم|لحوم|كباب/.test(cat)) return true
+  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
+  return /كباب|أوصال|اوصال|شيش|مشاوي|مشويات|لحم|لحوم|تيس|حاشي|ريش|طرب/i.test(combined)
 }
 
 function resolveItemPrice(item) {
   const direct = toNumber(item?.price ?? item?.basePrice ?? item?.cost ?? item?.amount, 0)
   if (direct > 0) return direct
+
+  if (Array.isArray(item?.options) && item.options.length) {
+    const sizeOpts = item.options.filter((o) => (o.group || 'size') === 'size')
+    for (const opt of sizeOpts) {
+      const p = toNumber(opt?.price, 0)
+      if (p > 0) return p
+    }
+  }
 
   if (Array.isArray(item?.sizes) && item.sizes.length) {
     for (const sz of item.sizes) {
@@ -52,7 +67,7 @@ function resolveItemPrice(item) {
   return 0
 }
 
-const QUICK_PORTIONS = [
+const CHICKEN_QUICK_PORTIONS = [
   { id: '0.5', label: 'نصف حبة', mult: 0.5 },
   { id: '1', label: 'حبة', mult: 1 },
   { id: '1.5', label: 'حبة ونصف', mult: 1.5 },
@@ -150,42 +165,91 @@ export default function ItemSheet({ item, image, onClose }) {
   const { settings } = useSettings()
 
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
+  const isChicken = useMemo(() => isChickenItem(item), [item])
+  const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
+
+  // قراءة خيارات الصنف المخزنة في item.options (من MenuTab / menu.json)
+  const itemOptions = useMemo(() => {
+    return Array.isArray(item?.options) ? item.options.filter((o) => String(o?.label || '').trim()) : []
+  }, [item?.options])
 
   const sizeRows = useMemo(() => {
-    if (Array.isArray(item?.sizes) && item.sizes.length) {
-      const hasAnyPositivePrice = item.sizes.some(
-        (sz) => toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0) > 0,
-      )
-      if (hasAnyPositivePrice || basePrice > 0) {
-        return item.sizes.map((sz, idx) => {
-          const label = sz?.label || sz?.name || 'حجم'
-          const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
-          const fallbackMult = isHalfLabel(label) ? 0.5 : idx === 0 ? 1 : 1
-          const mult = toNumber(sz?.mult, fallbackMult)
-          const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
-          return {
-            id: sz?.id || label || `size-${idx}`,
-            label,
-            price: computedPrice,
-            mult,
-          }
-        })
-      }
+    // 1) الأولوية للخيارات المضافة في لوحة التحكم / المنيو (group === 'size')
+    const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
+    if (optionSizes.length > 0) {
+      return optionSizes.map((o, idx) => {
+        const label = o.label.trim()
+        const price = toNumber(o.price, 0)
+        const mult = isHalfLabel(label) ? 0.5 : 1
+        return {
+          id: o.id || `opt-size-${idx}`,
+          label,
+          price,
+          mult,
+          note: o.note || '',
+        }
+      })
     }
 
+    // 2) التوافق مع item.sizes إن وجد
+    if (Array.isArray(item?.sizes) && item.sizes.length) {
+      return item.sizes.map((sz, idx) => {
+        const label = sz?.label || sz?.name || 'حجم'
+        const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
+        const mult = toNumber(sz?.mult, isHalfLabel(label) ? 0.5 : 1)
+        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
+        return {
+          id: sz?.id || label || `size-${idx}`,
+          label,
+          price: computedPrice,
+          mult,
+        }
+      })
+    }
+
+    // 3) افتراضي حسب نوع الصنف فقط إذا لم تُحدد خيارات
     if (basePrice > 0) {
-      const fullLabel = isChickenItem(item) ? 'حبة دجاج' : 'حبة'
-      const halfLabel = isChickenItem(item) ? 'نصف دجاج' : 'نصف حبة'
-      return [
-        { id: 'full-portion', label: fullLabel, price: basePrice, mult: 1 },
-        { id: 'half-portion', label: halfLabel, price: Math.round(basePrice * 0.5), mult: 0.5 },
-      ]
+      if (isGrillOrMeat) {
+        return [
+          { id: 'nafar', label: 'نفر', price: basePrice, mult: 1 },
+          { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2 },
+          { id: 'one-kg', label: 'كيلو', price: Math.round(basePrice * 4), mult: 4 },
+        ]
+      }
+      if (isChicken) {
+        return [
+          { id: 'full-portion', label: 'حبة دجاج', price: basePrice, mult: 1 },
+          { id: 'half-portion', label: 'نصف دجاج', price: Math.round(basePrice * 0.5), mult: 0.5 },
+        ]
+      }
+      return [{ id: 'std', label: 'طلب', price: basePrice, mult: 1 }]
     }
 
     return []
-  }, [item, basePrice])
+  }, [itemOptions, item?.sizes, basePrice, isChicken, isGrillOrMeat])
+
+  const quickPortions = useMemo(() => {
+    // إذا كان الصنف يملك خيارات مخصصة غير الدجاج (مثل: نفر، نص كيلو، كيلو) نعرضها مباشرة كأزرار سريعة
+    if (sizeRows.length > 0 && !isChicken) {
+      return sizeRows.map((r) => ({ id: r.id, label: r.label, mult: r.mult }))
+    }
+    if (isChicken) {
+      return CHICKEN_QUICK_PORTIONS
+    }
+    return []
+  }, [sizeRows, isChicken])
 
   const riceOptions = useMemo(() => {
+    // 1) خيارات الرز أو الاختيارات المضافة للصنف في لوحة التحكم (group === 'choice')
+    const optionChoices = itemOptions.filter((o) => o.group === 'choice')
+    if (optionChoices.length > 0) {
+      return optionChoices.map((o, idx) => ({
+        id: o.id || `choice-${idx}`,
+        label: o.label.trim(),
+        price: toNumber(o.price, 0),
+        image: normalizeText(o.image),
+      }))
+    }
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
       return item.riceOptions.map((r, idx) => ({
         id: r?.id || r?.label || `rice-${idx}`,
@@ -194,10 +258,20 @@ export default function ItemSheet({ item, image, onClose }) {
         image: normalizeText(r?.image),
       }))
     }
-    return DEFAULT_RICE_OPTIONS
-  }, [item?.riceOptions])
+    // عرض خيارات الرز الافتراضية لأصناف الدجاج فقط
+    if (isChicken) return DEFAULT_RICE_OPTIONS
+    return []
+  }, [itemOptions, item?.riceOptions, isChicken])
 
   const sideExtras = useMemo(() => {
+    const optionExtras = itemOptions.filter((o) => o.group === 'extra')
+    if (optionExtras.length > 0) {
+      return optionExtras.map((o, idx) => ({
+        id: o.id || `extra-${idx}`,
+        label: o.label.trim(),
+        price: toNumber(o.price, 0),
+      }))
+    }
     if (Array.isArray(item?.extras) && item.extras.length) {
       return item.extras.map((ex, idx) => ({
         id: ex?.id || ex?.label || `extra-${idx}`,
@@ -206,10 +280,10 @@ export default function ItemSheet({ item, image, onClose }) {
       }))
     }
     return DEFAULT_SIDE_EXTRAS
-  }, [item?.extras])
+  }, [itemOptions, item?.extras])
 
   const [sizeCounts, setSizeCounts] = useState({})
-  const [activeQuickId, setActiveQuickId] = useState('1')
+  const [activeQuickId, setActiveQuickId] = useState('')
   const [riceCounts, setRiceCounts] = useState({})
   const [lastRiceId, setLastRiceId] = useState('')
   const [extraCounts, setExtraCounts] = useState({})
@@ -223,13 +297,13 @@ export default function ItemSheet({ item, image, onClose }) {
       initialSizes[sizeRows[0].id] = 1
     }
     setSizeCounts(initialSizes)
-    setActiveQuickId('1')
+    setActiveQuickId(isChicken ? '1' : sizeRows[0]?.id || '')
     setRiceCounts({})
     setLastRiceId('')
     setExtraCounts({})
     setOrderQty(1)
     setNotes('')
-  }, [item?.id, sizeRows])
+  }, [item?.id, sizeRows, isChicken])
 
   useEffect(() => {
     if (!item) return
@@ -270,6 +344,12 @@ export default function ItemSheet({ item, image, onClose }) {
   const handleQuickPortion = (qp) => {
     setActiveQuickId(qp.id)
     if (sizeRows.length === 0) return
+
+    if (!isChicken) {
+      const matched = sizeRows.find((r) => r.id === qp.id) || sizeRows[0]
+      setSizeCounts(matched ? { [matched.id]: 1 } : {})
+      return
+    }
 
     const fullRow = sizeRows.find((r) => toNumber(r.mult, 1) >= 1) || sizeRows[0]
     const halfRow =
@@ -474,32 +554,34 @@ export default function ItemSheet({ item, image, onClose }) {
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3">
-          <SectionCard
-            icon={UtensilsCrossed}
-            title="الحجم والكمية"
-            hint="يمكن دمج حبة + نصف"
-          >
-            <div className="grid grid-cols-3 gap-1.5 mb-3">
-              {QUICK_PORTIONS.map((qp) => {
-                const active = activeQuickId === qp.id
-                return (
-                  <button
-                    key={qp.id}
-                    type="button"
-                    onClick={() => handleQuickPortion(qp)}
-                    className={`rounded-xl border px-2 py-2 text-[11.5px] font-extrabold transition active:scale-95 ${
-                      active
-                        ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.75)]'
-                        : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-primary/35 hover:text-white'
-                    }`}
-                  >
-                    {qp.label}
-                  </button>
-                )
-              })}
-            </div>
+          {sizeRows.length > 0 && (
+            <SectionCard
+              icon={UtensilsCrossed}
+              title="الحجم والكمية"
+              hint={isChicken ? 'يمكن دمج حبة + نصف' : 'اختر الحجم والكمية'}
+            >
+              {quickPortions.length > 1 && (
+                <div className="grid grid-cols-3 gap-1.5 mb-3">
+                  {quickPortions.map((qp) => {
+                    const active = activeQuickId === qp.id
+                    return (
+                      <button
+                        key={qp.id}
+                        type="button"
+                        onClick={() => handleQuickPortion(qp)}
+                        className={`rounded-xl border px-2 py-2 text-[11.5px] font-extrabold transition active:scale-95 ${
+                          active
+                            ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.75)]'
+                            : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-primary/35 hover:text-white'
+                        }`}
+                      >
+                        {qp.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
 
-            {sizeRows.length > 0 && (
               <div className="space-y-2">
                 {sizeRows.map((row) => {
                   const count = toNumber(sizeCounts[row.id], 0)
@@ -535,52 +617,54 @@ export default function ItemSheet({ item, image, onClose }) {
                   )
                 })}
               </div>
-            )}
 
-            <div className="mt-3 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.07] px-3.5 py-2">
-              <span className="text-[12px] font-bold text-primary">
-                {totalPortionsCount} {totalPortionsCount === 1 ? 'وجبة مختارة' : 'وجبات مختارة'}
-              </span>
-              <span className="text-[13px] font-extrabold text-primary">
-                {money(sizesSubtotal)}
-              </span>
-            </div>
-          </SectionCard>
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.07] px-3.5 py-2">
+                <span className="text-[12px] font-bold text-primary">
+                  {totalPortionsCount} {totalPortionsCount === 1 ? 'وجبة مختارة' : 'وجبات مختارة'}
+                </span>
+                <span className="text-[13px] font-extrabold text-primary">
+                  {money(sizesSubtotal)}
+                </span>
+              </div>
+            </SectionCard>
+          )}
 
-          <SectionCard title="الرز" hint="اختياري – دمج أنواع وكميات">
-            <div className="space-y-2">
-              {riceOptions.map((rice) => {
-                const count = toNumber(riceCounts[rice.id], 0)
-                const active = count > 0
-                return (
-                  <div
-                    key={rice.id}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                      active
-                        ? 'border-primary/65 bg-primary/10'
-                        : 'border-white/10 bg-white/[0.025]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[13px] font-extrabold text-white truncate">
-                        {rice.label}
-                      </span>
-                      <span className="shrink-0 text-[12px] font-bold text-primary">
-                        +{money(rice.price)}
-                      </span>
+          {riceOptions.length > 0 && (
+            <SectionCard title={isChicken ? 'الرز' : 'الاختيارات'} hint="اختياري – دمج أنواع وكميات">
+              <div className="space-y-2">
+                {riceOptions.map((rice) => {
+                  const count = toNumber(riceCounts[rice.id], 0)
+                  const active = count > 0
+                  return (
+                    <div
+                      key={rice.id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                        active
+                          ? 'border-primary/65 bg-primary/10'
+                          : 'border-white/10 bg-white/[0.025]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[13px] font-extrabold text-white truncate">
+                          {rice.label}
+                        </span>
+                        <span className="shrink-0 text-[12px] font-bold text-primary">
+                          +{money(rice.price)}
+                        </span>
+                      </div>
+
+                      <QuantityStepper
+                        value={count}
+                        min={0}
+                        max={50}
+                        onChange={(val) => handleRiceChange(rice.id, val)}
+                      />
                     </div>
-
-                    <QuantityStepper
-                      value={count}
-                      min={0}
-                      max={50}
-                      onChange={(val) => handleRiceChange(rice.id, val)}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </SectionCard>
+                  )
+                })}
+              </div>
+            </SectionCard>
+          )}
 
           <SectionCard title="إضافات جانبية" hint="اختياري – أكثر من واحد">
             <div className="space-y-2">
