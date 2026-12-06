@@ -168,6 +168,7 @@ export default function ItemSheet({ item, image, onClose }) {
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
   const isChicken = useMemo(() => isChickenItem(item), [item])
   const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
+  const supportsRice = isChicken || isGrillOrMeat
 
   // قراءة خيارات الصنف المخزنة في item.options (من MenuTab / menu.json)
   const itemOptions = useMemo(() => {
@@ -259,10 +260,13 @@ export default function ItemSheet({ item, image, onClose }) {
         image: normalizeText(r?.image),
       }))
     }
-    // عرض خيارات الرز الافتراضية لأصناف الدجاج فقط
+    // في اللحوم الرز مشمول في السعر بدون أسعار إضافية، بينما في الدجاج يظهر بسعره الافتراضي
+    if (isGrillOrMeat) {
+      return DEFAULT_RICE_OPTIONS.map((r) => ({ ...r, price: 0 }))
+    }
     if (isChicken) return DEFAULT_RICE_OPTIONS
     return []
-  }, [itemOptions, item?.riceOptions, isChicken])
+  }, [itemOptions, item?.riceOptions, isGrillOrMeat, isChicken])
 
   const sideExtras = useMemo(() => {
     const optionExtras = itemOptions.filter((o) => o.group === 'extra')
@@ -631,7 +635,10 @@ export default function ItemSheet({ item, image, onClose }) {
           )}
 
           {riceOptions.length > 0 && (
-            <SectionCard title={isChicken ? 'الرز' : 'الاختيارات'} hint="اختياري – دمج أنواع وكميات">
+            <SectionCard
+              title={supportsRice ? 'الرز' : 'الاختيارات'}
+              hint={isGrillOrMeat ? 'مشمول مع اللحم – اختياري' : 'اختياري – دمج أنواع وكميات'}
+            >
               <div className="space-y-2">
                 {riceOptions.map((rice) => {
                   const count = toNumber(riceCounts[rice.id], 0)
@@ -649,9 +656,11 @@ export default function ItemSheet({ item, image, onClose }) {
                         <span className="text-[13px] font-extrabold text-white truncate">
                           {rice.label}
                         </span>
-                        <span className="shrink-0 text-[12px] font-bold text-primary">
-                          +{money(rice.price)}
-                        </span>
+                        {rice.price > 0 && (
+                          <span className="shrink-0 text-[12px] font-bold text-primary">
+                            +{money(rice.price)}
+                          </span>
+                        )}
                       </div>
 
                       <QuantityStepper
