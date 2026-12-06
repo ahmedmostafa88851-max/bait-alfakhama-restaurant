@@ -10,6 +10,9 @@ import SmartImage from './SmartImage'
 const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
 const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
 
+const BANQUET_TAG_CLASS =
+  'not-italic font-black tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
+
 function readList(key) {
   try {
     const raw = localStorage.getItem(key)
@@ -700,7 +703,7 @@ export default function ItemSheet({ item, image, onClose }) {
               </h3>
 
               {itemPromoLine && (
-                <p className="mt-1 inline-block italic font-extrabold text-[12px] tracking-wide text-[#f5c85c] bg-amber-500/10 border-r-2 border-[#f5c85c] pr-2 py-0.5 rounded-sm">
+                <p className={`mt-1.5 inline-block rounded-md border-r-[3px] px-2.5 py-1 text-[12.5px] leading-snug ${BANQUET_TAG_CLASS}`}>
                   {itemPromoLine}
                 </p>
               )}
@@ -889,7 +892,7 @@ export default function ItemSheet({ item, image, onClose }) {
                             {ex.label}
                           </div>
                           {ex.promoTag && (
-                            <div className="mt-0.5 italic font-bold text-[10px] text-[#f5c85c] truncate">
+                            <div className={`mt-1 inline-block rounded border-r-2 px-1.5 py-0.5 text-[10.5px] leading-tight truncate max-w-full ${BANQUET_TAG_CLASS}`}>
                               {ex.promoTag}
                             </div>
                           )}
