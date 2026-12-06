@@ -67,12 +67,11 @@ export default function ItemCard({ item, image }) {
               <SmartImage
                 src={cleanImage}
                 alt={item.name || ''}
-                loading="lazy"
+                loading="eager"
                 onLoad={() => setLoaded(true)}
+                onError={() => setExhausted(true)}
                 onAllFailed={() => setExhausted(true)}
-                className={`h-full w-full ${FIT[sizeKey]} object-center brightness-[1.12] saturate-[1.08] transition-transform duration-500 group-hover:scale-[1.05] ${
-                  loaded ? 'opacity-100' : 'opacity-0'
-                }`}
+                className={`h-full w-full ${FIT[sizeKey]} object-center brightness-[1.12] saturate-[1.08] transition-transform duration-500 group-hover:scale-[1.05] opacity-100`}
               />
             </>
           )}
