@@ -71,7 +71,8 @@ export default function Home() {
       if (loc?.id != null) {
         const key = String(loc.id)
         const prev = map.get(key)
-        map.set(key, prev ? { ...prev, ...loc } : loc)
+        const resolvedImg = normalizeAssetPath(loc.image) || normalizeAssetPath(prev?.image)
+        map.set(key, prev ? { ...prev, ...loc, image: resolvedImg } : loc)
       }
     }
 
@@ -180,11 +181,8 @@ export default function Home() {
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
   }, [scroller, cleanQuery])
 
-  const liveCats = useMemo(() => {
-    if (!menu.length) return CATEGORIES
-    const shown = CATEGORIES.filter((c) => menu.some((m) => m.category === c.key && m.available !== false))
-    return shown.length ? shown : CATEGORIES
-  }, [menu])
+  // إظهار جميع الأقسام في شريط التنقل دائماً
+  const liveCats = CATEGORIES
 
   useEffect(() => {
     const sections = liveCats
