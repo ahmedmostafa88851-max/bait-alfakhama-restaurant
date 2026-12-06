@@ -17,6 +17,13 @@ const FIT = {
   wide: 'object-cover',
 }
 
+function hasBestSellerBadge(item) {
+  if (Boolean(item?.bestSeller)) return true
+  const badgeText = String(item?.badge || '').trim()
+  if (!badgeText || badgeText.includes('سعر عند التأكيد')) return false
+  return badgeText.includes('🔥') || badgeText.includes('الأكثر مبيع') || badgeText.includes('الأفضل مبيع')
+}
+
 export default function ItemCard({ item, image }) {
   const [open, setOpen] = useState(false)
   const [exhausted, setExhausted] = useState(false)
@@ -35,6 +42,7 @@ export default function ItemCard({ item, image }) {
   const sizeKey = SIZES[item?.imageSize] ? item.imageSize : 'normal'
   const size = SIZES[sizeKey]
   const isWide = sizeKey === 'wide'
+  const showBestSeller = hasBestSellerBadge(item)
 
   return (
     <>
@@ -86,8 +94,16 @@ export default function ItemCard({ item, image }) {
         </div>
 
         <div className={`p-2.5 flex-1 flex flex-col ${isWide ? 'justify-center' : ''}`}>
-          <div className={`font-bold leading-snug ${isWide ? 'text-[14.5px]' : 'text-[13.5px]'}`}>
-            {item.name}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`font-bold leading-snug ${isWide ? 'text-[14.5px]' : 'text-[13.5px]'}`}>
+              {item.name}
+            </span>
+            {showBestSeller && (
+              <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/40 bg-primary/15 px-1.5 py-[1px] text-[9.5px] font-extrabold text-primary leading-tight">
+                <span>الأفضل مبيعاً</span>
+                <span>🔥</span>
+              </span>
+            )}
           </div>
           {item.desc && (
             <div className={`text-[10.5px] text-white/40 mt-0.5 ${isWide ? 'line-clamp-2' : 'line-clamp-1'}`}>
