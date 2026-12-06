@@ -8,6 +8,7 @@ import ImagePicker from '../ImagePicker'
 
 const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
 const DELETED_MENU_KEY = 'fakhama_deleted_menu_v1'
+const BEST_SELLER_BADGE = 'الأكثر مبيعا 🔥'
 
 function readList(key) {
   try {
@@ -27,6 +28,10 @@ function writeList(key, list) {
   }
 }
 
+function isItemBestSeller(item) {
+  return Boolean(item?.bestSeller) || String(item?.badge || '').includes('الأكثر مبيع')
+}
+
 function emptyItem(category) {
   return {
     id: '',
@@ -35,6 +40,7 @@ function emptyItem(category) {
     category: category || CATEGORIES[0].key,
     priceOnRequest: false,
     available: true,
+    bestSeller: false,
     image: '',
     imageSize: 'normal',
     badge: '',
@@ -173,6 +179,12 @@ export default function MenuTab() {
       options = [{ id: 'std', label: 'طلب', note: '', price: base > 0 ? base : 0, group: 'size' }]
     }
 
+    const bestSeller = Boolean(editing.bestSeller)
+    const rawBadge = String(editing.badge || '').trim()
+    const resolvedBadge = bestSeller
+      ? (rawBadge || BEST_SELLER_BADGE)
+      : (rawBadge.includes('الأكثر مبيع') ? '' : rawBadge)
+
     const itemId = editing.id || `item_${Date.now().toString(36)}`
     const payload = {
       id: itemId,
@@ -181,9 +193,10 @@ export default function MenuTab() {
       category: editing.category,
       priceOnRequest: !!editing.priceOnRequest,
       available: editing.available !== false,
+      bestSeller,
       image: String(editing.image || '').trim(),
       imageSize: editing.imageSize || 'normal',
-      badge: String(editing.badge || '').trim(),
+      badge: resolvedBadge,
       sort: Number(editing.sort) || 0,
       options,
     }
@@ -339,46 +352,53 @@ export default function MenuTab() {
               </div>
             </div>
             <div className="space-y-1">
-              {c.items.map((item) => (
-                <div key={item.id} className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-2.5 py-2">
-                  <div className="h-9 w-9 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-[#0b0b0e] grid place-items-center">
-                    {item.image
-                      ? <img src={item.image} alt="" className="h-full w-full object-cover" />
-                      : <span className="text-[9px] text-white/25">بدون</span>}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-[12.5px] font-bold truncate ${item.available === false ? 'text-white/35 line-through' : ''}`}>{item.name}</div>
-                    <div className="text-[10.5px] text-white/40 truncate">
-                      {item.priceOnRequest
-                        ? 'السعر عند التأكيد'
-                        : (item.options || [])
-                            .filter((o) => (o.group || 'size') === 'size')
-                            .map((o) => `${o.label}: ${money(o.price)}`)
-                            .join(' • ')}
+              {c.items.map((item) => {
+                const best = isItemBestSeller(item)
+                return (
+                  <div key={item.id} className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-2.5 py-2">
+                    <div className="h-9 w-9 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-[#0b0b0e] grid place-items-center">
+                      {item.image
+                        ? <img src={item.image} alt="" className="h-full w-full object-cover" />
+                        : <span className="text-[9px] text-white/25">بدون</span>}
                     </div>
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-[12.5px] font-bold truncate flex items-center gap-1 ${item.available === false ? 'text-white/35 line-through' : ''}`}>
+                        <span className="truncate">{item.name}</span>
+                        {best && <span className="shrink-0 text-[11px]" title="الأكثر مبيعاً">🔥</span>}
+                      </div>
+                      <div className="text-[10.5px] text-white/40 truncate">
+                        {item.priceOnRequest
+                          ? 'السعر عند التأكيد'
+                          : (item.options || [])
+                              .filter((o) => (o.group || 'size') === 'size')
+                              .map((o) => `${o.label}: ${money(o.price)}`)
+                              .join(' • ')}
+                      </div>
+                    </div>
+                    <Toggle on={item.available !== false} onChange={() => toggleAvailable(item)} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErr('')
+                        setWarn('')
+                        setEditing({
+                          ...item,
+                          bestSeller: isItemBestSeller(item),
+                          imageSize: item.imageSize || 'normal',
+                          options: (item.options || []).map((o) => ({ ...o })),
+                        })
+                      }}
+                      className="text-white/45 hover:text-primary p-1"
+                      aria-label="تعديل"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button type="button" onClick={() => removeItem(item)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
+                      <Trash2 size={14} />
+                    </button>
                   </div>
-                  <Toggle on={item.available !== false} onChange={() => toggleAvailable(item)} />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setErr('')
-                      setWarn('')
-                      setEditing({
-                        ...item,
-                        imageSize: item.imageSize || 'normal',
-                        options: (item.options || []).map((o) => ({ ...o })),
-                      })
-                    }}
-                    className="text-white/45 hover:text-primary p-1"
-                    aria-label="تعديل"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button type="button" onClick={() => removeItem(item)} className="text-white/30 hover:text-rose-400 p-1" aria-label="حذف">
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))}
+                )
+              })}
               {!c.items.length && <div className="text-[11px] text-white/25 py-1">لا توجد أصناف في هذا القسم.</div>}
             </div>
           </div>
@@ -425,6 +445,25 @@ export default function MenuTab() {
                 <span className="text-[12px] font-bold text-white/70">متوفر في المنيو</span>
                 <Toggle on={editing.available !== false} onChange={() => setEditing({ ...editing, available: editing.available === false })} />
               </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.05] px-3 py-2">
+                <div>
+                  <span className="text-[12px] font-bold text-primary">🔥 الأكثر مبيعاً</span>
+                  <div className="text-[10px] text-white/40">يُظهر شارة «الأكثر مبيعا 🔥» على الصنف في المنيو</div>
+                </div>
+                <Toggle
+                  on={!!editing.bestSeller}
+                  onChange={() => {
+                    const nextBest = !editing.bestSeller
+                    const currentBadge = String(editing.badge || '').trim()
+                    const nextBadge = nextBest
+                      ? (currentBadge || BEST_SELLER_BADGE)
+                      : (currentBadge.includes('الأكثر مبيع') ? '' : currentBadge)
+                    setEditing({ ...editing, bestSeller: nextBest, badge: nextBadge })
+                  }}
+                />
+              </div>
+
               <div className="flex items-center justify-between rounded-xl border border-white/10 px-3 py-2">
                 <div>
                   <span className="text-[12px] font-bold text-white/70">السعر عند التأكيد</span>
