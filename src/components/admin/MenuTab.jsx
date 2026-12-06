@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Pencil, Trash2, X, Loader2, Check } from 'lucide-react'
+import { Plus, Pencil, Trash2, X, Loader2, Check, Utensils } from 'lucide-react'
 import { useMenu } from '../../hooks/useSite'
 import { db } from '../../lib/db'
 import { CATEGORIES, money } from '../../constants'
@@ -8,6 +8,8 @@ import ImagePicker from '../ImagePicker'
 
 const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
 const DELETED_MENU_KEY = 'fakhama_deleted_menu_v1'
+const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
+const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
 const BEST_SELLER_BADGE = 'الأكثر مبيعا 🔥'
 
 function readList(key) {
@@ -47,6 +49,18 @@ function emptyItem(category) {
     sort: 99,
     basePrice: '',
     options: [{ id: 'std', label: '', price: '', group: 'size' }],
+  }
+}
+
+function emptyExtra() {
+  return {
+    id: '',
+    name: '',
+    label: '',
+    price: '',
+    image: '',
+    sort: 99,
+    available: true,
   }
 }
 
@@ -109,20 +123,167 @@ export default function MenuTab() {
   const { menu: baseMenu, loading, refetch } = useMenu()
   const [localItems, setLocalItems] = useState(() => readList(LOCAL_MENU_KEY))
   const [deletedIds, setDeletedIds] = useState(() => readList(DELETED_MENU_KEY).map(String))
+  const [remoteExtras, setRemoteExtras] = useState([])
+  const [localExtras, setLocalExtras] = useState(() => readList(LOCAL_EXTRAS_KEY))
+  const [deletedExtraIds, setDeletedExtraIds] = useState(() => readList(DELETED_EXTRAS_KEY).map(String))
   const [editing, setEditing] = useState(null)
+  const [editingExtra, setEditingExtra] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [savingExtra, setSavingExtra] = useState(false)
   const [err, setErr] = useState('')
   const [warn, setWarn] = useState('')
   const [msg, setMsg] = useState('')
+
+  const loadSideExtras = useCallback(async () => {
+    if (typeof db?.listShared !== 'function') return
+    try {
+      const rows = await db.listShared('side_extras')
+      if (Array.isArray(rows)) {
+        setRemoteExtras(rows.filter(Boolean))
+      }
+    } catch {
+      // الاعتماد على النسخة المحلية في حال تعذر الجلب من السيرفر
+    }
+  }, [])
+
+  useEffect(() => {
+    loadSideExtras()
+  }, [loadSideExtras])
 
   useEffect(() => {
     const onStorage = (e) => {
       if (!e || !e.key || e.key === LOCAL_MENU_KEY) setLocalItems(readList(LOCAL_MENU_KEY))
       if (!e || !e.key || e.key === DELETED_MENU_KEY) setDeletedIds(readList(DELETED_MENU_KEY).map(String))
+      if (!e || !e.key || e.key === LOCAL_EXTRAS_KEY) setLocalExtras(readList(LOCAL_EXTRAS_KEY))
+      if (!e || !e.key || e.key === DELETED_EXTRAS_KEY) setDeletedExtraIds(readList(DELETED_EXTRAS_KEY).map(String))
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
   }, [])
+
+  const mergedExtras = useMemo(() => {
+    const deletedSet = new Set(deletedExtraIds.map(String))
+    const map = new Map()
+
+    for (const r of remoteExtras) {
+      if (r?.id != null && !deletedSet.has(String(r.id))) {
+        const title = String(r.name || r.label || '').trim()
+        map.set(String(r.id), { ...r, name: title, label: title })
+      }
+    }
+    for (const loc of localExtras) {
+      if (loc?.id != null && !deletedSet.has(String(loc.id))) {
+        const key = String(loc.id)
+        const prev = map.get(key)
+        const resolvedImg = String(loc.image || '').trim() || String(prev?.image || '').trim()
+        const title = String(loc.name || loc.label || prev?.name || '').trim()
+        map.set(key, prev ? { ...prev, ...loc, name: title, label: title, image: resolvedImg } : { ...loc, name: title, label: title })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  }, [remoteExtras, localExtras, deletedExtraIds])
+
+  const saveExtra = async () => {
+    if (!editingExtra) return
+    setErr('')
+    setWarn('')
+    const title = String(editingExtra.name || editingExtra.label || '').trim()
+    if (!title) return setErr('اكتب اسم الإضافة الجانبية')
+
+    const parsedPrice = Number(editingExtra.price)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      return setErr('اكتب سعرًا صحيحًا للإضافة الجانبية')
+    }
+
+    const extraId = editingExtra.id || `extra_${Date.now().toString(36)}`
+    const payload = {
+      id: extraId,
+      name: title,
+      label: title,
+      price: parsedPrice,
+      image: String(editingExtra.image || '').trim(),
+      sort: Number(editingExtra.sort) || 0,
+      available: editingExtra.available !== false,
+    }
+
+    setSavingExtra(true)
+    try {
+      const exists = localExtras.some((x) => String(x.id) === String(extraId))
+      const updated = exists
+        ? localExtras.map((x) => (String(x.id) === String(extraId) ? { ...x, ...payload } : x))
+        : [...localExtras, payload]
+      writeList(LOCAL_EXTRAS_KEY, updated)
+      setLocalExtras(updated)
+
+      const nextDeleted = deletedExtraIds.filter((x) => String(x) !== String(extraId))
+      writeList(DELETED_EXTRAS_KEY, nextDeleted)
+      setDeletedExtraIds(nextDeleted)
+
+      let syncedRemote = false
+      try {
+        if (editingExtra.id && typeof db?.updateShared === 'function') {
+          const updRes = await db.updateShared('side_extras', editingExtra.id, payload)
+          if (!updRes || (Array.isArray(updRes) && updRes.length === 0)) {
+            await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
+          }
+        } else if (typeof db?.insertShared === 'function') {
+          await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
+        }
+        syncedRemote = true
+        await loadSideExtras()
+      } catch (e) {
+        try {
+          if (typeof db?.insertShared === 'function') {
+            await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
+            syncedRemote = true
+            await loadSideExtras()
+          }
+        } catch (e2) {
+          setWarn(
+            e2?.message || e?.message
+              ? `تم حفظ الإضافة محليًا، لكن تعذر تثبيتها على السيرفر: ${e2?.message || e?.message}`
+              : 'تم حفظ الإضافة محليًا، لكن تعذر تثبيتها على السيرفر.',
+          )
+        }
+      }
+
+      setEditingExtra(null)
+      if (syncedRemote) {
+        setMsg('تم حفظ الإضافة الجانبية وتثبيتها بنجاح')
+        setTimeout(() => setMsg(''), 3000)
+      }
+    } finally {
+      setSavingExtra(false)
+    }
+  }
+
+  const removeExtra = async (extra) => {
+    const title = extra.name || extra.label || 'الإضافة'
+    if (!window.confirm(`حذف "${title}" من الإضافات الجانبية؟`)) return
+    setErr('')
+    setWarn('')
+    const idStr = String(extra.id)
+    const filteredLocal = localExtras.filter((x) => String(x.id) !== idStr)
+    writeList(LOCAL_EXTRAS_KEY, filteredLocal)
+    setLocalExtras(filteredLocal)
+
+    const nextDeleted = Array.from(new Set([...deletedExtraIds, idStr]))
+    writeList(DELETED_EXTRAS_KEY, nextDeleted)
+    setDeletedExtraIds(nextDeleted)
+
+    try {
+      if (typeof db?.deleteShared === 'function') {
+        await db.deleteShared('side_extras', extra.id)
+      }
+      await loadSideExtras()
+    } catch (e) {
+      setWarn(
+        e?.message
+          ? `تم الحذف محليًا، لكن تعذر حذفه من السيرفر: ${e.message}`
+          : 'تم الحذف محليًا، لكن تعذر حذفه من السيرفر.',
+      )
+    }
+  }
 
   const mergedItems = useMemo(() => {
     const remoteList = Array.isArray(baseMenu) ? baseMenu.filter(Boolean) : []
@@ -138,7 +299,6 @@ export default function MenuTab() {
       if (loc?.id != null && !deletedSet.has(String(loc.id))) {
         const key = String(loc.id)
         const prev = map.get(key)
-        // تفضيل الصورة المحفوظة محلياً إذا عادت بيانات السيرفر بصورة فارغة
         const resolvedImg = String(loc.image || '').trim() || String(prev?.image || '').trim()
         map.set(key, prev ? { ...prev, ...loc, image: resolvedImg } : loc)
       }
@@ -217,7 +377,6 @@ export default function MenuTab() {
       let syncedRemote = false
       try {
         if (editing.id) {
-          // محاولة التحديث أولاً، وإذا لم يكن الصنف موجوداً بعد في قاعدة البيانات يتم إدراجه فوراً
           const updRes = await db.updateShared('menu', editing.id, payload)
           if (!updRes || (Array.isArray(updRes) && updRes.length === 0)) {
             await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
@@ -230,7 +389,6 @@ export default function MenuTab() {
           await refetch()
         }
       } catch (e) {
-        // محاولة أخيرة بالإدراج المباشر في حال فشل التحديث لعدم وجود السجل
         try {
           await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
           syncedRemote = true
@@ -334,6 +492,74 @@ export default function MenuTab() {
 
       {loading && !mergedItems.length && <div className="h-24 rounded-2xl bg-white/[0.04] animate-pulse" />}
 
+      <div className="panel p-3 mb-3">
+        <div className="flex items-center justify-between mb-1.5">
+          <div className="text-[12.5px] font-bold text-primary flex items-center gap-1.5">
+            <Utensils size={13} /> إضافات جانبية
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10.5px] text-white/30">{mergedExtras.length} إضافة</span>
+            <button
+              type="button"
+              onClick={() => { setErr(''); setWarn(''); setMsg(''); setEditingExtra(emptyExtra()) }}
+              className="inline-flex items-center gap-1 rounded-lg border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-bold text-primary transition-colors hover:bg-primary/20"
+              aria-label="إضافة إضافة جانبية"
+            >
+              <Plus size={12} /> إضافة
+            </button>
+          </div>
+        </div>
+        <div className="space-y-1">
+          {mergedExtras.map((ex) => {
+            const title = ex.name || ex.label || 'إضافة'
+            return (
+              <div key={ex.id} className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.02] px-2.5 py-2">
+                <div className="h-9 w-9 shrink-0 rounded-lg overflow-hidden border border-white/10 bg-[#0b0b0e] grid place-items-center">
+                  {ex.image
+                    ? <img src={ex.image} alt="" className="h-full w-full object-cover" />
+                    : <span className="text-[9px] text-white/25">بدون</span>}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-[12.5px] font-bold truncate">{title}</div>
+                  <div className="text-[10.5px] text-primary/80 font-bold truncate">
+                    {money(Number(ex.price) || 0)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErr('')
+                    setWarn('')
+                    setEditingExtra({
+                      ...ex,
+                      name: title,
+                      price: ex.price ?? '',
+                      image: ex.image || '',
+                      sort: ex.sort ?? 99,
+                    })
+                  }}
+                  className="text-white/45 hover:text-primary p-1"
+                  aria-label="تعديل الإضافة"
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeExtra(ex)}
+                  className="text-white/30 hover:text-rose-400 p-1"
+                  aria-label="حذف الإضافة"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            )
+          })}
+          {!mergedExtras.length && (
+            <div className="text-[11px] text-white/25 py-1">لا توجد إضافات جانبية مضافة بعد.</div>
+          )}
+        </div>
+      </div>
+
       <div className="space-y-3">
         {grouped.map((c) => (
           <div key={c.key} className="panel p-3">
@@ -404,6 +630,70 @@ export default function MenuTab() {
           </div>
         ))}
       </div>
+
+      {editingExtra && createPortal(
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center"
+          style={{ height: 'var(--visual-height, 100dvh)' }}
+          onClick={() => setEditingExtra(null)}
+        >
+          <div
+            className="w-full md:max-w-lg bg-[#0e0e12] border-t md:border border-primary/25 rounded-t-3xl md:rounded-3xl p-4 overflow-y-auto sheet-in"
+            style={{ maxHeight: 'calc(var(--visual-height, 100dvh) - 1.5rem)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display gold-text text-lg">
+                {editingExtra.id ? 'تعديل إضافة جانبية' : 'إضافة جانبية جديدة'}
+              </h3>
+              <button type="button" onClick={() => setEditingExtra(null)} className="text-white/50 hover:text-white p-1" aria-label="إغلاق">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <ImagePicker
+                label="صورة الإضافة الجانبية"
+                value={editingExtra.image || ''}
+                onChange={(url) => setEditingExtra((prev) => (prev ? { ...prev, image: url } : prev))}
+                hint="ارفع صورة ثابتة وواضحة للإضافة الجانبية."
+              />
+              <input
+                className="field"
+                value={editingExtra.name || ''}
+                onChange={(e) => setEditingExtra({ ...editingExtra, name: e.target.value })}
+                placeholder="اسم الإضافة (مثال: كشنة بصل، دقة، إيدام، حلى)"
+              />
+              <input
+                className="field"
+                value={editingExtra.price ?? ''}
+                inputMode="decimal"
+                onChange={(e) => setEditingExtra({ ...editingExtra, price: e.target.value })}
+                placeholder="سعر الإضافة بالريال"
+              />
+              <input
+                className="field"
+                value={editingExtra.sort ?? 0}
+                inputMode="numeric"
+                onChange={(e) => setEditingExtra({ ...editingExtra, sort: e.target.value })}
+                placeholder="ترتيب الظهور"
+              />
+            </div>
+
+            {err && <p className="mt-2 text-[11.5px] text-rose-300">{err}</p>}
+
+            <button
+              type="button"
+              onClick={saveExtra}
+              disabled={savingExtra}
+              className="btn-gold w-full py-3 mt-3 text-[14px] flex items-center justify-center gap-2"
+            >
+              {savingExtra ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} حفظ الإضافة الجانبية
+            </button>
+          </div>
+        </div>,
+        shell,
+      )}
 
       {editing && createPortal(
         <div
