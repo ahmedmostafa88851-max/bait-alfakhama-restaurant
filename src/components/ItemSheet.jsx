@@ -25,6 +25,17 @@ function isHalfLabel(label = '') {
   return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
 }
 
+function compactMeatQuickLabel(label = '') {
+  const txt = String(label).trim()
+  if (!txt) return 'حجم'
+  if (/ربع/.test(txt)) return 'ربع'
+  if (/نصف|نص/.test(txt)) return 'نص'
+  if (/كامل|تيس|ذبيحة|ذبايح/.test(txt)) return 'تيس كامل'
+  if (/نفر/.test(txt)) return 'نفر'
+  if (/كيلو/.test(txt)) return txt.length > 14 ? 'كيلو' : txt
+  return txt.length > 14 ? `${txt.slice(0, 13)}…` : txt
+}
+
 function isGrillOrMeatItem(item) {
   const cat = String(item?.category || '').toLowerCase()
   if (/grill|grills|bbq|meat|مشاوي|مشويات|لحم|لحوم|كباب|ذبايح|ذبائح/.test(cat)) return true
@@ -170,13 +181,11 @@ export default function ItemSheet({ item, image, onClose }) {
   const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
   const supportsRice = isChicken || isGrillOrMeat
 
-  // قراءة خيارات الصنف المخزنة في item.options (من MenuTab / menu.json)
   const itemOptions = useMemo(() => {
     return Array.isArray(item?.options) ? item.options.filter((o) => String(o?.label || '').trim()) : []
   }, [item?.options])
 
   const sizeRows = useMemo(() => {
-    // 1) الأولوية للخيارات المضافة في لوحة التحكم / المنيو (group === 'size')
     const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
     if (optionSizes.length > 0) {
       return optionSizes.map((o, idx) => {
@@ -193,7 +202,6 @@ export default function ItemSheet({ item, image, onClose }) {
       })
     }
 
-    // 2) التوافق مع item.sizes إن وجد
     if (Array.isArray(item?.sizes) && item.sizes.length) {
       return item.sizes.map((sz, idx) => {
         const label = sz?.label || sz?.name || 'حجم'
@@ -209,7 +217,6 @@ export default function ItemSheet({ item, image, onClose }) {
       })
     }
 
-    // 3) افتراضي حسب نوع الصنف فقط إذا لم تُحدد خيارات
     if (basePrice > 0) {
       if (isGrillOrMeat) {
         return [
@@ -231,9 +238,12 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [itemOptions, item?.sizes, basePrice, isChicken, isGrillOrMeat])
 
   const quickPortions = useMemo(() => {
-    // إذا كان الصنف يملك خيارات مخصصة غير الدجاج (مثل: نفر، نص كيلو، كيلو) نعرضها مباشرة كأزرار سريعة
     if (sizeRows.length > 0 && !isChicken) {
-      return sizeRows.map((r) => ({ id: r.id, label: r.label, mult: r.mult }))
+      return sizeRows.map((r) => ({
+        id: r.id,
+        label: compactMeatQuickLabel(r.label),
+        mult: r.mult,
+      }))
     }
     if (isChicken) {
       return CHICKEN_QUICK_PORTIONS
@@ -242,7 +252,6 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [sizeRows, isChicken])
 
   const riceOptions = useMemo(() => {
-    // 1) خيارات الرز أو الاختيارات المضافة للصنف في لوحة التحكم (group === 'choice')
     const optionChoices = itemOptions.filter((o) => o.group === 'choice')
     if (optionChoices.length > 0) {
       return optionChoices.map((o, idx) => ({
@@ -260,7 +269,6 @@ export default function ItemSheet({ item, image, onClose }) {
         image: normalizeText(r?.image),
       }))
     }
-    // في اللحوم الرز مشمول في السعر بدون أسعار إضافية، بينما في الدجاج يظهر بسعره الافتراضي
     if (isGrillOrMeat) {
       return DEFAULT_RICE_OPTIONS.map((r) => ({ ...r, price: 0 }))
     }
@@ -505,229 +513,231 @@ export default function ItemSheet({ item, image, onClose }) {
         className="relative flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-primary/30 bg-[#0b0b0e] shadow-[0_30px_90px_-25px_rgba(0,0,0,0.95)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative flex flex-col w-full shrink-0 border-b border-primary/20 bg-gradient-to-b from-[#17140b] via-[#101014] to-[#0b0b0e]">
-          <button
-            type="button"
-            onClick={() => onClose?.()}
-            aria-label="إغلاق"
-            className="absolute top-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border border-primary/40 bg-[#08080a]/85 text-primary backdrop-blur-md hover:bg-primary/15 active:scale-95 transition"
-          >
-            <X size={17} />
-          </button>
+        <button
+          type="button"
+          onClick={() => onClose?.()}
+          aria-label="إغلاق"
+          className="absolute top-3 left-3 z-20 grid h-9 w-9 place-items-center rounded-full border border-primary/40 bg-[#08080a]/85 text-primary backdrop-blur-md hover:bg-primary/15 active:scale-95 transition"
+        >
+          <X size={17} />
+        </button>
 
-          <div className="h-64 md:h-72 w-full overflow-hidden">
-            {heroImg ? (
-              <SmartImage
-                src={heroImg}
-                alt={item.name || BRAND.name}
-                className="h-full w-full object-cover object-center"
-              />
-            ) : (
-              <div className="h-full w-full bg-[radial-gradient(120%_100%_at_50%_0%,#2a220e_0%,#121216_65%,#09090b_100%)]" />
-            )}
-          </div>
-
-          <div className="px-4 pb-3 pt-2.5">
-            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              {item.badge && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#f8e7b0]/60 bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow">
-                  <Sparkles size={11} />
-                  {item.badge}
-                </span>
-              )}
-              {basePrice > 0 && (
-                <span className="inline-flex items-center rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[10.5px] font-bold text-white/85 backdrop-blur-sm">
-                  يبدأ من {money(basePrice)}
-                </span>
-              )}
-              {activeRiceObj && (
-                <span className="inline-flex items-center rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10.5px] font-extrabold text-primary">
-                  {activeRiceObj.label}
-                </span>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="relative flex flex-col w-full border-b border-primary/20 bg-gradient-to-b from-[#17140b] via-[#101014] to-[#0b0b0e]">
+            <div className="h-64 md:h-72 w-full overflow-hidden">
+              {heroImg ? (
+                <SmartImage
+                  src={heroImg}
+                  alt={item.name || BRAND.name}
+                  className="h-full w-full object-cover object-center"
+                />
+              ) : (
+                <div className="h-full w-full bg-[radial-gradient(120%_100%_at_50%_0%,#2a220e_0%,#121216_65%,#09090b_100%)]" />
               )}
             </div>
 
-            <h3 className="font-display gold-text text-xl md:text-2xl leading-tight">
-              {item.name}
-            </h3>
-            {item.desc && (
-              <p className="mt-0.5 text-[11.5px] text-white/75 line-clamp-2 leading-relaxed">
-                {item.desc}
-              </p>
-            )}
-          </div>
-        </div>
+            <div className="px-4 pb-3 pt-2.5">
+              <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                {item.badge && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#f8e7b0]/60 bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow">
+                    <Sparkles size={11} />
+                    {item.badge}
+                  </span>
+                )}
+                {basePrice > 0 && (
+                  <span className="inline-flex items-center rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[10.5px] font-bold text-white/85 backdrop-blur-sm">
+                    يبدأ من {money(basePrice)}
+                  </span>
+                )}
+                {activeRiceObj && (
+                  <span className="inline-flex items-center rounded-full border border-primary/40 bg-primary/15 px-2.5 py-0.5 text-[10.5px] font-extrabold text-primary">
+                    {activeRiceObj.label}
+                  </span>
+                )}
+              </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3">
-          {sizeRows.length > 0 && (
-            <SectionCard
-              icon={UtensilsCrossed}
-              title="الحجم والكمية"
-              hint={isChicken ? 'يمكن دمج حبة + نصف' : 'اختر الحجم والكمية'}
-            >
-              {quickPortions.length > 1 && (
-                <div className="grid grid-cols-3 gap-1.5 mb-3">
-                  {quickPortions.map((qp) => {
-                    const active = activeQuickId === qp.id
+              <h3 className="font-display gold-text text-xl md:text-2xl leading-tight">
+                {item.name}
+              </h3>
+              {item.desc && (
+                <p className="mt-0.5 text-[11.5px] text-white/75 line-clamp-2 leading-relaxed">
+                  {item.desc}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="px-3.5 py-3 space-y-3">
+            {sizeRows.length > 0 && (
+              <SectionCard
+                icon={UtensilsCrossed}
+                title="الحجم والكمية"
+                hint={isChicken ? 'يمكن دمج حبة + نصف' : 'اختر الحجم والكمية'}
+              >
+                {quickPortions.length > 1 && (
+                  <div className="grid grid-cols-3 gap-1.5 mb-3">
+                    {quickPortions.map((qp) => {
+                      const active = activeQuickId === qp.id
+                      return (
+                        <button
+                          key={qp.id}
+                          type="button"
+                          onClick={() => handleQuickPortion(qp)}
+                          className={`rounded-xl border px-2 py-2 text-[11.5px] font-extrabold transition active:scale-95 ${
+                            active
+                              ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.75)]'
+                              : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-primary/35 hover:text-white'
+                          }`}
+                        >
+                          {qp.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {sizeRows.map((row) => {
+                    const count = toNumber(sizeCounts[row.id], 0)
+                    const active = count > 0
                     return (
-                      <button
-                        key={qp.id}
-                        type="button"
-                        onClick={() => handleQuickPortion(qp)}
-                        className={`rounded-xl border px-2 py-2 text-[11.5px] font-extrabold transition active:scale-95 ${
+                      <div
+                        key={row.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
                           active
-                            ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.75)]'
-                            : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-primary/35 hover:text-white'
+                            ? 'border-primary/65 bg-primary/10'
+                            : 'border-white/10 bg-white/[0.025]'
                         }`}
                       >
-                        {qp.label}
-                      </button>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[13px] font-extrabold text-white truncate">
+                            {row.label}
+                          </span>
+                          <span className="shrink-0 text-[12.5px] font-bold text-primary">
+                            +{money(row.price)}
+                          </span>
+                        </div>
+
+                        <QuantityStepper
+                          value={count}
+                          min={0}
+                          max={50}
+                          onChange={(val) => {
+                            setActiveQuickId('')
+                            setMapCount(setSizeCounts, row.id, val)
+                          }}
+                        />
+                      </div>
                     )
                   })}
                 </div>
-              )}
 
-              <div className="space-y-2">
-                {sizeRows.map((row) => {
-                  const count = toNumber(sizeCounts[row.id], 0)
-                  const active = count > 0
-                  return (
-                    <div
-                      key={row.id}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                        active
-                          ? 'border-primary/65 bg-primary/10'
-                          : 'border-white/10 bg-white/[0.025]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[13px] font-extrabold text-white truncate">
-                          {row.label}
-                        </span>
-                        <span className="shrink-0 text-[12.5px] font-bold text-primary">
-                          +{money(row.price)}
-                        </span>
-                      </div>
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.07] px-3.5 py-2">
+                  <span className="text-[12px] font-bold text-primary">
+                    {totalPortionsCount} {totalPortionsCount === 1 ? 'وجبة مختارة' : 'وجبات مختارة'}
+                  </span>
+                  <span className="text-[13px] font-extrabold text-primary">
+                    {money(sizesSubtotal)}
+                  </span>
+                </div>
+              </SectionCard>
+            )}
 
-                      <QuantityStepper
-                        value={count}
-                        min={0}
-                        max={50}
-                        onChange={(val) => {
-                          setActiveQuickId('')
-                          setMapCount(setSizeCounts, row.id, val)
-                        }}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div className="mt-3 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.07] px-3.5 py-2">
-                <span className="text-[12px] font-bold text-primary">
-                  {totalPortionsCount} {totalPortionsCount === 1 ? 'وجبة مختارة' : 'وجبات مختارة'}
-                </span>
-                <span className="text-[13px] font-extrabold text-primary">
-                  {money(sizesSubtotal)}
-                </span>
-              </div>
-            </SectionCard>
-          )}
-
-          {riceOptions.length > 0 && (
-            <SectionCard
-              title={supportsRice ? 'الرز' : 'الاختيارات'}
-              hint={isGrillOrMeat ? 'مشمول مع اللحم – اختياري' : 'اختياري – دمج أنواع وكميات'}
-            >
-              <div className="space-y-2">
-                {riceOptions.map((rice) => {
-                  const count = toNumber(riceCounts[rice.id], 0)
-                  const active = count > 0
-                  return (
-                    <div
-                      key={rice.id}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                        active
-                          ? 'border-primary/65 bg-primary/10'
-                          : 'border-white/10 bg-white/[0.025]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[13px] font-extrabold text-white truncate">
-                          {rice.label}
-                        </span>
-                        {rice.price > 0 && (
-                          <span className="shrink-0 text-[12px] font-bold text-primary">
-                            +{money(rice.price)}
-                          </span>
-                        )}
-                      </div>
-
-                      <QuantityStepper
-                        value={count}
-                        min={0}
-                        max={50}
-                        onChange={(val) => handleRiceChange(rice.id, val)}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-            </SectionCard>
-          )}
-
-          <SectionCard title="إضافات جانبية" hint="اختياري – أكثر من واحد">
-            <div className="space-y-2">
-              {sideExtras.map((ex) => {
-                const count = toNumber(extraCounts[ex.id], 0)
-                const active = count > 0
-                return (
-                  <div
-                    key={ex.id}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition ${
-                      active
-                        ? 'border-primary/65 bg-primary/10'
-                        : 'border-white/10 bg-white/[0.025]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`h-4 w-4 shrink-0 rounded border ${
+            {riceOptions.length > 0 && (
+              <SectionCard
+                title={supportsRice ? 'الرز' : 'الاختيارات'}
+                hint={isGrillOrMeat ? 'مشمول مع اللحم – اختياري' : 'اختياري – دمج أنواع وكميات'}
+              >
+                <div className="space-y-2">
+                  {riceOptions.map((rice) => {
+                    const count = toNumber(riceCounts[rice.id], 0)
+                    const active = count > 0
+                    return (
+                      <div
+                        key={rice.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
                           active
-                            ? 'border-primary bg-primary'
-                            : 'border-white/25 bg-transparent'
+                            ? 'border-primary/65 bg-primary/10'
+                            : 'border-white/10 bg-white/[0.025]'
                         }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[13px] font-extrabold text-white truncate">
+                            {rice.label}
+                          </span>
+                          {rice.price > 0 && (
+                            <span className="shrink-0 text-[12px] font-bold text-primary">
+                              +{money(rice.price)}
+                            </span>
+                          )}
+                        </div>
+
+                        <QuantityStepper
+                          value={count}
+                          min={0}
+                          max={50}
+                          onChange={(val) => handleRiceChange(rice.id, val)}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
+              </SectionCard>
+            )}
+
+            <SectionCard title="إضافات جانبية" hint="اختياري – أكثر من واحد">
+              <div className="space-y-2">
+                {sideExtras.map((ex) => {
+                  const count = toNumber(extraCounts[ex.id], 0)
+                  const active = count > 0
+                  return (
+                    <div
+                      key={ex.id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition ${
+                        active
+                          ? 'border-primary/65 bg-primary/10'
+                          : 'border-white/10 bg-white/[0.025]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`h-4 w-4 shrink-0 rounded border ${
+                            active
+                              ? 'border-primary bg-primary'
+                              : 'border-white/25 bg-transparent'
+                          }`}
+                        />
+                        <span className="text-[12.5px] font-bold text-white truncate">
+                          {ex.label}
+                        </span>
+                        <span className="shrink-0 text-[11.5px] font-bold text-primary">
+                          +{money(ex.price)}
+                        </span>
+                      </div>
+
+                      <QuantityStepper
+                        value={count}
+                        min={0}
+                        max={50}
+                        size="sm"
+                        onChange={(val) => setMapCount(setExtraCounts, ex.id, val)}
                       />
-                      <span className="text-[12.5px] font-bold text-white truncate">
-                        {ex.label}
-                      </span>
-                      <span className="shrink-0 text-[11.5px] font-bold text-primary">
-                        +{money(ex.price)}
-                      </span>
                     </div>
+                  )
+                })}
+              </div>
+            </SectionCard>
 
-                    <QuantityStepper
-                      value={count}
-                      min={0}
-                      max={50}
-                      size="sm"
-                      onChange={(val) => setMapCount(setExtraCounts, ex.id, val)}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </SectionCard>
-
-          <SectionCard icon={StickyNote} title="ملاحظات على الصنف" hint="اختياري">
-            <textarea
-              className="field"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="مثال: بدون دقة، إيدام إضافي، سفرة عائلية..."
-            />
-          </SectionCard>
+            <SectionCard icon={StickyNote} title="ملاحظات على الصنف" hint="اختياري">
+              <textarea
+                className="field"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="مثال: بدون دقة، إيدام إضافي، سفرة عائلية..."
+              />
+            </SectionCard>
+          </div>
         </div>
 
         <div className="shrink-0 border-t border-white/10 bg-[#0b0b0e]/98 px-3.5 py-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)]">
