@@ -132,7 +132,9 @@ export default function MenuTab() {
       if (loc?.id != null && !deletedSet.has(String(loc.id))) {
         const key = String(loc.id)
         const prev = map.get(key)
-        map.set(key, prev ? { ...prev, ...loc } : loc)
+        // تفضيل الصورة المحفوظة محلياً إذا عادت بيانات السيرفر بصورة فارغة
+        const resolvedImg = String(loc.image || '').trim() || String(prev?.image || '').trim()
+        map.set(key, prev ? { ...prev, ...loc, image: resolvedImg } : loc)
       }
     }
     return Array.from(map.values())
@@ -202,7 +204,11 @@ export default function MenuTab() {
       let syncedRemote = false
       try {
         if (editing.id) {
-          await db.updateShared('menu', editing.id, payload)
+          // محاولة التحديث أولاً، وإذا لم يكن الصنف موجوداً بعد في قاعدة البيانات يتم إدراجه فوراً
+          const updRes = await db.updateShared('menu', editing.id, payload)
+          if (!updRes || (Array.isArray(updRes) && updRes.length === 0)) {
+            await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
+          }
         } else {
           await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
         }
@@ -211,17 +217,26 @@ export default function MenuTab() {
           await refetch()
         }
       } catch (e) {
-        setWarn(
-          e?.message
-            ? `تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
-            : 'تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر.',
-        )
+        // محاولة أخيرة بالإدراج المباشر في حال فشل التحديث لعدم وجود السجل
+        try {
+          await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
+          syncedRemote = true
+          if (typeof refetch === 'function') {
+            await refetch()
+          }
+        } catch (e2) {
+          setWarn(
+            e2?.message || e?.message
+              ? `تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر: ${e2?.message || e?.message}`
+              : 'تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر.',
+          )
+        }
       }
 
       setEditing(null)
       if (syncedRemote) {
-        setMsg('تم حفظ الصنف وتثبيته على السيرفر')
-        setTimeout(() => setMsg(''), 2500)
+        setMsg('تم حفظ الصنف وتثبيته على السيرفر بنجاح')
+        setTimeout(() => setMsg(''), 3000)
       }
     } finally {
       setSaving(false)
@@ -232,10 +247,11 @@ export default function MenuTab() {
     setErr('')
     setWarn('')
     const nextAvail = item.available === false
+    const updatedItem = { ...item, available: nextAvail }
     const exists = localItems.some((x) => String(x.id) === String(item.id))
     const next = exists
-      ? localItems.map((x) => (String(x.id) === String(item.id) ? { ...x, available: nextAvail } : x))
-      : [...localItems, { ...item, available: nextAvail }]
+      ? localItems.map((x) => (String(x.id) === String(item.id) ? updatedItem : x))
+      : [...localItems, updatedItem]
     writeList(LOCAL_MENU_KEY, next)
     setLocalItems(next)
 
@@ -244,12 +260,16 @@ export default function MenuTab() {
       if (typeof refetch === 'function') {
         await refetch()
       }
-    } catch (e) {
-      setWarn(
-        e?.message
-          ? `تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
-          : 'تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر.',
-      )
+    } catch {
+      try {
+        await db.insertShared('menu', updatedItem, String(item.id), { visibleTo: 'public' })
+      } catch (e) {
+        setWarn(
+          e?.message
+            ? `تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
+            : 'تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر.',
+        )
+      }
     }
   }
 
@@ -387,12 +407,12 @@ export default function MenuTab() {
               <ImagePicker
                 label="صورة الصنف"
                 value={editing.image || ''}
-                onChange={(url) => setEditing({ ...editing, image: url })}
+                onChange={(url) => setEditing((prev) => (prev ? { ...prev, image: url } : prev))}
                 hint="ارفع صورة للصنف من جهازك، أو اتركها فارغة لتظهر صورة القسم العامة."
               />
               <SizePicker
                 value={editing.imageSize}
-                onChange={(v) => setEditing({ ...editing, imageSize: v })}
+                onChange={(v) => setEditing((prev) => (prev ? { ...prev, imageSize: v } : prev))}
               />
               <input className="field" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="اسم الصنف" />
               <input className="field" value={editing.desc || ''} onChange={(e) => setEditing({ ...editing, desc: e.target.value })} placeholder="وصف قصير (اختياري)" />
