@@ -25,17 +25,18 @@ function isHalfLabel(label = '') {
   return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
 }
 
-function isChickenItem(item) {
-  if (item?.category === 'chicken') return true
-  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined) && !/كباب|أوصال|اوصال|شيش/i.test(combined)
-}
-
 function isGrillOrMeatItem(item) {
   const cat = String(item?.category || '').toLowerCase()
-  if (/grill|grills|bbq|meat|مشاوي|مشويات|لحم|لحوم|كباب/.test(cat)) return true
+  if (/grill|grills|bbq|meat|مشاوي|مشويات|لحم|لحوم|كباب|ذبايح|ذبائح/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /كباب|أوصال|اوصال|شيش|مشاوي|مشويات|لحم|لحوم|تيس|حاشي|ريش|طرب/i.test(combined)
+  return /لحم|لحوم|تيس|حاشي|ريش|طرب|ذبيحة|ذبايح|كباب|أوصال|اوصال|شيش|مشاوي|مشويات/i.test(combined)
+}
+
+function isChickenItem(item) {
+  if (isGrillOrMeatItem(item)) return false
+  if (item?.category === 'chicken') return true
+  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
+  return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined)
 }
 
 function resolveItemPrice(item) {
