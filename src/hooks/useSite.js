@@ -99,7 +99,9 @@ function mergeById(remoteList, localList, deletedIds) {
     const idStr = String(loc.id)
     if (!deletedSet.has(idStr)) {
       const prev = map.get(idStr)
-      map.set(idStr, prev ? { ...prev, ...loc } : loc)
+      const resolvedImg =
+        String(loc.image || '').trim() || String(prev?.image || '').trim() || ''
+      map.set(idStr, prev ? { ...prev, ...loc, image: resolvedImg } : loc)
     }
   }
 
@@ -109,20 +111,23 @@ function mergeById(remoteList, localList, deletedIds) {
 function normalizeRow(row) {
   if (!row || typeof row !== 'object') return null
   const inner = row.data && typeof row.data === 'object' ? row.data : {}
+  const rawCategory = inner.category ?? row.category ?? ''
+  const cleanCategory = String(rawCategory).trim().toLowerCase()
+
   const merged = {
     ...inner,
     ...row,
     name: inner.name ?? row.name,
     desc: inner.desc ?? row.desc,
-    image: inner.image ?? row.image,
+    image: String(inner.image ?? row.image ?? '').trim(),
     price: inner.price ?? row.price,
     options: inner.options ?? row.options,
-    category: inner.category ?? row.category,
-    available: inner.available ?? row.available,
-    sort: inner.sort ?? row.sort,
-    badge: inner.badge ?? row.badge,
-    priceOnRequest: inner.priceOnRequest ?? row.priceOnRequest,
-    active: inner.active ?? row.active,
+    category: cleanCategory,
+    available: inner.available ?? row.available ?? true,
+    sort: inner.sort ?? row.sort ?? 0,
+    badge: inner.badge ?? row.badge ?? '',
+    priceOnRequest: inner.priceOnRequest ?? row.priceOnRequest ?? false,
+    active: inner.active ?? row.active ?? true,
     code: inner.code ?? row.code,
     type: inner.type ?? row.type,
     value: inner.value ?? row.value,
@@ -155,9 +160,9 @@ function normalizeList(rows) {
   return rows.map(normalizeRow).filter(Boolean)
 }
 
-function useFallbackJson(url, shouldLoad) {
+function useFallbackJson(url, shouldLoad = true) {
   const [items, setItems] = useState([])
-  const [loadingFallback, setLoadingFallback] = useState(false)
+  const [loadingFallback, setLoadingFallback] = useState(!!shouldLoad)
 
   useEffect(() => {
     if (!shouldLoad) {
@@ -249,19 +254,35 @@ export function sortMenu(rows) {
 export function useMenu() {
   const { data, loading, refetch } = useLiveShared('menu')
   const liveRows = useMemo(() => normalizeList(data), [data])
-  const needFallback = !loading && liveRows.length === 0
-  const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', needFallback)
+  // تحميل /data/menu.json دائماً لضمان عدم ضياع أي قسم في حال كانت بيانات السيرفر جزئية
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', true)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localMenu, KEYS.deletedMenu)
 
-  const baseRows = liveRows.length ? liveRows : fallbackItems
+  const combinedRemote = useMemo(() => {
+    const map = new Map()
+    for (const item of fallbackItems) {
+      if (item?.id != null) map.set(String(item.id), item)
+    }
+    for (const row of liveRows) {
+      if (row?.id != null) {
+        const key = String(row.id)
+        const prev = map.get(key)
+        const resolvedImg =
+          String(row.image || '').trim() || String(prev?.image || '').trim() || ''
+        map.set(key, prev ? { ...prev, ...row, image: resolvedImg } : row)
+      }
+    }
+    return Array.from(map.values())
+  }, [fallbackItems, liveRows])
+
   const merged = useMemo(
-    () => mergeById(baseRows, normalizeList(localItems), deletedIds),
-    [baseRows, localItems, deletedIds],
+    () => mergeById(combinedRemote, normalizeList(localItems), deletedIds),
+    [combinedRemote, localItems, deletedIds],
   )
 
   return {
     menu: useMemo(() => sortMenu(merged), [merged]),
-    loading: loading || (needFallback && loadingFallback),
+    loading: loading && loadingFallback,
     refetch,
     count: merged.length,
   }
@@ -270,14 +291,27 @@ export function useMenu() {
 export function useBanners() {
   const { data, loading, refetch } = useLiveShared('banners')
   const liveRows = useMemo(() => normalizeList(data), [data])
-  const needFallback = !loading && liveRows.length === 0
-  const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', needFallback)
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', true)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localBanners, KEYS.deletedBanners)
 
-  const baseRows = liveRows.length ? liveRows : fallbackItems
+  const combinedRemote = useMemo(() => {
+    const map = new Map()
+    for (const item of fallbackItems) {
+      if (item?.id != null) map.set(String(item.id), item)
+    }
+    for (const row of liveRows) {
+      if (row?.id != null) {
+        const key = String(row.id)
+        const prev = map.get(key)
+        map.set(key, prev ? { ...prev, ...row } : row)
+      }
+    }
+    return Array.from(map.values())
+  }, [fallbackItems, liveRows])
+
   const merged = useMemo(
-    () => mergeById(baseRows, normalizeList(localItems), deletedIds),
-    [baseRows, localItems, deletedIds],
+    () => mergeById(combinedRemote, normalizeList(localItems), deletedIds),
+    [combinedRemote, localItems, deletedIds],
   )
 
   const rows = useMemo(
@@ -291,7 +325,7 @@ export function useBanners() {
   return {
     banners: rows,
     allBanners: merged,
-    loading: loading || (needFallback && loadingFallback),
+    loading: loading && loadingFallback,
     refetch,
   }
 }
