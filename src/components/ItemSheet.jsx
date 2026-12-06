@@ -97,12 +97,42 @@ const DEFAULT_RICE_OPTIONS = [
 ]
 
 const DEFAULT_SIDE_EXTRAS = [
-  { id: 'kashna-onion', label: 'كشنة بصل', price: 3 },
-  { id: 'daqqah-hot', label: 'دقة / صوص حار', price: 3 },
-  { id: 'edam-sm', label: 'إيدام – صغير', price: 4 },
-  { id: 'edam-lg', label: 'إيدام – كبير', price: 6 },
-  { id: 'dessert-sm', label: 'حلى صغير', price: 3 },
-  { id: 'dessert-lg', label: 'حلى كبير', price: 6 },
+  {
+    id: 'kashna-onion',
+    label: 'كشنة بصل',
+    price: 3,
+    image: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=400&q=80',
+  },
+  {
+    id: 'daqqah-hot',
+    label: 'دقة / صوص حار',
+    price: 3,
+    image: 'https://images.unsplash.com/photo-1574484284002-952d92456975?auto=format&fit=crop&w=400&q=80',
+  },
+  {
+    id: 'edam-sm',
+    label: 'إيدام – صغير',
+    price: 4,
+    image: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=400&q=80',
+  },
+  {
+    id: 'edam-lg',
+    label: 'إيدام – كبير',
+    price: 6,
+    image: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=400&q=80',
+  },
+  {
+    id: 'dessert-sm',
+    label: 'حلى صغير',
+    price: 3,
+    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80',
+  },
+  {
+    id: 'dessert-lg',
+    label: 'حلى كبير',
+    price: 6,
+    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=400&q=80',
+  },
 ]
 
 function QuantityStepper({ value, min = 0, max = 99, onChange, size = 'md' }) {
@@ -279,18 +309,29 @@ export default function ItemSheet({ item, image, onClose }) {
   const sideExtras = useMemo(() => {
     const optionExtras = itemOptions.filter((o) => o.group === 'extra')
     if (optionExtras.length > 0) {
-      return optionExtras.map((o, idx) => ({
-        id: o.id || `extra-${idx}`,
-        label: o.label.trim(),
-        price: toNumber(o.price, 0),
-      }))
+      return optionExtras.map((o, idx) => {
+        const fallbackImg =
+          DEFAULT_SIDE_EXTRAS.find((d) => d.label === o.label.trim())?.image || ''
+        return {
+          id: o.id || `extra-${idx}`,
+          label: o.label.trim(),
+          price: toNumber(o.price, 0),
+          image: normalizeText(o.image) || fallbackImg,
+        }
+      })
     }
     if (Array.isArray(item?.extras) && item.extras.length) {
-      return item.extras.map((ex, idx) => ({
-        id: ex?.id || ex?.label || `extra-${idx}`,
-        label: ex?.label || ex?.name || 'إضافة',
-        price: toNumber(ex?.price ?? ex?.amount, 0),
-      }))
+      return item.extras.map((ex, idx) => {
+        const label = ex?.label || ex?.name || 'إضافة'
+        const fallbackImg =
+          DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.image || ''
+        return {
+          id: ex?.id || label || `extra-${idx}`,
+          label,
+          price: toNumber(ex?.price ?? ex?.amount, 0),
+          image: normalizeText(ex?.image) || fallbackImg,
+        }
+      })
     }
     return DEFAULT_SIDE_EXTRAS
   }, [itemOptions, item?.extras])
@@ -685,43 +726,88 @@ export default function ItemSheet({ item, image, onClose }) {
               </SectionCard>
             )}
 
-            <SectionCard title="إضافات جانبية" hint="اختياري – أكثر من واحد">
-              <div className="space-y-2">
+            <SectionCard title="إضافات جانبية" hint="اختياري – صور وإضافة سريعة">
+              <div className="flex gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1 snap-x">
                 {sideExtras.map((ex) => {
                   const count = toNumber(extraCounts[ex.id], 0)
                   const active = count > 0
                   return (
                     <div
                       key={ex.id}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition ${
+                      onClick={() => {
+                        if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
+                      }}
+                      className={`w-32 shrink-0 snap-start rounded-2xl border p-2 flex flex-col justify-between transition cursor-pointer ${
                         active
-                          ? 'border-primary/65 bg-primary/10'
-                          : 'border-white/10 bg-white/[0.025]'
+                          ? 'border-primary bg-primary/12 shadow-[0_6px_18px_-8px_rgba(220,174,46,0.5)]'
+                          : 'border-white/12 bg-[#16161c] hover:border-primary/40'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`h-4 w-4 shrink-0 rounded border ${
-                            active
-                              ? 'border-primary bg-primary'
-                              : 'border-white/25 bg-transparent'
-                          }`}
-                        />
-                        <span className="text-[12.5px] font-bold text-white truncate">
-                          {ex.label}
-                        </span>
-                        <span className="shrink-0 text-[11.5px] font-bold text-primary">
-                          +{money(ex.price)}
-                        </span>
+                      <div className="relative h-20 w-full overflow-hidden rounded-xl bg-black/50 mb-2">
+                        {ex.image ? (
+                          <SmartImage
+                            src={ex.image}
+                            alt={ex.label}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="h-full w-full grid place-items-center text-primary/60 text-xs font-bold">
+                            إضافة
+                          </div>
+                        )}
+
+                        {count === 0 ? (
+                          <button
+                            type="button"
+                            aria-label={`إضافة ${ex.label}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setMapCount(setExtraCounts, ex.id, 1)
+                            }}
+                            className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full border border-[#f7e5ab]/70 bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow active:scale-90 transition"
+                          >
+                            <Plus size={15} strokeWidth={2.6} />
+                          </button>
+                        ) : (
+                          <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow">
+                            ×{count}
+                          </span>
+                        )}
                       </div>
 
-                      <QuantityStepper
-                        value={count}
-                        min={0}
-                        max={50}
-                        size="sm"
-                        onChange={(val) => setMapCount(setExtraCounts, ex.id, val)}
-                      />
+                      <div>
+                        <div className="text-[12px] font-extrabold text-white truncate">
+                          {ex.label}
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-1">
+                          <span className="text-[11.5px] font-bold text-primary">
+                            {money(ex.price)}
+                          </span>
+                          {count > 0 && (
+                            <div
+                              className="inline-flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label="تقليل"
+                                onClick={() => setMapCount(setExtraCounts, ex.id, count - 1)}
+                                className="grid h-6 w-6 place-items-center rounded-md border border-white/15 bg-white/5 text-white hover:border-primary/40"
+                              >
+                                <Minus size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="زيادة"
+                                onClick={() => setMapCount(setExtraCounts, ex.id, count + 1)}
+                                className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[#17130a]"
+                              >
+                                <Plus size={11} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   )
                 })}
