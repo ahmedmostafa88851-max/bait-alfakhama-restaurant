@@ -489,20 +489,20 @@ export default function MenuTab() {
                 </div>
                 <div className="space-y-1.5">
                   {(editing.options || []).map((o, i) => (
-                    <div key={i} className="rounded-xl border border-white/10 bg-white/[0.02] p-1.5 space-y-1.5">
-                      <div className="flex gap-1.5">
+                    <div key={i} className="rounded-xl border border-white/10 bg-white/[0.02] p-2 space-y-1.5">
+                      <div className="flex items-center gap-1.5">
                         <input
-                          className="field flex-1"
+                          className="field flex-[2.2] min-w-0 text-[12.5px]"
                           value={o.label}
                           onChange={(e) => {
                             const next = [...editing.options]
                             next[i] = { ...o, label: e.target.value }
                             setEditing({ ...editing, options: next })
                           }}
-                          placeholder="الخيار (حجم، كوب، قطعة…)"
+                          placeholder="اسم الخيار (حجم، كوب، نص حبة…)"
                         />
                         <input
-                          className="field w-24"
+                          className="field flex-1 min-w-[4.25rem] max-w-[5.5rem] text-center text-[12.5px]"
                           value={o.price}
                           inputMode="decimal"
                           onChange={(e) => {
@@ -515,7 +515,7 @@ export default function MenuTab() {
                         <button
                           type="button"
                           onClick={() => setEditing({ ...editing, options: editing.options.filter((_, idx) => idx !== i) })}
-                          className="text-white/30 hover:text-rose-400 px-1"
+                          className="shrink-0 text-white/30 hover:text-rose-400 px-1"
                           aria-label="حذف الخيار"
                         >
                           <Trash2 size={15} />
