@@ -12,6 +12,15 @@ const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
 const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
 const BEST_SELLER_BADGE = 'الأكثر مبيعا 🔥'
 
+const INITIAL_SIDE_EXTRAS = [
+  { id: 'kashna-onion', name: 'كشنة بصل', label: 'كشنة بصل', price: 3, image: '', sort: 1, available: true },
+  { id: 'daqqah-hot', name: 'دقة / صوص حار', label: 'دقة / صوص حار', price: 3, image: '', sort: 2, available: true },
+  { id: 'edam-sm', name: 'إيدام – صغير', label: 'إيدام – صغير', price: 4, image: '', sort: 3, available: true },
+  { id: 'edam-lg', name: 'إيدام – كبير', label: 'إيدام – كبير', price: 6, image: '', sort: 4, available: true },
+  { id: 'dessert-sm', name: 'حلى صغير', label: 'حلى صغير', price: 3, image: '', sort: 5, available: true },
+  { id: 'dessert-lg', name: 'حلى كبير', label: 'حلى كبير', price: 6, image: '', sort: 6, available: true },
+]
+
 function readList(key) {
   try {
     const raw = localStorage.getItem(key)
@@ -163,21 +172,19 @@ export default function MenuTab() {
 
   const mergedExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
-    const map = new Map()
+    const hasCustomData = remoteExtras.length > 0 || localExtras.length > 0
+    const sourceList = hasCustomData
+      ? [...remoteExtras, ...localExtras]
+      : INITIAL_SIDE_EXTRAS
 
-    for (const r of remoteExtras) {
+    const map = new Map()
+    for (const r of sourceList) {
       if (r?.id != null && !deletedSet.has(String(r.id))) {
-        const title = String(r.name || r.label || '').trim()
-        map.set(String(r.id), { ...r, name: title, label: title })
-      }
-    }
-    for (const loc of localExtras) {
-      if (loc?.id != null && !deletedSet.has(String(loc.id))) {
-        const key = String(loc.id)
+        const key = String(r.id)
         const prev = map.get(key)
-        const resolvedImg = String(loc.image || '').trim() || String(prev?.image || '').trim()
-        const title = String(loc.name || loc.label || prev?.name || '').trim()
-        map.set(key, prev ? { ...prev, ...loc, name: title, label: title, image: resolvedImg } : { ...loc, name: title, label: title })
+        const resolvedImg = String(r.image || '').trim() || String(prev?.image || '').trim()
+        const title = String(r.name || r.label || prev?.name || '').trim()
+        map.set(key, prev ? { ...prev, ...r, name: title, label: title, image: resolvedImg } : { ...r, name: title, label: title, image: resolvedImg })
       }
     }
     return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
@@ -195,6 +202,10 @@ export default function MenuTab() {
       return setErr('اكتب سعرًا صحيحًا للإضافة الجانبية')
     }
 
+    const baseExtrasList = (remoteExtras.length > 0 || localExtras.length > 0)
+      ? localExtras
+      : INITIAL_SIDE_EXTRAS
+
     const extraId = editingExtra.id || `extra_${Date.now().toString(36)}`
     const payload = {
       id: extraId,
@@ -208,10 +219,10 @@ export default function MenuTab() {
 
     setSavingExtra(true)
     try {
-      const exists = localExtras.some((x) => String(x.id) === String(extraId))
+      const exists = baseExtrasList.some((x) => String(x.id) === String(extraId))
       const updated = exists
-        ? localExtras.map((x) => (String(x.id) === String(extraId) ? { ...x, ...payload } : x))
-        : [...localExtras, payload]
+        ? baseExtrasList.map((x) => (String(x.id) === String(extraId) ? { ...x, ...payload } : x))
+        : [...baseExtrasList, payload]
       writeList(LOCAL_EXTRAS_KEY, updated)
       setLocalExtras(updated)
 
@@ -263,7 +274,10 @@ export default function MenuTab() {
     setErr('')
     setWarn('')
     const idStr = String(extra.id)
-    const filteredLocal = localExtras.filter((x) => String(x.id) !== idStr)
+    const baseExtrasList = (remoteExtras.length > 0 || localExtras.length > 0)
+      ? localExtras
+      : INITIAL_SIDE_EXTRAS
+    const filteredLocal = baseExtrasList.filter((x) => String(x.id) !== idStr)
     writeList(LOCAL_EXTRAS_KEY, filteredLocal)
     setLocalExtras(filteredLocal)
 
