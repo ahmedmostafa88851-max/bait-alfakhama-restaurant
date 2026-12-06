@@ -510,19 +510,19 @@ export default function ItemSheet({ item, image, onClose }) {
             <X size={17} />
           </button>
 
-          <div className="h-52 md:h-60 w-full overflow-hidden px-4 pt-3 pb-2 flex items-center justify-center">
+          <div className="h-64 md:h-72 w-full overflow-hidden">
             {heroImg ? (
               <SmartImage
                 src={heroImg}
                 alt={item.name || BRAND.name}
-                className="h-full w-full object-contain rounded-2xl"
+                className="h-full w-full object-cover object-center"
               />
             ) : (
-              <div className="h-full w-full rounded-2xl bg-[radial-gradient(120%_100%_at_50%_0%,#2a220e_0%,#121216_65%,#09090b_100%)]" />
+              <div className="h-full w-full bg-[radial-gradient(120%_100%_at_50%_0%,#2a220e_0%,#121216_65%,#09090b_100%)]" />
             )}
           </div>
 
-          <div className="px-4 pb-3 pt-1">
+          <div className="px-4 pb-3 pt-2.5">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               {item.badge && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#f8e7b0]/60 bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow">
