@@ -17,6 +17,29 @@ const SIDE_EXTRA_FONT_STYLE = {
 const BANQUET_TAG_CLASS =
   'not-italic font-bold tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
 
+// صور ثابتة احتياطية لكل إضافة جانبية لضمان عدم ظهور مربع فارغ أبداً
+const FIXED_EXTRA_IMAGES_BY_ID = {
+  'kashna-onion': '',
+  'daqqah-hot': '',
+  'salad-spicy': '',
+  'cucumber-yogurt': '',
+  'edam-sm': '',
+  'edam-lg': '',
+  'dessert-sm': '',
+  'dessert-lg': '',
+}
+
+const FIXED_EXTRA_IMAGES_BY_NAME = {
+  'كشنة بصل': '',
+  'دقة / صوص حار': '',
+  'سلطة حار': '',
+  'خيار باللبن': '',
+  'إيدام – صغير': '',
+  'إيدام – كبير': '',
+  'حلى صغير': '',
+  'حلى كبير': '',
+}
+
 function readList(key) {
   try {
     const raw = localStorage.getItem(key)
@@ -31,18 +54,33 @@ function normalizeText(val) {
   return typeof val === 'string' ? val.trim() : ''
 }
 
+function isValidImageUrl(url) {
+  const clean = normalizeText(url)
+  if (!clean) return false
+  if (clean.startsWith('blob:')) return false
+  return /^https?:\/\//i.test(clean) || clean.startsWith('/') || clean.startsWith('data:image/')
+}
+
 function resolveImageUrl(...candidates) {
   for (const c of candidates) {
     if (!c) continue
     if (typeof c === 'string') {
-      const clean = c.trim()
-      if (clean) return clean
+      if (isValidImageUrl(c)) return c.trim()
     } else if (typeof c === 'object') {
       const nested = normalizeText(c.url || c.src || c.image || c.imageUrl)
-      if (nested) return nested
+      if (isValidImageUrl(nested)) return nested
     }
   }
   return ''
+}
+
+function resolveExtraFallbackImage(id, label) {
+  const idKey = id != null ? String(id).trim() : ''
+  const nameKey = normalizeText(label)
+  return resolveImageUrl(
+    idKey ? FIXED_EXTRA_IMAGES_BY_ID[idKey] : '',
+    nameKey ? FIXED_EXTRA_IMAGES_BY_NAME[nameKey] : '',
+  )
 }
 
 function toNumber(val, fallback = 0) {
@@ -284,7 +322,13 @@ export default function ItemSheet({ item, image, onClose }) {
       const label = normalizeText(row.label || row.name || prev?.label || '')
       if (!label) continue
       const price = toNumber(row.price ?? row.amount, prev ? prev.price : 0)
-      const img = resolveImageUrl(row.image, row.imageUrl, row.url, prev?.image)
+      const img = resolveImageUrl(
+        row.image,
+        row.imageUrl,
+        row.url,
+        prev?.image,
+        resolveExtraFallbackImage(key, label),
+      )
       const sort = toNumber(row.sort, prev ? prev.sort : 99)
       const defaultPromo = DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.promoTag || ''
       const promoTag = normalizeText(row.promoTag ?? prev?.promoTag ?? defaultPromo)
@@ -301,8 +345,22 @@ export default function ItemSheet({ item, image, onClose }) {
 
     if (isGrillOrMeat) {
       const pairingDefaults = [
-        { id: 'salad-spicy', label: 'سلطة حار', price: 4, promoTag: 'مناسبة للولائم', image: '', sort: 3 },
-        { id: 'cucumber-yogurt', label: 'خيار باللبن', price: 5, promoTag: 'مناسبة للولائم', image: '', sort: 4 },
+        {
+          id: 'salad-spicy',
+          label: 'سلطة حار',
+          price: 4,
+          promoTag: 'مناسبة للولائم',
+          image: resolveExtraFallbackImage('salad-spicy', 'سلطة حار'),
+          sort: 3,
+        },
+        {
+          id: 'cucumber-yogurt',
+          label: 'خيار باللبن',
+          price: 5,
+          promoTag: 'مناسبة للولائم',
+          image: resolveExtraFallbackImage('cucumber-yogurt', 'خيار باللبن'),
+          sort: 4,
+        },
       ]
       for (const pair of pairingDefaults) {
         const alreadyExists = Array.from(map.values()).some(
@@ -433,12 +491,18 @@ export default function ItemSheet({ item, image, onClose }) {
         const matched = managedSideExtras.find(
           (m) => m.label.trim() === o.label.trim(),
         )
+        const label = o.label.trim()
         return {
           id: o.id || `extra-${idx}`,
-          label: o.label.trim(),
+          label,
           price: toNumber(o.price, matched ? matched.price : 0),
           promoTag: matched?.promoTag || '',
-          image: resolveImageUrl(o.image, o.imageUrl, matched?.image),
+          image: resolveImageUrl(
+            o.image,
+            o.imageUrl,
+            matched?.image,
+            resolveExtraFallbackImage(o.id, label),
+          ),
         }
       })
     }
@@ -451,7 +515,12 @@ export default function ItemSheet({ item, image, onClose }) {
           label,
           price: toNumber(ex?.price ?? ex?.amount, matched ? matched.price : 0),
           promoTag: normalizeText(ex?.promoTag) || matched?.promoTag || '',
-          image: resolveImageUrl(ex?.image, ex?.imageUrl, matched?.image),
+          image: resolveImageUrl(
+            ex?.image,
+            ex?.imageUrl,
+            matched?.image,
+            resolveExtraFallbackImage(ex?.id, label),
+          ),
         }
       })
     }
