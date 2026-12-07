@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy } from 'lucide-react'
+import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy, Truck } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
 import { share } from '../lib/share'
 import {
@@ -44,6 +44,14 @@ function isDriverStep(stepLabel) {
     s.includes('courier') ||
     s.includes('delivery')
   )
+}
+
+function getDeliveryStageIndex(status) {
+  const s = String(status || '').trim()
+  if (s === 'مكتمل') return 2
+  if (s === 'مع المندوب') return 1
+  if (s === 'مقبول' || s === 'قيد التحضير') return 0
+  return -1
 }
 
 export default function OrderTracking() {
@@ -114,15 +122,34 @@ export default function OrderTracking() {
   const customerPhone = order.customer?.phone || order.customerPhone || ''
   const district = order.address?.district || order.district || order.neighborhood || ''
   const street = order.address?.street || order.street || ''
-  const hasAddress = order.orderType === 'delivery' && (district || street || order.addressLine)
+  const isDeliveryOrder = !isPickupOrder(order)
+  const hasAddress = isDeliveryOrder && (district || street || order.addressLine)
   const subtotalVal = Number(order.subtotal) || 0
   const discountVal = Number(order.discount) || 0
-  const deliveryFeeVal = order.orderType === 'delivery' ? (Number(order.deliveryFee) || 0) : 0
+  const deliveryFeeVal = isDeliveryOrder ? (Number(order.deliveryFee) || 0) : 0
   const totalVal = Number(order.total ?? order.totalAmount) || Math.max(0, subtotalVal - discountVal + deliveryFeeVal)
 
   const meta = statusMeta(order.status)
   const cancelled = order.status === 'ملغي'
   const stepIndex = visibleSteps.indexOf(order.status)
+  const deliveryStageIndex = getDeliveryStageIndex(order.status)
+  const deliveryStages = [
+    {
+      title: 'تجهيز الطلب للمندوب',
+      activeHint: 'جاري تجهيز الطلب وتسليمه للمندوب',
+      doneHint: 'تم تجهيز الطلب للمندوب',
+    },
+    {
+      title: 'خروج المندوب في الطريق إليك',
+      activeHint: 'المندوب في الطريق إليك الآن',
+      doneHint: 'خرج المندوب بالطلب',
+    },
+    {
+      title: 'وصول المندوب وتسليم الطلب',
+      activeHint: 'تم تسليم الطلب بنجاح',
+      doneHint: 'تم تسليم الطلب',
+    },
+  ]
   const message = buildOrderMessage(order, settings)
   const numbers = Array.isArray(settings?.whatsapp) ? settings.whatsapp : []
 
@@ -197,6 +224,47 @@ export default function OrderTracking() {
               )
             })}
           </div>
+
+          {isDeliveryOrder && (
+            <div className="mt-2 pt-3 border-t border-white/10">
+              <div className="flex items-center gap-1.5 text-[12px] font-bold text-primary mb-2.5">
+                <Truck size={14} /> مراحل التسليم والتوصيل
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {deliveryStages.map((stage, idx) => {
+                  const stageDone = deliveryStageIndex >= idx
+                  const stageCurrent = deliveryStageIndex === idx
+                  return (
+                    <div
+                      key={stage.title}
+                      className={`rounded-xl border p-2 text-right transition ${
+                        stageCurrent
+                          ? 'border-primary/70 bg-primary/12 text-primary'
+                          : stageDone
+                            ? 'border-emerald-400/30 bg-emerald-400/8 text-white/80'
+                            : 'border-white/10 bg-white/[0.02] text-white/35'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="text-[10px] font-extrabold">
+                          {idx + 1}. {stageDone ? <Check size={11} className="inline text-emerald-300" /> : '•'}
+                        </span>
+                        {stageCurrent && (
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full bg-primary/20 text-primary">
+                            الآن
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-bold leading-snug">{stage.title}</div>
+                      <div className="text-[10px] opacity-75 mt-0.5 leading-tight">
+                        {stageCurrent ? stage.activeHint : stageDone ? stage.doneHint : 'في الانتظار'}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -225,7 +293,7 @@ export default function OrderTracking() {
         <div className="space-y-1 text-[12.5px]">
           <div className="flex justify-between text-white/55"><span>المجموع</span><span>{money(subtotalVal)}</span></div>
           {discountVal > 0 && <div className="flex justify-between text-emerald-300"><span>الخصم</span><span>-{money(discountVal)}</span></div>}
-          {order.orderType === 'delivery' && <div className="flex justify-between text-white/55"><span>التوصيل</span><span>{money(deliveryFeeVal)}</span></div>}
+          {isDeliveryOrder && <div className="flex justify-between text-white/55"><span>التوصيل</span><span>{money(deliveryFeeVal)}</span></div>}
           <div className="flex justify-between items-center pt-1">
             <span className="font-bold">الإجمالي</span>
             <span className="text-lg font-extrabold gold-text">{money(totalVal)}</span>
