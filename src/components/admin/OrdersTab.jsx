@@ -74,6 +74,33 @@ function toIntl(phone) {
   return d
 }
 
+function getStatusLeadText(orderObj) {
+  const status = String(orderObj?.status || 'جديد').trim()
+  const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميلنا العزيز'
+  const orderNumber = orderObj?.orderNo || orderObj?.orderNumber || orderObj?.id || ''
+
+  const messagesByStatus = {
+    'جديد': `مرحبًا ${customerName}، تم استلام طلبك رقم ${orderNumber} في مطاعم بيت الفخامة وهو الآن بانتظار المراجعة.`,
+    'مقبول': `مرحبًا ${customerName}، تم قبول طلبك رقم ${orderNumber} من مطاعم بيت الفخامة وجاري البدء في تجهيزه.`,
+    'قيد التحضير': `مرحبًا ${customerName}، تم تأكيد طلبك رقم ${orderNumber} وهو الآن قيد التحضير في مطاعم بيت الفخامة.`,
+    'مع المندوب': `مرحبًا ${customerName}، طلبك رقم ${orderNumber} جاهز وخرج الآن مع المندوب في طريقه إليك.`,
+    'مكتمل': `مرحبًا ${customerName}، تم تسليم طلبك رقم ${orderNumber} بنجاح، ونسعد بخدمتك دائماً في مطاعم بيت الفخامة.`,
+    'ملغي': `مرحبًا ${customerName}، نعتذر منك؛ تم إلغاء الطلب رقم ${orderNumber} في مطاعم بيت الفخامة. إذا كان لديك أي استفسار يسعدنا تواصلك معنا.`,
+  }
+
+  return (
+    messagesByStatus[status] ||
+    `مرحبًا ${customerName}، تحديث بخصوص طلبك رقم ${orderNumber} من مطاعم بيت الفخامة (الحالة: ${status}):`
+  )
+}
+
+function buildCustomerStatusMessage(orderObj, settings) {
+  const status = String(orderObj?.status || 'جديد').trim()
+  const lead = getStatusLeadText(orderObj)
+  if (status === 'ملغي') return lead
+  return `${lead}\n\n${buildOrderMessage(orderObj, settings)}`
+}
+
 export default function OrdersTab({ settings }) {
   const { data, loading, refetch } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
   const [localVersion, setLocalVersion] = useState(0)
@@ -278,7 +305,13 @@ export default function OrdersTab({ settings }) {
                       <Phone size={13} /> اتصال
                     </a>
                     <button
-                      onClick={() => share.whatsapp(toIntl(o.customer?.phone || o.customerPhone), `مرحبًا ${o.customer?.name || o.customerName || ''}، بخصوص طلبك رقم ${o.orderNo || o.orderNumber || o.id} من مطاعم بيت الفخامة:` + `\n\n` + buildOrderMessage(o, settings))}
+                      type="button"
+                      onClick={() =>
+                        share.whatsapp(
+                          toIntl(o.customer?.phone || o.customerPhone),
+                          buildCustomerStatusMessage(o, settings),
+                        )
+                      }
                       className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
                     >
                       <MessageCircle size={13} /> واتساب
