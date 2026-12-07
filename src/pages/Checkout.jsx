@@ -337,8 +337,11 @@ export default function Checkout() {
         >
           <Bike size={20} className={orderType === 'delivery' ? 'text-primary' : 'text-white/40'} />
           <span className="text-[12.5px] font-bold">توصيل للمنزل</span>
-          <span className="text-[10px] text-white/40">
-            {deliveryFee > 0 ? money(deliveryFee) : 'بدون رسوم توصيل'} • {settings?.deliveryTime}
+          {settings?.deliveryTime && (
+            <span className="text-[10.5px] text-white/55">{settings.deliveryTime}</span>
+          )}
+          <span className="text-[11.5px] font-extrabold text-primary">
+            {deliveryFee > 0 ? `سعر التوصيل: ${money(deliveryFee)}` : 'بدون رسوم توصيل'}
           </span>
         </button>
         <button
