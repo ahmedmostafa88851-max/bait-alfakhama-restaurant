@@ -7,6 +7,7 @@ import { money } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useCoupons, findCoupon, useSettings } from '../hooks/useSite'
 import SmartImage from '../components/SmartImage'
+import CheckoutStepper from '../components/CheckoutStepper'
 
 function CartThumb({ image, name }) {
   const [failed, setFailed] = useState(false)
@@ -82,6 +83,10 @@ export default function Cart() {
         <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11.5px] font-bold text-primary">
           {count} صنف
         </span>
+      </div>
+
+      <div className="mb-3">
+        <CheckoutStepper orderType="delivery" currentStep={1} />
       </div>
 
       <div className="space-y-2">
