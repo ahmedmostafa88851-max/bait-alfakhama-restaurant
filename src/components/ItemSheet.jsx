@@ -71,7 +71,17 @@ function compactMeatQuickLabel(label = '') {
   return txt.length > 14 ? `${txt.slice(0, 13)}…` : txt
 }
 
+function isNonMainCourseItem(item) {
+  const cat = String(item?.category || '').toLowerCase()
+  if (/appetizer|appetizers|starter|starters|side|sides|salad|salads|soup|soups|dessert|desserts|drink|drinks|beverage|pastry|pastries|مقبلات|معجنات|سلطات|سلطة|شوربة|حلى|حلويات|مشروبات|عصائر/.test(cat)) {
+    return true
+  }
+  const nameAndCat = `${item?.name || ''} ${item?.category || ''}`
+  return /سمبوسة|سمبوسه|كبة|كبه|ورق عنب|سبرنج|سبرنغ|بطاطس|مقبلات|معجنات|فطائر|فطاير|سلطة|سلطه|شوربة|شوربه|حلى|كنافة|كنافه|بسبوسة|بسبوسه|مشروب|عصير|بيبسي|ماء|مويه/i.test(nameAndCat)
+}
+
 function isGrillOrMeatItem(item) {
+  if (isNonMainCourseItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/grill|grills|bbq|meat|مشاوي|مشويات|لحم|لحوم|كباب|ذبايح|ذبائح/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
@@ -79,6 +89,7 @@ function isGrillOrMeatItem(item) {
 }
 
 function isChickenItem(item) {
+  if (isNonMainCourseItem(item)) return false
   if (isGrillOrMeatItem(item)) return false
   if (item?.category === 'chicken') return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
