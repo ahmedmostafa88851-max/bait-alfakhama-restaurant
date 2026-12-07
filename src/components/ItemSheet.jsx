@@ -31,6 +31,20 @@ function normalizeText(val) {
   return typeof val === 'string' ? val.trim() : ''
 }
 
+function resolveImageUrl(...candidates) {
+  for (const c of candidates) {
+    if (!c) continue
+    if (typeof c === 'string') {
+      const clean = c.trim()
+      if (clean) return clean
+    } else if (typeof c === 'object') {
+      const nested = normalizeText(c.url || c.src || c.image || c.imageUrl)
+      if (nested) return nested
+    }
+  }
+  return ''
+}
+
 function toNumber(val, fallback = 0) {
   if (typeof val === 'number') return Number.isFinite(val) ? val : fallback
   if (typeof val === 'string') {
@@ -259,7 +273,7 @@ export default function ItemSheet({ item, image, onClose }) {
       const label = normalizeText(row.label || row.name || prev?.label || '')
       if (!label) continue
       const price = toNumber(row.price ?? row.amount, prev ? prev.price : 0)
-      const img = normalizeText(row.image) || normalizeText(prev?.image) || ''
+      const img = resolveImageUrl(row.image, row.imageUrl, row.url, prev?.image)
       const sort = toNumber(row.sort, prev ? prev.sort : 99)
       const defaultPromo = DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.promoTag || ''
       const promoTag = normalizeText(row.promoTag ?? prev?.promoTag ?? defaultPromo)
@@ -383,7 +397,7 @@ export default function ItemSheet({ item, image, onClose }) {
         id: o.id || `choice-${idx}`,
         label: o.label.trim(),
         price: toNumber(o.price, 0),
-        image: normalizeText(o.image),
+        image: resolveImageUrl(o.image, o.imageUrl),
       }))
     }
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
@@ -391,7 +405,7 @@ export default function ItemSheet({ item, image, onClose }) {
         id: r?.id || r?.label || `rice-${idx}`,
         label: r?.label || r?.name || 'رز',
         price: toNumber(r?.price ?? r?.amount, 0),
-        image: normalizeText(r?.image),
+        image: resolveImageUrl(r?.image, r?.imageUrl),
       }))
     }
     if (isGrillOrMeat) {
@@ -413,7 +427,7 @@ export default function ItemSheet({ item, image, onClose }) {
           label: o.label.trim(),
           price: toNumber(o.price, matched ? matched.price : 0),
           promoTag: matched?.promoTag || '',
-          image: normalizeText(o.image) || matched?.image || '',
+          image: resolveImageUrl(o.image, o.imageUrl, matched?.image),
         }
       })
     }
@@ -426,7 +440,7 @@ export default function ItemSheet({ item, image, onClose }) {
           label,
           price: toNumber(ex?.price ?? ex?.amount, matched ? matched.price : 0),
           promoTag: normalizeText(ex?.promoTag) || matched?.promoTag || '',
-          image: normalizeText(ex?.image) || matched?.image || '',
+          image: resolveImageUrl(ex?.image, ex?.imageUrl, matched?.image),
         }
       })
     }
@@ -576,10 +590,7 @@ export default function ItemSheet({ item, image, onClose }) {
     return firstSelected || null
   }, [lastRiceId, riceCounts, riceOptions])
 
-  const heroImg =
-    normalizeText(activeRiceObj?.image) ||
-    normalizeText(item.image) ||
-    normalizeText(image)
+  const heroImg = resolveImageUrl(activeRiceObj?.image, item.image, image)
 
   const handleAdd = () => {
     const chosenSizes = sizeRows
@@ -839,13 +850,13 @@ export default function ItemSheet({ item, image, onClose }) {
                         onClick={() => {
                           if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
                         }}
-                        className={`w-36 shrink-0 snap-start rounded-2xl border p-2 flex flex-col justify-between transition cursor-pointer ${
+                        className={`w-40 shrink-0 snap-start rounded-2xl border p-2.5 flex flex-col justify-between transition cursor-pointer ${
                           active
                             ? 'border-primary bg-primary/12 shadow-[0_6px_18px_-8px_rgba(220,174,46,0.5)]'
                             : 'border-white/12 bg-[#16161c] hover:border-primary/40'
                         }`}
                       >
-                        <div className="relative h-20 w-full overflow-hidden rounded-xl bg-black/50 mb-2">
+                        <div className="relative h-24 w-full overflow-hidden rounded-xl bg-black/50 mb-2.5">
                           {ex.image ? (
                             <SmartImage
                               src={ex.image}
@@ -880,20 +891,20 @@ export default function ItemSheet({ item, image, onClose }) {
                         <div>
                           <div
                             style={SIDE_EXTRA_FONT_STYLE}
-                            className="text-[14px] font-bold text-white leading-snug truncate"
+                            className="text-[18px] font-bold text-white leading-snug break-words"
                           >
                             {ex.label}
                           </div>
                           {ex.promoTag && (
                             <div
                               style={SIDE_EXTRA_FONT_STYLE}
-                              className={`mt-1 inline-block rounded border-r-2 px-1.5 py-0.5 text-[11.5px] leading-tight truncate max-w-full ${BANQUET_TAG_CLASS}`}
+                              className={`mt-1 inline-block rounded border-r-2 px-2 py-0.5 text-[13.5px] leading-snug break-words ${BANQUET_TAG_CLASS}`}
                             >
                               {ex.promoTag}
                             </div>
                           )}
-                          <div className="mt-1 flex items-center justify-between gap-1">
-                            <span className="text-[11.5px] font-bold text-primary">
+                          <div className="mt-2 flex items-center justify-between gap-1">
+                            <span className="text-[12px] font-bold text-primary">
                               {money(ex.price)}
                             </span>
                             {count > 0 && (
