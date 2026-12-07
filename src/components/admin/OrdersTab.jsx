@@ -75,28 +75,43 @@ function toIntl(phone) {
 }
 
 function buildCustomerStatusMessage(orderObj, settings) {
-  const status = String(orderObj?.status || 'جديد').trim()
+  const raw = String(orderObj?.status || '').trim()
+  const lower = raw.toLowerCase()
   const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميلنا العزيز'
   const orderNumber = orderObj?.orderNo || orderObj?.orderNumber || orderObj?.id || ''
 
-  if (status === 'قيد التحضير') {
+  if (raw.includes('تحضير') || raw.includes('تجهيز') || lower.includes('prepar')) {
     return `مرحبًا ${customerName}، طلبك رقم ${orderNumber} قيد التحضير الآن في مطاعم بيت الفخامة.`
   }
 
-  if (status === 'مع المندوب') {
+  if (
+    raw.includes('مندوب') ||
+    raw.includes('توصيل') ||
+    raw.includes('طريق') ||
+    lower.includes('driver') ||
+    lower.includes('delivery') ||
+    lower.includes('way')
+  ) {
     return `مرحبًا ${customerName}، طلبك رقم ${orderNumber} خرج الآن مع المندوب في طريقه إليك.`
   }
 
-  if (status === 'مكتمل') {
+  if (
+    raw.includes('مكتمل') ||
+    raw.includes('تسليم') ||
+    raw.includes('تم') ||
+    lower.includes('complet') ||
+    lower.includes('deliver') ||
+    lower.includes('done')
+  ) {
     return `مرحبًا ${customerName}، تم تسليم طلبك رقم ${orderNumber} بنجاح، نسعد بخدمتك دائماً في مطاعم بيت الفخامة.`
   }
 
-  if (status === 'ملغي') {
+  if (raw.includes('ملغي') || raw.includes('إلغاء') || raw.includes('الغاء') || lower.includes('cancel')) {
     return `مرحبًا ${customerName}، نعتذر منك؛ تم إلغاء الطلب رقم ${orderNumber} في مطاعم بيت الفخامة.`
   }
 
   const lead =
-    status === 'مقبول'
+    raw.includes('مقبول') || raw.includes('قبول') || lower.includes('accept')
       ? `مرحبًا ${customerName}، تم قبول طلبك رقم ${orderNumber} من مطاعم بيت الفخامة، وهذه تفاصيل طلبك:`
       : `مرحبًا ${customerName}، تم استلام طلبك رقم ${orderNumber} في مطاعم بيت الفخامة، وهذه تفاصيل طلبك:`
 
