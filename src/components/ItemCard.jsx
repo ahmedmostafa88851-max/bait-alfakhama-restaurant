@@ -38,20 +38,33 @@ export default function ItemCard({ item, image }) {
 
   if (!item) return null
 
+  const isUnavailable = item.available === false
   const showImage = Boolean(cleanImage) && !exhausted
   const sizeKey = SIZES[item?.imageSize] ? item.imageSize : 'normal'
   const size = SIZES[sizeKey]
   const isWide = sizeKey === 'wide'
-  const showBestSeller = hasBestSellerBadge(item)
+  const showBestSeller = hasBestSellerBadge(item) && !isUnavailable
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        aria-label={item.name ? `عرض تفاصيل ${item.name}` : 'عرض تفاصيل الصنف'}
-        className={`group panel !bg-black border border-white/10 overflow-hidden text-right flex hover:border-primary/45 transition-colors active:scale-[0.99] ${size.span} ${
+        onClick={() => {
+          if (!isUnavailable) setOpen(true)
+        }}
+        disabled={isUnavailable}
+        aria-disabled={isUnavailable}
+        aria-label={
+          item.name
+            ? `${item.name}${isUnavailable ? ' - غير متاح حالياً' : ''}`
+            : 'عرض تفاصيل الصنف'
+        }
+        className={`group panel !bg-black border overflow-hidden text-right flex transition-colors ${size.span} ${
           isWide ? 'flex-row items-stretch' : 'flex-col'
+        } ${
+          isUnavailable
+            ? 'opacity-75 cursor-not-allowed border-primary/25'
+            : 'border-white/10 hover:border-primary/45 active:scale-[0.99]'
         }`}
       >
         <div
@@ -71,7 +84,11 @@ export default function ItemCard({ item, image }) {
                 onLoad={() => setLoaded(true)}
                 onError={() => setExhausted(true)}
                 onAllFailed={() => setExhausted(true)}
-                className={`h-full w-full ${FIT[sizeKey]} object-center brightness-[1.08] saturate-[1.08] transition-transform duration-500 group-hover:scale-[1.05] opacity-100`}
+                className={`h-full w-full ${FIT[sizeKey]} object-center transition-transform duration-500 opacity-100 ${
+                  isUnavailable
+                    ? 'grayscale-[30%] brightness-[0.7]'
+                    : 'brightness-[1.08] saturate-[1.08] group-hover:scale-[1.05]'
+                }`}
               />
             </>
           )}
@@ -82,10 +99,18 @@ export default function ItemCard({ item, image }) {
             </div>
           )}
 
+          {isUnavailable && (
+            <div className="absolute inset-0 bg-black/50 flex items-center justify-center p-2">
+              <span className="rounded-full border border-primary/75 bg-[#12100a]/95 px-2.5 py-1 text-[10.5px] font-extrabold text-primary shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
+                غير متاح حالياً
+              </span>
+            </div>
+          )}
+
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/65 to-transparent" />
           <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-t-[inherit]" />
 
-          {item.priceOnRequest && (
+          {!isUnavailable && item.priceOnRequest && (
             <span className="absolute top-1.5 right-1.5 rounded-full bg-black/85 border border-primary/50 px-1.5 py-[2px] text-[9px] font-bold text-primary backdrop-blur-sm">
               سعر عند التأكيد
             </span>
@@ -94,7 +119,11 @@ export default function ItemCard({ item, image }) {
 
         <div className={`p-2.5 bg-black flex-1 flex flex-col ${isWide ? 'justify-center' : ''}`}>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`font-bold text-white leading-snug ${isWide ? 'text-[14.5px]' : 'text-[13.5px]'}`}>
+            <span
+              className={`font-bold leading-snug ${
+                isWide ? 'text-[14.5px]' : 'text-[13.5px]'
+              } ${isUnavailable ? 'text-white/75' : 'text-white'}`}
+            >
               {item.name}
             </span>
             {showBestSeller && (
@@ -111,16 +140,22 @@ export default function ItemCard({ item, image }) {
           )}
           <div className={`flex items-end justify-between gap-1.5 ${isWide ? 'mt-2' : 'mt-auto pt-2'}`}>
             <span className="text-[11px] font-extrabold text-primary leading-tight">
-              {itemPriceLabel(item)}
+              {isUnavailable ? 'غير متاح حالياً' : itemPriceLabel(item)}
             </span>
-            <span className="shrink-0 h-7 w-7 grid place-items-center rounded-lg bg-primary/15 border border-primary/40 text-primary">
+            <span
+              className={`shrink-0 h-7 w-7 grid place-items-center rounded-lg border ${
+                isUnavailable
+                  ? 'bg-white/[0.04] border-white/15 text-white/35'
+                  : 'bg-primary/15 border-primary/40 text-primary'
+              }`}
+            >
               <Plus size={14} strokeWidth={2.6} />
             </span>
           </div>
         </div>
       </button>
 
-      {open && <ItemSheet item={item} image={cleanImage} onClose={() => setOpen(false)} />}
+      {open && !isUnavailable && <ItemSheet item={item} image={cleanImage} onClose={() => setOpen(false)} />}
     </>
   )
 }
