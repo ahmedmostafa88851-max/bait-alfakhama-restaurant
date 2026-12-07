@@ -216,11 +216,12 @@ export default function Home() {
     return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
   }
 
-  const byCat = (key) => menu.filter((m) => m.category === key && m.available !== false && matchesSearch(m))
+  // إبقاء الأصناف غير المتاحة ظاهرة في كامل المنيو بختم "غير متاح حالياً" بدلاً من إخفائها
+  const byCat = (key) => menu.filter((m) => m.category === key && matchesSearch(m))
 
   const searchResultsCount = useMemo(() => {
     if (!cleanQuery) return null
-    return menu.filter((m) => m.available !== false && matchesSearch(m)).length
+    return menu.filter((m) => matchesSearch(m)).length
   }, [menu, cleanQuery])
 
   const catImage = (key, idx = 0) => {
