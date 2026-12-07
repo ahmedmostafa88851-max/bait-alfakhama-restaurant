@@ -6,7 +6,6 @@ const SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 const BUCKET_NAME = 'menu-images'
 
-// ضغط الصورة الكبيرة فقط لتسريع التحميل مع الحفاظ على باقي الصيغ والأحجام
 async function prepare(file) {
   if (!file || !String(file.type || '').startsWith('image/')) {
     return {
@@ -16,7 +15,6 @@ async function prepare(file) {
     }
   }
 
-  // بعض الصيغ مثل GIF أو SVG أو WebP نرفعها كما هي بدون تحويل لتفادي فقدان الحركة أو الجودة
   const keepOriginal = ['image/gif', 'image/svg+xml', 'image/webp'].includes(
     String(file.type || '').toLowerCase()
   )
@@ -36,9 +34,9 @@ async function prepare(file) {
       i.onerror = () => reject(new Error('decode'))
       i.src = objectUrl
     })
-    const max = 1600
+    const max = 1400
     const scale = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
-    if (scale >= 1 && file.size < 900 * 1024) {
+    if (scale >= 1 && file.size < 800 * 1024) {
       return {
         blob: file,
         name: file.name || 'image.jpg',
@@ -107,27 +105,16 @@ async function uploadToSupabaseBucket(blob, originalName, contentType) {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${objectPath}`
 }
 
-function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('read_failed'))
-    reader.readAsDataURL(blob)
-  })
-}
-
 export default function ImagePicker({ value, onChange, label, hint, square = false, disabled = false }) {
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [warn, setWarn] = useState('')
   const [broken, setBroken] = useState(false)
   const [urlMode, setUrlMode] = useState(false)
   const [urlDraft, setUrlDraft] = useState('')
 
   const pick = () => {
     setErr('')
-    setWarn('')
     inputRef.current?.click()
   }
 
@@ -137,16 +124,13 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
     if (!file) return
     setBusy(true)
     setErr('')
-    setWarn('')
     try {
       const { blob, name, contentType } = await prepare(file)
 
-      // 1) المحاولة الأساسية المباشرة على Supabase Storage bucket: menu-images
       try {
         const publicUrl = await uploadToSupabaseBucket(blob, name, contentType)
         if (publicUrl) {
           setBroken(false)
-          setWarn('')
           onChange(publicUrl)
           return
         }
@@ -154,26 +138,20 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
         console.warn('Supabase bucket upload error:', supaErr)
       }
 
-      // 2) محاولة احتياطية عبر storage.upload لو كان مهيأ
       try {
         const res = await storage?.upload?.(blob, name)
-        if (res?.url) {
+        if (res?.url && /^https?:\/\//i.test(res.url)) {
           setBroken(false)
-          setWarn('')
           onChange(res.url)
           return
         }
       } catch {
-        // تجاهل والانتقال للمعاينة المؤقتة
+        // تجاهل والانتقال لرسالة الخطأ الواضحة
       }
 
-      const dataUrl = await blobToDataUrl(blob)
-      if (!dataUrl) throw new Error('empty_data_url')
-      setBroken(false)
-      onChange(dataUrl)
-      setWarn('تم عرض الصورة مؤقتًا، لكن تعذر رفعها كرابط دائم على السيرفر. جرّب مرة أخرى أو أدخل رابطًا مباشرًا.')
+      setErr('تعذر رفع الصورة كرابط دائم على التخزين السحابي. تأكد من صلاحيات bucket أو أدخل رابط صورة مباشر.')
     } catch (e2) {
-      setErr(e2?.say || 'تعذر تجهيز الصورة، جرّب صورة أخرى أو أدخل رابطًا مباشرًا')
+      setErr(e2?.say || 'تعذر تجهيز الصورة، جرّب صورة أخرى أو أدخل رابطًا مباشرًا.')
     } finally {
       setBusy(false)
     }
@@ -182,9 +160,12 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
   const applyUrl = () => {
     const u = String(urlDraft || '').trim()
     if (!u) return
+    if (!/^https?:\/\//i.test(u) && !u.startsWith('/')) {
+      setErr('اكتب رابط صورة يبدأ بـ https://')
+      return
+    }
     setBroken(false)
     setErr('')
-    setWarn('')
     onChange(u)
     setUrlDraft('')
     setUrlMode(false)
@@ -193,9 +174,10 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
   const clear = () => {
     setBroken(false)
     setErr('')
-    setWarn('')
     onChange('')
   }
+
+  const safeValue = value && !String(value).startsWith('data:') ? value : ''
 
   return (
     <div>
@@ -207,9 +189,9 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
             square ? 'h-20 w-20' : 'h-32 w-full'
           }`}
         >
-          {value && !broken ? (
+          {safeValue && !broken ? (
             <img
-              src={value}
+              src={safeValue}
               alt=""
               className="h-full w-full object-cover"
               onError={() => setBroken(true)}
@@ -234,7 +216,7 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
             className="btn-gold px-3 py-2 text-[12px] flex items-center gap-1.5"
           >
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-            {value ? 'تغيير الصورة' : 'رفع صورة'}
+            {safeValue ? 'تغيير الصورة' : 'رفع صورة'}
           </button>
 
           <button
@@ -246,7 +228,7 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
             <Link2 size={13} /> رابط
           </button>
 
-          {value && (
+          {safeValue && (
             <button
               type="button"
               onClick={clear}
@@ -280,8 +262,7 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
         </div>
       )}
 
-      {hint && !err && !warn && <p className="mt-1.5 text-[10px] text-white/30 leading-relaxed">{hint}</p>}
-      {warn && !err && <p className="mt-1.5 text-[10.5px] text-amber-200 leading-relaxed">{warn}</p>}
+      {hint && !err && <p className="mt-1.5 text-[10px] text-white/30 leading-relaxed">{hint}</p>}
       {err && <p className="mt-1.5 text-[10.5px] text-rose-300">{err}</p>}
     </div>
   )
