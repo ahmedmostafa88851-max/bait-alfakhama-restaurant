@@ -7,6 +7,7 @@ import { db } from '../lib/db'
 import { auth } from '../lib/auth'
 import { maps } from '../lib/maps'
 import MapView from '../components/MapView'
+import CheckoutStepper from '../components/CheckoutStepper'
 import { money, PAYMENT_LABEL, orderItemsSummary } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
@@ -52,6 +53,7 @@ export default function Checkout() {
   const [district, setDistrict] = useState('')
   const [street, setStreet] = useState('')
   const [payment, setPayment] = useState('cash')
+  const [paymentTouched, setPaymentTouched] = useState(false)
   const [notes, setNotes] = useState('')
   const [location, setLocation] = useState(null)
   const [gpsBusy, setGpsBusy] = useState(false)
@@ -91,6 +93,12 @@ export default function Checkout() {
 
   const deliveryFee = orderType === 'delivery' ? Math.max(0, Number(settings?.deliveryFee) || 0) : 0
   const grandTotal = Math.max(0, (Number(total) || 0) + deliveryFee)
+
+  const hasAddressProgress = Boolean(district.trim() || street.trim() || location)
+  const currentStep =
+    orderType === 'pickup'
+      ? paymentTouched ? 3 : 2
+      : paymentTouched ? 4 : hasAddressProgress ? 3 : 2
 
   if (!items.length) {
     return (
@@ -284,6 +292,10 @@ export default function Checkout() {
     <div className="max-w-3xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
       <h1 className="font-display gold-text text-2xl mb-3">إتمام الطلب</h1>
 
+      <div className="mb-3">
+        <CheckoutStepper orderType={orderType} currentStep={currentStep} />
+      </div>
+
       {!isOpen && (
         <div className="panel p-3 mb-3 flex items-start gap-2 border-amber-400/35 bg-amber-400/10 text-amber-200 text-[12px]">
           <AlertTriangle size={17} className="text-amber-300 shrink-0 mt-0.5" />
@@ -418,7 +430,10 @@ export default function Checkout() {
           <button
             key={key}
             type="button"
-            onClick={() => setPayment(key)}
+            onClick={() => {
+              setPayment(key)
+              setPaymentTouched(true)
+            }}
             className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-right transition ${
               payment === key ? 'border-primary/70 bg-primary/12' : 'border-white/10 bg-white/[0.03]'
             }`}
