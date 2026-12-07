@@ -10,12 +10,12 @@ import SmartImage from './SmartImage'
 const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
 const DELETED_EXTRAS_KEY = 'fakhama_deleted_side_extras_v1'
 
-const BANQUET_TAG_STYLE = {
-  fontFamily: "'Reem Kufi', 'Cairo', 'Tajawal', sans-serif",
+const SIDE_EXTRA_FONT_STYLE = {
+  fontFamily: "'Aref Ruqaa', 'El Messiri', 'Cairo', sans-serif",
 }
 
 const BANQUET_TAG_CLASS =
-  'not-italic font-black tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
+  'not-italic font-bold tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
 
 function readList(key) {
   try {
@@ -878,13 +878,16 @@ export default function ItemSheet({ item, image, onClose }) {
                         </div>
 
                         <div>
-                          <div className="text-[12px] font-extrabold text-white truncate">
+                          <div
+                            style={SIDE_EXTRA_FONT_STYLE}
+                            className="text-[14px] font-bold text-white leading-snug truncate"
+                          >
                             {ex.label}
                           </div>
                           {ex.promoTag && (
                             <div
-                              style={BANQUET_TAG_STYLE}
-                              className={`mt-1 inline-block rounded border-r-2 px-1.5 py-0.5 text-[11px] leading-tight truncate max-w-full ${BANQUET_TAG_CLASS}`}
+                              style={SIDE_EXTRA_FONT_STYLE}
+                              className={`mt-1 inline-block rounded border-r-2 px-1.5 py-0.5 text-[11.5px] leading-tight truncate max-w-full ${BANQUET_TAG_CLASS}`}
                             >
                               {ex.promoTag}
                             </div>
