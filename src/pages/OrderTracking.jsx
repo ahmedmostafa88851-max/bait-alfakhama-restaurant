@@ -132,6 +132,13 @@ export default function OrderTracking() {
   const meta = statusMeta(order.status)
   const cancelled = order.status === 'ملغي'
   const stepIndex = visibleSteps.indexOf(order.status)
+  const progressPercent =
+    visibleSteps.length > 1 && stepIndex >= 0
+      ? Math.round((stepIndex / (visibleSteps.length - 1)) * 100)
+      : stepIndex === 0
+        ? 20
+        : 0
+
   const deliveryStageIndex = getDeliveryStageIndex(order.status)
   const deliveryStages = [
     {
@@ -199,7 +206,25 @@ export default function OrderTracking() {
         </div>
       ) : (
         <div className="panel p-3.5 mt-3">
-          <div className="text-[12px] font-bold text-white/55 mb-3">مراحل الطلب</div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="text-[12px] font-bold text-white/55">مراحل الطلب</div>
+            {stepIndex >= 0 && (
+              <div className="text-[11px] font-bold text-primary">
+                المرحلة {stepIndex + 1} من {visibleSteps.length} • {progressPercent}%
+              </div>
+            )}
+          </div>
+
+          {/* شريط التقدم الأفقي في أعلى الكارت */}
+          <div className="mb-3.5">
+            <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-l from-amber-300 via-[#D4A417] to-amber-500 transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+
           <div className="space-y-0">
             {visibleSteps.map((s, i) => {
               const done = stepIndex >= i
