@@ -20,6 +20,32 @@ function readLocalOrders() {
   }
 }
 
+function isPickupOrder(order) {
+  const rawType = String(
+    order?.orderType || order?.type || order?.deliveryType || '',
+  )
+    .trim()
+    .toLowerCase()
+
+  return (
+    rawType.includes('pickup') ||
+    rawType.includes('takeaway') ||
+    rawType.includes('self') ||
+    rawType.includes('استلام')
+  )
+}
+
+function isDriverStep(stepLabel) {
+  const s = String(stepLabel || '').trim().toLowerCase()
+  return (
+    s.includes('مندوب') ||
+    s.includes('توصيل') ||
+    s.includes('driver') ||
+    s.includes('courier') ||
+    s.includes('delivery')
+  )
+}
+
 export default function OrderTracking() {
   const { id } = useParams()
   const { settings } = useSettings()
@@ -53,6 +79,12 @@ export default function OrderTracking() {
   }, [data, id])
 
   const order = remoteOrder || localOrder
+
+  const visibleSteps = useMemo(() => {
+    const baseSteps = Array.isArray(STATUS_STEPS) ? STATUS_STEPS : []
+    if (!order || !isPickupOrder(order)) return baseSteps
+    return baseSteps.filter((step) => !isDriverStep(step))
+  }, [order])
 
   if (loading && !order) {
     return (
@@ -90,7 +122,7 @@ export default function OrderTracking() {
 
   const meta = statusMeta(order.status)
   const cancelled = order.status === 'ملغي'
-  const stepIndex = STATUS_STEPS.indexOf(order.status)
+  const stepIndex = visibleSteps.indexOf(order.status)
   const message = buildOrderMessage(order, settings)
   const numbers = Array.isArray(settings?.whatsapp) ? settings.whatsapp : []
 
@@ -142,7 +174,7 @@ export default function OrderTracking() {
         <div className="panel p-3.5 mt-3">
           <div className="text-[12px] font-bold text-white/55 mb-3">مراحل الطلب</div>
           <div className="space-y-0">
-            {STATUS_STEPS.map((s, i) => {
+            {visibleSteps.map((s, i) => {
               const done = stepIndex >= i
               const current = stepIndex === i
               return (
@@ -153,7 +185,7 @@ export default function OrderTracking() {
                     }`}>
                       {done ? <Check size={11} strokeWidth={3.5} /> : i + 1}
                     </span>
-                    {i < STATUS_STEPS.length - 1 && (
+                    {i < visibleSteps.length - 1 && (
                       <span className={`w-px flex-1 min-h-5 ${stepIndex > i ? 'bg-primary/60' : 'bg-white/12'}`} />
                     )}
                   </div>
