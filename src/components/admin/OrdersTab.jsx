@@ -74,11 +74,44 @@ function toIntl(phone) {
   return d
 }
 
+function isPickupOrder(order) {
+  const rawType = String(
+    order?.orderType || order?.type || order?.deliveryType || '',
+  )
+    .trim()
+    .toLowerCase()
+
+  return (
+    rawType.includes('pickup') ||
+    rawType.includes('takeaway') ||
+    rawType.includes('self') ||
+    rawType.includes('استلام')
+  )
+}
+
+function isDriverStatus(step) {
+  const key = String(step?.key || '').trim().toLowerCase()
+  const label = String(step?.label || '').trim().toLowerCase()
+  return (
+    key.includes('مندوب') ||
+    key.includes('توصيل') ||
+    key.includes('driver') ||
+    key.includes('courier') ||
+    key.includes('delivery') ||
+    label.includes('مندوب') ||
+    label.includes('توصيل') ||
+    label.includes('driver') ||
+    label.includes('courier') ||
+    label.includes('delivery')
+  )
+}
+
 function buildCustomerStatusMessage(orderObj, settings) {
   const raw = String(orderObj?.status || '').trim()
   const lower = raw.toLowerCase()
   const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميلنا العزيز'
   const orderNumber = orderObj?.orderNo || orderObj?.orderNumber || orderObj?.id || ''
+  const isPickup = isPickupOrder(orderObj)
 
   if (raw.includes('تحضير') || raw.includes('تجهيز') || lower.includes('prepar')) {
     return `مرحبًا ${customerName}، طلبك رقم ${orderNumber} قيد التحضير الآن في مطاعم بيت الفخامة.`
@@ -103,6 +136,9 @@ function buildCustomerStatusMessage(orderObj, settings) {
     lower.includes('deliver') ||
     lower.includes('done')
   ) {
+    if (isPickup) {
+      return `مرحبًا ${customerName}، تم تجهيز طلبك رقم ${orderNumber} في مطاعم بيت الفخامة وهو جاهز الآن، يمكنك التفضل باستلامه في أي وقت، ونسعد بخدمتك دائماً.`
+    }
     return `مرحبًا ${customerName}، تم تسليم طلبك رقم ${orderNumber} بنجاح، نسعد بخدمتك دائماً في مطاعم بيت الفخامة.`
   }
 
@@ -265,6 +301,10 @@ export default function OrdersTab({ settings }) {
           const rowKey = orderKey(o)
           const meta = statusMeta(o.status)
           const isOpen = !!expanded[rowKey]
+          const orderStatusButtons = isPickupOrder(o)
+            ? STATUSES.filter((s) => !isDriverStatus(s))
+            : STATUSES
+
           return (
             <div key={rowKey} className="panel overflow-hidden">
               <button
@@ -354,7 +394,7 @@ export default function OrdersTab({ settings }) {
                   <div>
                     <div className="text-[11px] font-bold text-white/45 mb-1.5">تحديث الحالة</div>
                     <div className="flex flex-wrap gap-1.5">
-                      {STATUSES.map((s) => (
+                      {orderStatusButtons.map((s) => (
                         <button
                           key={s.key}
                           disabled={o.status === s.key || busyId === rowKey}
