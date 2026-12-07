@@ -46,6 +46,16 @@ function isDriverStep(stepLabel) {
   )
 }
 
+function getStepEmoji(stepLabel) {
+  const s = String(stepLabel || '').trim().toLowerCase()
+  if (s.includes('جديد')) return '🆕'
+  if (s.includes('مقبول')) return '✅'
+  if (s.includes('تحضير')) return '👨‍🍳'
+  if (s.includes('مندوب') || s.includes('توصيل')) return '🛺'
+  if (s.includes('مكتمل')) return '🎉'
+  return '📌'
+}
+
 function getDeliveryStageIndex(status) {
   const s = String(status || '').trim()
   if (s === 'مكتمل') return 2
@@ -142,16 +152,19 @@ export default function OrderTracking() {
   const deliveryStageIndex = getDeliveryStageIndex(order.status)
   const deliveryStages = [
     {
+      emoji: '📦',
       title: 'تجهيز الطلب للمندوب',
       activeHint: 'جاري تجهيز الطلب وتسليمه للمندوب',
       doneHint: 'تم تجهيز الطلب للمندوب',
     },
     {
+      emoji: '🛺',
       title: 'خروج المندوب في الطريق إليك',
       activeHint: 'المندوب في الطريق إليك الآن',
       doneHint: 'خرج المندوب بالطلب',
     },
     {
+      emoji: '🤝',
       title: 'وصول المندوب وتسليم الطلب',
       activeHint: 'تم تسليم الطلب بنجاح',
       doneHint: 'تم تسليم الطلب',
@@ -225,25 +238,64 @@ export default function OrderTracking() {
             </div>
           </div>
 
-          <div className="space-y-0">
+          {/* مراحل الطلب تحت الشريط مع تمييز واضح للمرحلة الحالية */}
+          <div className="space-y-1.5">
             {visibleSteps.map((s, i) => {
               const done = stepIndex >= i
               const current = stepIndex === i
+              const passed = stepIndex > i
+              const emoji = getStepEmoji(s)
               return (
-                <div key={s} className="flex gap-2.5">
-                  <div className="flex flex-col items-center">
-                    <span className={`h-5 w-5 rounded-full grid place-items-center border text-[10px] font-extrabold ${
-                      done ? 'border-primary bg-primary text-[#1a1407]' : 'border-white/20 text-white/35'
-                    }`}>
+                <div
+                  key={s}
+                  className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 border transition-all duration-300 ${
+                    current
+                      ? 'border-amber-400/70 bg-amber-400/15 shadow-[0_0_18px_rgba(212,164,23,0.16)]'
+                      : passed
+                        ? 'border-emerald-400/20 bg-emerald-400/[0.04]'
+                        : 'border-white/[0.06] bg-white/[0.015]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[15px] leading-none" aria-hidden="true">
+                      {emoji}
+                    </span>
+                    <span
+                      className={`h-5 w-5 rounded-full grid place-items-center border text-[10px] font-extrabold transition-all duration-300 ${
+                        current
+                          ? 'border-amber-300 bg-amber-400 text-[#1a1407] scale-105'
+                          : done
+                            ? 'border-emerald-400/70 bg-emerald-400/20 text-emerald-300'
+                            : 'border-white/20 text-white/35'
+                      }`}
+                    >
                       {done ? <Check size={11} strokeWidth={3.5} /> : i + 1}
                     </span>
-                    {i < visibleSteps.length - 1 && (
-                      <span className={`w-px flex-1 min-h-5 ${stepIndex > i ? 'bg-primary/60' : 'bg-white/12'}`} />
-                    )}
                   </div>
-                  <div className={`pb-3 ${current ? 'text-primary' : done ? 'text-white/75' : 'text-white/30'}`}>
-                    <div className="text-[13px] font-bold leading-tight">{s}</div>
-                    {current && <div className="text-[10.5px] text-white/40 mt-0.5">الحالة الحالية</div>}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[13px] font-bold leading-tight transition-colors ${
+                          current
+                            ? 'text-amber-300'
+                            : passed
+                              ? 'text-white/85'
+                              : 'text-white/35'
+                        }`}
+                      >
+                        {s}
+                      </span>
+                      {current && (
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400/25 text-amber-200 border border-amber-300/40 shrink-0">
+                          المرحلة الحالية
+                        </span>
+                      )}
+                      {passed && (
+                        <span className="text-[10px] font-bold text-emerald-300/80 shrink-0">
+                          مكتملة
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               )
@@ -251,9 +303,9 @@ export default function OrderTracking() {
           </div>
 
           {isDeliveryOrder && (
-            <div className="mt-2 pt-3 border-t border-white/10">
+            <div className="mt-3 pt-3 border-t border-white/10">
               <div className="flex items-center gap-1.5 text-[12px] font-bold text-primary mb-2.5">
-                <Truck size={14} /> مراحل التسليم والتوصيل
+                <Truck size={14} /> مراحل التسليم والتوصيل 🛺
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {deliveryStages.map((stage, idx) => {
@@ -271,8 +323,8 @@ export default function OrderTracking() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1 mb-1">
-                        <span className="text-[10px] font-extrabold">
-                          {idx + 1}. {stageDone ? <Check size={11} className="inline text-emerald-300" /> : '•'}
+                        <span className="text-[12px] leading-none" aria-hidden="true">
+                          {stage.emoji}
                         </span>
                         {stageCurrent && (
                           <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full bg-primary/20 text-primary">
