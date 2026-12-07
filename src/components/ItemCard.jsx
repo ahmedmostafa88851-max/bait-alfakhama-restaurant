@@ -63,7 +63,7 @@ export default function ItemCard({ item, image }) {
           isWide ? 'flex-row items-stretch' : 'flex-col'
         } ${
           isUnavailable
-            ? 'opacity-75 cursor-not-allowed border-primary/25'
+            ? 'opacity-80 cursor-not-allowed border-primary/35'
             : 'border-white/10 hover:border-primary/45 active:scale-[0.99]'
         }`}
       >
@@ -86,7 +86,7 @@ export default function ItemCard({ item, image }) {
                 onAllFailed={() => setExhausted(true)}
                 className={`h-full w-full ${FIT[sizeKey]} object-center transition-transform duration-500 opacity-100 ${
                   isUnavailable
-                    ? 'grayscale-[30%] brightness-[0.7]'
+                    ? 'grayscale-[35%] brightness-[0.68]'
                     : 'brightness-[1.08] saturate-[1.08] group-hover:scale-[1.05]'
                 }`}
               />
@@ -100,8 +100,8 @@ export default function ItemCard({ item, image }) {
           )}
 
           {isUnavailable && (
-            <div className="absolute inset-0 bg-black/50 flex items-center justify-center p-2">
-              <span className="rounded-full border border-primary/75 bg-[#12100a]/95 px-2.5 py-1 text-[10.5px] font-extrabold text-primary shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
+            <div className="absolute inset-0 bg-black/55 flex items-center justify-center p-2">
+              <span className="rounded-xl border border-primary/80 bg-[#141109]/95 px-3 py-1 text-[11px] font-extrabold text-primary shadow-[0_6px_18px_rgba(0,0,0,0.9)]">
                 غير متاح حالياً
               </span>
             </div>
@@ -122,7 +122,7 @@ export default function ItemCard({ item, image }) {
             <span
               className={`font-bold leading-snug ${
                 isWide ? 'text-[14.5px]' : 'text-[13.5px]'
-              } ${isUnavailable ? 'text-white/75' : 'text-white'}`}
+              } ${isUnavailable ? 'text-white/70' : 'text-white'}`}
             >
               {item.name}
             </span>
@@ -145,7 +145,7 @@ export default function ItemCard({ item, image }) {
             <span
               className={`shrink-0 h-7 w-7 grid place-items-center rounded-lg border ${
                 isUnavailable
-                  ? 'bg-white/[0.04] border-white/15 text-white/35'
+                  ? 'bg-white/[0.04] border-white/15 text-white/30'
                   : 'bg-primary/15 border-primary/40 text-primary'
               }`}
             >
