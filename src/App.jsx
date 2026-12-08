@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
-import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { HashRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
 import { CartProvider, useCart } from './hooks/useCart'
 import { useSettings } from './hooks/useSite'
+import { auth } from './lib/auth'
 import { money, BRAND } from './constants'
 import Header from './components/Header'
 import BottomNav from './components/BottomNav'
@@ -14,6 +15,25 @@ import MyOrdersPage from './pages/MyOrders'
 import BookingPage from './pages/Booking'
 import AdminPage from './pages/Admin'
 
+function useIsAppOwner() {
+  const [isOwner, setIsOwner] = useState(() => {
+    try { return Boolean(auth.isAppOwner?.()) } catch { return false }
+  })
+
+  useEffect(() => {
+    const sync = () => {
+      try { setIsOwner(Boolean(auth.isAppOwner?.())) } catch { setIsOwner(false) }
+    }
+    sync()
+    const unsub = auth.onAuthChange?.(() => sync())
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [])
+
+  return isOwner
+}
+
 function ScrollReset({ scrollRef }) {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -23,7 +43,7 @@ function ScrollReset({ scrollRef }) {
   return null
 }
 
-function SideNav() {
+function SideNav({ isOwner }) {
   const { count, subtotal } = useCart()
   const { settings } = useSettings()
   const { pathname } = useLocation()
@@ -34,7 +54,7 @@ function SideNav() {
     { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
     { to: '/orders', label: 'طلباتي', icon: ReceiptText },
     { to: '/booking', label: 'البوفيهات والسفر الملكية', icon: Sparkles },
-    { to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck },
+    ...(isOwner ? [{ to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck }] : []),
   ]
 
   const addressText = settings?.address || BRAND?.address || ''
@@ -117,6 +137,7 @@ function SideNav() {
 function Shell() {
   const scrollRef = useRef(null)
   const { settings } = useSettings()
+  const isOwner = useIsAppOwner()
 
   useEffect(() => {
     document.documentElement.lang = 'ar'
@@ -128,7 +149,7 @@ function Shell() {
     <div className="h-full flex flex-col bg-[#08080a] text-[#f3ecdd]">
       <Header />
       <div className="flex-1 min-h-0 flex">
-        <SideNav />
+        <SideNav isOwner={isOwner} />
         <main ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto">
           <ScrollReset scrollRef={scrollRef} />
           <Routes>
@@ -138,7 +159,7 @@ function Shell() {
             <Route path="/order/:id" element={<OrderTrackingPage />} />
             <Route path="/orders" element={<MyOrdersPage />} />
             <Route path="/booking" element={<BookingPage />} />
-            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin" element={isOwner ? <AdminPage /> : <Navigate to="/" replace />} />
             <Route path="*" element={<HomePage />} />
           </Routes>
         </main>
