@@ -64,14 +64,14 @@ export default function PromoSlider({ banners }) {
   }
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[#0e0e12] h-[232px] md:h-[300px] shadow-[0_24px_60px_-38px_rgba(212,164,23,0.7)] touch-pan-y">
+    <div className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[#0e0e12] h-[232px] md:h-[300px] shadow-[0_24px_60px_-38px_rgba(212,164,23,0.7)]">
       {slides.map((b, i) => {
         const cleanImage = typeof b?.image === 'string' ? b.image.trim() : ''
         const { style: scrimStyle } = textScrim(b)
         return (
           <div
             key={b.id || i}
-            className={`absolute inset-0 transition-opacity duration-700 ${i === index ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            className={`absolute inset-0 transition-opacity duration-500 ${i === index ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
           >
             <div className="absolute inset-0 bg-gradient-to-br from-[#23200f] via-[#141319] to-[#0b0b0e]">
               {cleanImage && (
@@ -109,7 +109,7 @@ export default function PromoSlider({ banners }) {
             <button
               type="button"
               onClick={() => go(-1)}
-              className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
+              className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85"
               aria-label="السابق"
             >
               <ChevronRight size={16} />
@@ -117,7 +117,7 @@ export default function PromoSlider({ banners }) {
             <button
               type="button"
               onClick={() => go(1)}
-              className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
+              className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85"
               aria-label="التالي"
             >
               <ChevronLeft size={16} />
