@@ -119,36 +119,21 @@ export default function Home() {
   const [active, setActive] = useState(CATEGORIES[0].key)
   const barRef = useRef(null)
   const rootRef = useRef(null)
-
-  const [scroller, setScroller] = useState(null)
+  const stickyRef = useRef(null)
   const [showTop, setShowTop] = useState(false)
 
-  const stickyRef = useRef(null)
-
   useEffect(() => {
-    const el = rootRef.current
-    if (!el) return
-    let p = el.parentElement
-    while (p && p !== document.body) {
-      const s = getComputedStyle(p)
-      if (/(auto|scroll|overlay)/.test(s.overflowY)) break
-      p = p.parentElement
-    }
-    const sc = p && p !== document.body ? p : null
-    setScroller(sc)
-    const target = sc || window
     const onScroll = () => {
-      const y = sc ? sc.scrollTop : window.scrollY
+      const y = window.scrollY || document.documentElement.scrollTop || 0
       setShowTop(y > 320)
     }
     onScroll()
-    target.addEventListener('scroll', onScroll, { passive: true })
-    return () => target.removeEventListener('scroll', onScroll)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const scrollToTop = () => {
-    const target = scroller || window
-    target.scrollTo({ top: 0, behavior: 'auto' })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   const scrollToCat = (key) => {
@@ -156,7 +141,11 @@ export default function Home() {
       const el = document.getElementById(`cat-${key}`)
       if (!el) return
       setActive(key)
-      el.scrollIntoView({ behavior: 'auto', block: 'start' })
+      const barH = (stickyRef.current?.getBoundingClientRect().height || 56) + 12
+      const rect = el.getBoundingClientRect()
+      const currentY = window.scrollY || document.documentElement.scrollTop || 0
+      const targetY = Math.max(0, Math.round(currentY + rect.top - barH))
+      window.scrollTo({ top: targetY, behavior: 'auto' })
     }
     if (cleanQuery) {
       setQuery('')
@@ -179,7 +168,7 @@ export default function Home() {
     const onJump = (e) => { if (e?.detail) scrollToCat(e.detail) }
     window.addEventListener('fakhama-jump-cat', onJump)
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
-  }, [scroller, cleanQuery])
+  }, [cleanQuery])
 
   const matchesSearch = (m) => {
     if (!cleanQuery) return true
@@ -522,4 +511,4 @@ export default function Home() {
       </footer>
     </div>
   )
-        }
+}
