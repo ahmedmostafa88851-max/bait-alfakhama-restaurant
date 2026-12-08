@@ -125,7 +125,6 @@ export default function Home() {
 
   const stickyRef = useRef(null)
   const lockRef = useRef(0)
-  const fixTimer = useRef(null)
 
   useEffect(() => {
     const el = rootRef.current
@@ -150,14 +149,14 @@ export default function Home() {
 
   const scrollToTop = () => {
     const target = scroller || window
-    target.scrollTo({ top: 0, behavior: 'smooth' })
+    target.scrollTo({ top: 0, behavior: 'auto' })
   }
 
-  const jumpToCat = (key, smooth = true) => {
+  const jumpToCat = (key, smooth = false) => {
     const el = document.getElementById(`cat-${key}`)
     if (!el) return
     const sc = scroller
-    const barH = (stickyRef.current?.getBoundingClientRect().height || 54) + 10
+    const barH = (stickyRef.current?.getBoundingClientRect().height || 56) + 12
     const viewTop = sc ? sc.getBoundingClientRect().top : 0
     const base = sc ? sc.scrollTop : window.scrollY
     const top = Math.max(0, Math.round(base + el.getBoundingClientRect().top - viewTop - barH))
@@ -172,22 +171,16 @@ export default function Home() {
       setTimeout(() => {
         if (!document.getElementById(`cat-${key}`)) return
         setActive(key)
-        jumpToCat(key, true)
-      }, 60)
+        lockRef.current = Date.now() + 500
+        jumpToCat(key, false)
+      }, 40)
       return
     }
     if (!document.getElementById(`cat-${key}`)) return
     setActive(key)
-    lockRef.current = Date.now() + 820
-    jumpToCat(key, true)
-    clearTimeout(fixTimer.current)
-    fixTimer.current = setTimeout(() => {
-      jumpToCat(key, false)
-      lockRef.current = Date.now() + 240
-    }, 720)
+    lockRef.current = Date.now() + 500
+    jumpToCat(key, false)
   }
-
-  useEffect(() => () => clearTimeout(fixTimer.current), [])
 
   useEffect(() => {
     const onJump = (e) => { if (e?.detail) scrollToCat(e.detail) }
@@ -310,14 +303,14 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => scrollToCat('chicken')}
-                className="btn-gold flex-1 py-3 text-[14px] active:scale-[0.98] transition-transform"
+                className="btn-gold flex-1 py-3 text-[14px] active:scale-[0.98]"
               >
                 تصفح المنيو
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/booking?type=buffet')}
-                className="btn-ghost flex-1 py-3 text-[14px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/70 active:scale-[0.98] transition-transform"
+                className="btn-ghost flex-1 py-3 text-[14px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/70 active:scale-[0.98]"
               >
                 <Sparkles size={15} /> بوفيه وسفر ملكية
               </button>
@@ -345,10 +338,10 @@ export default function Home() {
                   data-cat={c.key}
                   onClick={() => scrollToCat(c.key)}
                   aria-current={isActive ? 'true' : undefined}
-                  className={`shrink-0 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-bold whitespace-nowrap transition-colors duration-150 ${
+                  className={`shrink-0 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-bold whitespace-nowrap ${
                     isActive
                       ? 'bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] text-[#17130a] ring-1 ring-[#f8e7b0]/60 shadow-[0_8px_22px_-10px_rgba(212,164,23,0.95)]'
-                      : 'border border-white/12 bg-white/[0.045] text-white/70 hover:text-primary hover:border-primary/45 hover:bg-primary/10'
+                      : 'border border-white/12 bg-[#141418] text-white/75 hover:text-primary hover:border-primary/45'
                   }`}
                 >
                   <Icon size={14} strokeWidth={2.5} />
@@ -364,7 +357,7 @@ export default function Home() {
       </div>
 
       {/* بحث سريع داخل المنيو */}
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-4 flex items-center gap-2">
         <div className="relative flex-1">
           <Search size={15} className="absolute top-1/2 -translate-y-1/2 right-3 text-primary/70 pointer-events-none" />
           <input
@@ -419,7 +412,7 @@ export default function Home() {
         if (!items.length) return null
         const Icon = ICONS[c.icon] || Drumstick
         return (
-          <section key={c.key} id={`cat-${c.key}`} className="mt-10 md:mt-14 scroll-mt-[68px]">
+          <section key={c.key} id={`cat-${c.key}`} className="mt-10 md:mt-14 scroll-mt-[72px]">
             <div className="flex items-center gap-2 mb-3">
               <span className="h-9 w-9 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
                 <Icon size={17} />
@@ -465,7 +458,7 @@ export default function Home() {
           type="button"
           onClick={scrollToTop}
           aria-label="العودة إلى الأعلى"
-          className="fixed left-4 md:left-6 bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] md:bottom-8 z-30 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10]/92 text-primary backdrop-blur-md shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] transition-transform active:scale-95 hover:border-primary/70 hover:bg-primary/12"
+          className="fixed left-4 md:left-6 bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] md:bottom-8 z-30 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10] text-primary shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] active:scale-95 hover:border-primary/70"
         >
           <ArrowUp size={20} strokeWidth={2.6} />
         </button>,
@@ -546,4 +539,4 @@ export default function Home() {
       </footer>
     </div>
   )
-                }
+    }
