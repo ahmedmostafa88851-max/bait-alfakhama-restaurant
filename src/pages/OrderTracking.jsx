@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import { createClient } from '@supabase/supabase-js'
 import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy, Truck } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
 import { share } from '../lib/share'
@@ -9,6 +10,12 @@ import {
 import { useSettings } from '../hooks/useSite'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
+const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+
+const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+})
 
 function readLocalOrders() {
   try {
@@ -56,47 +63,136 @@ function getStepEmoji(stepLabel) {
   return '📌'
 }
 
+function mapDeliveryStatusToArabic(rawStatus) {
+  const s = String(rawStatus || '').trim().toLowerCase()
+  if (!s) return ''
+  if (s === 'delivered' || s === 'مكتمل' || s === 'تم التسليم') return 'مكتمل'
+  if (s === 'picked' || s === 'on_the_way' || s === 'مع المندوب' || s === 'في الطريق') return 'مع المندوب'
+  if (s === 'accepted' || s === 'مقبول' || s === 'قيد التحضير') return 'قيد التحضير'
+  if (s === 'assigned' || s === 'جديد') return 'جديد'
+  if (s === 'cancelled' || s === 'canceled' || s === 'ملغي') return 'ملغي'
+  return rawStatus
+}
+
 function getDeliveryStageIndex(status) {
-  const s = String(status || '').trim()
-  if (s === 'مكتمل') return 2
-  if (s === 'مع المندوب') return 1
-  if (s === 'مقبول' || s === 'قيد التحضير') return 0
+  const mapped = mapDeliveryStatusToArabic(status)
+  const raw = String(status || '').trim().toLowerCase()
+  if (mapped === 'مكتمل' || raw === 'delivered') return 2
+  if (mapped === 'مع المندوب' || raw === 'picked' || raw === 'on_the_way') return 1
+  if (mapped === 'قيد التحضير' || mapped === 'مقبول' || raw === 'accepted' || raw === 'assigned') return 0
   return -1
+}
+
+function matchesOrderId(row, targetId) {
+  if (!row || !targetId) return false
+  const cleanTarget = String(targetId).trim()
+  const cleanDigits = cleanTarget.replace(/^#?BF-?/i, '')
+  const candidates = [
+    row.id,
+    row.orderNo,
+    row.orderNumber,
+    row.code,
+    String(row.code || '').replace(/^#?BF-?/i, ''),
+  ]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim())
+
+  return candidates.includes(cleanTarget) || (cleanDigits && candidates.includes(cleanDigits))
 }
 
 export default function OrderTracking() {
   const { id } = useParams()
   const { settings } = useSettings()
   const { data, loading } = useLiveShared('orders', { limit: 200 })
+  const [deliveryRow, setDeliveryRow] = useState(null)
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!id) return undefined
+    let alive = true
+    const cleanId = String(id).trim()
+    const cleanDigits = cleanId.replace(/^#?BF-?/i, '')
+
+    const fetchDeliveryOrder = async () => {
+      try {
+        const { data: rows } = await deliverySupabase
+          .from('orders')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100)
+
+        if (!alive || !Array.isArray(rows)) return
+        const found = rows.find((r) => matchesOrderId(r, cleanId) || (cleanDigits && matchesOrderId(r, cleanDigits)))
+        setDeliveryRow(found || null)
+      } catch {
+        // تجاهل خطأ الشبكة المؤقت
+      }
+    }
+
+    fetchDeliveryOrder()
+
+    const channel = deliverySupabase
+      .channel(`order-tracking-${cleanId}-${Date.now()}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders' },
+        (payload) => {
+          const candidate = payload?.new || payload?.old
+          if (!candidate) return
+          if (matchesOrderId(candidate, cleanId) || (cleanDigits && matchesOrderId(candidate, cleanDigits))) {
+            if (alive) {
+              if (payload.eventType === 'DELETE') setDeliveryRow(null)
+              else setDeliveryRow((prev) => ({ ...(prev || {}), ...candidate }))
+            }
+          }
+        },
+      )
+      .subscribe()
+
+    return () => {
+      alive = false
+      try {
+        deliverySupabase.removeChannel(channel)
+      } catch {
+        // تجاهل
+      }
+    }
+  }, [id])
 
   const localOrder = useMemo(() => {
     const list = readLocalOrders()
-    return (
-      list.find(
-        (o) =>
-          o &&
-          (String(o.id) === String(id) ||
-            String(o.orderNo) === String(id) ||
-            String(o.orderNumber) === String(id)),
-      ) || null
-    )
+    return list.find((o) => matchesOrderId(o, id)) || null
   }, [id])
 
   const remoteOrder = useMemo(() => {
     const list = Array.isArray(data) ? data : []
-    return (
-      list.find(
-        (o) =>
-          o &&
-          (String(o.id) === String(id) ||
-            String(o.orderNo) === String(id) ||
-            String(o.orderNumber) === String(id)),
-      ) || null
-    )
+    return list.find((o) => matchesOrderId(o, id)) || null
   }, [data, id])
 
-  const order = remoteOrder || localOrder
+  const order = useMemo(() => {
+    const base = remoteOrder || localOrder
+    if (!base && !deliveryRow) return null
+
+    const mappedStatus = deliveryRow?.status
+      ? mapDeliveryStatusToArabic(deliveryRow.status)
+      : (base?.status || 'جديد')
+
+    const courierName = deliveryRow?.courier_name || deliveryRow?.courierName || base?.courierName || ''
+
+    return {
+      ...(base || {}),
+      id: base?.id || deliveryRow?.id || id,
+      orderNo: base?.orderNo || base?.orderNumber || String(deliveryRow?.code || '').replace(/^#?BF-?/i, '') || id,
+      status: mappedStatus,
+      deliveryStatus: deliveryRow?.status || base?.deliveryStatus || '',
+      courierName,
+      customerName: base?.customerName || base?.customer?.name || deliveryRow?.customer || '',
+      customerPhone: base?.customerPhone || base?.customer?.phone || deliveryRow?.phone || '',
+      addressLine: base?.addressLine || deliveryRow?.area || '',
+      total: base?.total ?? base?.totalAmount ?? Number(deliveryRow?.amount) ?? 0,
+      createdAt: base?.createdAt || deliveryRow?.created_at || '',
+    }
+  }, [remoteOrder, localOrder, deliveryRow, id])
 
   const visibleSteps = useMemo(() => {
     const baseSteps = Array.isArray(STATUS_STEPS) ? STATUS_STEPS : []
@@ -149,7 +245,7 @@ export default function OrderTracking() {
         ? 20
         : 0
 
-  const deliveryStageIndex = getDeliveryStageIndex(order.status)
+  const deliveryStageIndex = getDeliveryStageIndex(order.deliveryStatus || order.status)
   const deliveryStages = [
     {
       emoji: '📦',
@@ -209,6 +305,11 @@ export default function OrderTracking() {
           <span className={`inline-flex items-center gap-1.5 mt-2 rounded-full border px-3 py-1 text-[12px] font-bold ${meta.chip}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} /> {meta.label}
           </span>
+          {order.courierName && (
+            <div className="mt-2 text-[11.5px] font-bold text-primary">
+              المندوب المسؤول: {order.courierName}
+            </div>
+          )}
         </div>
       </div>
 
