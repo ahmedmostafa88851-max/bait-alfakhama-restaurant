@@ -254,7 +254,6 @@ export function sortMenu(rows) {
 export function useMenu() {
   const { data, loading, refetch } = useLiveShared('menu')
   const liveRows = useMemo(() => normalizeList(data), [data])
-  // تحميل /data/menu.json دائماً لضمان عدم ضياع أي قسم في حال كانت بيانات السيرفر جزئية
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', true)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localMenu, KEYS.deletedMenu)
 
@@ -381,4 +380,4 @@ export function findCoupon(coupons, code) {
       (c) => c && c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
     ) || null
   )
-}
+            }
