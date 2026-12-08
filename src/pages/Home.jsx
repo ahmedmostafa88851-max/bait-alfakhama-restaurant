@@ -19,6 +19,8 @@ const ICONS = {
   salad: Salad, cake: CakeSlice, cup: CupSoda,
 }
 
+const DEFAULT_HERO_FACADE = '/hero-facade.png'
+
 function normalizeAssetPath(val) {
   if (!val || typeof val !== 'string') return ''
   return val.trim()
@@ -50,7 +52,7 @@ export default function Home() {
   const cleanQuery = query.trim().toLowerCase()
 
   const coverRaw = Number(settings?.coverOpacity)
-  const coverOpacity = Number.isFinite(coverRaw) ? Math.min(100, Math.max(0, coverRaw)) : 32
+  const coverOpacity = Number.isFinite(coverRaw) ? Math.min(100, Math.max(0, coverRaw)) : 38
   const covA = coverOpacity / 100
   const coverGradient = settings?.coverGradient !== false
   const coverPos =
@@ -58,13 +60,14 @@ export default function Home() {
       : settings?.coverPosition === 'bottom' ? 'center bottom'
         : 'center center'
   const coverScrim = coverGradient
-    ? `linear-gradient(180deg, rgba(8,8,10,0) 0%, rgba(8,8,10,${(covA * 0.03).toFixed(3)}) 15%, rgba(8,8,10,${(covA * 0.18).toFixed(3)}) 35%, rgba(8,8,10,${(covA * 0.45).toFixed(3)}) 60%, rgba(8,8,10,${(covA * 0.75).toFixed(3)}) 82%, rgba(8,8,10,${covA.toFixed(3)}) 100%)`
-    : `linear-gradient(to top, rgba(8,8,10,${(0.22 + covA * 0.72).toFixed(3)}) 0%, rgba(8,8,10,${(0.08 + covA * 0.30).toFixed(3)}) 52%, rgba(8,8,10,${(covA * 0.14).toFixed(3)}) 100%)`
+    ? `linear-gradient(180deg, rgba(8,8,10,0.08) 0%, rgba(8,8,10,${(covA * 0.14).toFixed(3)}) 22%, rgba(8,8,10,${(covA * 0.35).toFixed(3)}) 48%, rgba(8,8,10,${(covA * 0.65).toFixed(3)}) 74%, rgba(8,8,10,${Math.max(0.72, covA).toFixed(3)}) 100%)`
+    : `linear-gradient(to top, rgba(8,8,10,${(0.35 + covA * 0.62).toFixed(3)}) 0%, rgba(8,8,10,${(0.16 + covA * 0.30).toFixed(3)}) 55%, rgba(8,8,10,${(covA * 0.18).toFixed(3)}) 100%)`
   const nameCardBg = coverGradient
-    ? `linear-gradient(180deg, rgba(8,8,10,${(0.30 + covA * 0.10).toFixed(3)}) 0%, rgba(8,8,10,${(0.58 + covA * 0.22).toFixed(3)}) 100%)`
-    : `linear-gradient(180deg, rgba(8,8,10,${(0.06 + covA * 0.22).toFixed(3)}) 0%, rgba(8,8,10,${(0.16 + covA * 0.34).toFixed(3)}) 100%)`
+    ? `linear-gradient(180deg, rgba(8,8,10,${(0.36 + covA * 0.12).toFixed(3)}) 0%, rgba(8,8,10,${(0.64 + covA * 0.22).toFixed(3)}) 100%)`
+    : `linear-gradient(180deg, rgba(8,8,10,${(0.18 + covA * 0.22).toFixed(3)}) 0%, rgba(8,8,10,${(0.28 + covA * 0.32).toFixed(3)}) 100%)`
 
-  const coverUrl = normalizeAssetPath(settings?.coverImage)
+  const coverUrl = normalizeAssetPath(settings?.coverImage) || DEFAULT_HERO_FACADE
+  const buffetBannerUrl = normalizeAssetPath(settings?.buffetBannerImage) || DEFAULT_HERO_FACADE
   const logoUrl = normalizeAssetPath(customLogo(settings) || settings?.logo)
 
   const [active, setActive] = useState(CATEGORIES[0].key)
@@ -152,13 +155,13 @@ export default function Home() {
     >
 
       {/* البطاقة الرئيسية */}
-      <section className="relative isolate overflow-hidden rounded-3xl border border-primary/25 bg-[#0d0d10] px-3 py-5 md:px-8 md:py-8 rise">
+      <section className="relative isolate overflow-hidden rounded-3xl border border-primary/30 bg-[#0d0d10] px-3 py-5 md:px-8 md:py-8 rise shadow-[0_24px_65px_-30px_rgba(212,164,23,0.28)]">
         {coverUrl ? (
           <>
             <SmartImage
               src={coverUrl}
-              alt=""
-              className="absolute inset-0 z-0 h-full w-full object-cover brightness-[1.12] saturate-[1.08]"
+              alt={settings?.restaurantName || BRAND.name}
+              className="absolute inset-0 z-0 h-full w-full object-cover brightness-[1.08] saturate-[1.08]"
               style={{ objectPosition: coverPos }}
             />
             <div className="absolute inset-0 z-[1] pointer-events-none" style={{ background: coverScrim }} />
@@ -169,7 +172,7 @@ export default function Home() {
         <div className="absolute -top-16 right-1/2 z-[1] translate-x-1/2 h-48 w-48 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
 
         <div
-          className="relative z-[2] mx-auto w-full max-w-xl rounded-3xl border border-primary/20 px-4 py-5 md:px-6 md:py-7 shadow-[0_24px_60px_-42px_rgba(0,0,0,0.95)]"
+          className="relative z-[2] mx-auto w-full max-w-xl rounded-3xl border border-primary/25 px-4 py-5 md:px-6 md:py-7 backdrop-blur-[2px] shadow-[0_24px_60px_-42px_rgba(0,0,0,0.95)]"
           style={{ background: coverUrl ? nameCardBg : 'rgba(8,8,10,0.55)' }}
         >
           <div className="flex flex-col items-center text-center">
@@ -185,7 +188,7 @@ export default function Home() {
             <h1 className="font-display gold-text text-[28px] md:text-5xl mt-2.5 leading-tight drop-shadow-[0_4px_18px_rgba(0,0,0,0.98)]">
               {settings?.restaurantName || BRAND.name}
             </h1>
-            <p className="text-[12px] md:text-sm text-white/75 mt-1 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
+            <p className="text-[12px] md:text-sm text-white/80 mt-1 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
               {settings?.tagline || BRAND.tagline}
             </p>
 
@@ -198,10 +201,10 @@ export default function Home() {
                 <span className={`h-1.5 w-1.5 rounded-full ${open ? 'bg-emerald-400 pulse-dot' : 'bg-rose-400'}`} />
                 {open ? 'مفتوح الآن لاستقبال الطلبات' : 'مغلق حاليًا'}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] text-white/70">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] text-white/75">
                 <Bike size={12} /> توصيل {settings?.deliveryTime}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] text-white/70">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 text-[11px] text-white/75">
                 <Wallet size={12} /> دفع عند الاستلام
               </span>
             </div>
@@ -223,7 +226,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => navigate('/booking?type=buffet')}
-                className="btn-ghost flex-1 py-3 text-[14px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/70 active:scale-[0.98]"
+                className="btn-ghost flex-1 py-3 text-[14px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/75 border-primary/35 text-amber-300 active:scale-[0.98]"
               >
                 <Sparkles size={15} /> بوفيه وسفر ملكية
               </button>
@@ -236,6 +239,46 @@ export default function Home() {
       <div className="mt-3 md:mt-5">
         <PromoSlider banners={banners} />
       </div>
+
+      {/* قسم البوفيهات والمناسبات */}
+      <section className="mt-3 md:mt-5 relative overflow-hidden rounded-3xl border border-primary/25 bg-[#101014] shadow-[0_18px_45px_-28px_rgba(212,164,23,0.3)]">
+        <div className="relative min-h-[168px] md:min-h-[190px] w-full flex items-center">
+          <SmartImage
+            src={buffetBannerUrl}
+            alt="بوفيهات ومناسبات بيت الفخامة"
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-45"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(10,10,14,0.88) 0%, rgba(10,10,14,0.78) 55%, rgba(10,10,14,0.95) 100%)',
+            }}
+          />
+          <div className="relative z-10 w-full px-4 py-4 md:px-7 md:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/12 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                <Sparkles size={12} /> ولائم • أعراس • ضيافة شركات
+              </span>
+              <h2 className="font-display gold-text text-xl md:text-2xl leading-snug">
+                بوفيهات ومناسبات بيت الفخامة
+              </h2>
+              <p className="text-[12.5px] md:text-[13.5px] text-white/75 leading-relaxed">
+                بوفيهات مفتوحة وسفر ملكية متكاملة بإعداد طازج وتقديم راقٍ يشرّف ضيوفك.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate('/booking?type=buffet')}
+              className="btn-gold shrink-0 px-5 py-3 text-[13px] md:text-[14px] font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-[0.98]"
+            >
+              <Sparkles size={15} />
+              احجز بوفيهك الآن
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* شريط الأقسام */}
       <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
@@ -463,4 +506,4 @@ export default function Home() {
       </footer>
     </div>
   )
-        }
+}
