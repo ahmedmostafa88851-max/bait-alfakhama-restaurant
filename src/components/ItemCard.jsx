@@ -59,12 +59,12 @@ export default function ItemCard({ item, image }) {
             ? `${item.name}${isUnavailable ? ' - غير متاح حالياً' : ''}`
             : 'عرض تفاصيل الصنف'
         }
-        className={`group panel !bg-black border overflow-hidden text-right flex transition-colors ${size.span} ${
+        className={`group panel !bg-black border overflow-hidden text-right flex touch-pan-y transition-colors ${size.span} ${
           isWide ? 'flex-row items-stretch' : 'flex-col'
         } ${
           isUnavailable
             ? 'opacity-80 cursor-not-allowed border-primary/35'
-            : 'border-white/10 hover:border-primary/45 active:scale-[0.99]'
+            : 'border-white/10 hover:border-primary/45'
         }`}
       >
         <div
@@ -75,7 +75,7 @@ export default function ItemCard({ item, image }) {
           {showImage && (
             <>
               {!loaded && (
-                <div className="absolute inset-0 bg-black animate-pulse" />
+                <div className="absolute inset-0 bg-black" />
               )}
               <SmartImage
                 src={cleanImage}
