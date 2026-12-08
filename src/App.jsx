@@ -190,12 +190,12 @@ function Shell() {
   }, [settings?.restaurantName])
 
   return (
-    <div id="app-shell" className="h-[100dvh] overflow-hidden flex flex-col bg-[#08080a] text-[#f3ecdd]">
+    <div id="app-shell" className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]">
       <SecretAdminTrigger />
       <Header />
-      <div className="flex-1 min-h-0 flex">
+      <div className="flex-1 flex">
         <SideNav isOwner={isOwner} />
-        <main ref={scrollRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain touch-pan-y">
+        <main ref={scrollRef} className="flex-1 min-w-0 touch-pan-y">
           <ScrollReset scrollRef={scrollRef} />
           <Routes>
             <Route path="/" element={<HomePage />} />
@@ -223,4 +223,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-}
+          }
