@@ -33,7 +33,7 @@
         --font-display: 'El Messiri', 'Cairo', system-ui, sans-serif;
       }
       html {
-        min-height: calc(100% + var(--sat));
+        min-height: 100%;
         -webkit-tap-highlight-color: transparent;
         -webkit-overflow-scrolling: touch;
         overflow-anchor: none;
@@ -61,107 +61,11 @@
         font-family: inherit;
       }
       input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
-      #app-shell { display: contents; overflow-anchor: none; }
-      #app-shell > #root { min-height: 100dvh; width: 100%; overflow-anchor: none; }
+      #root { min-height: 100dvh; width: 100%; overflow-anchor: none; }
     </style>
   </head>
   <body>
-    <div id="app-shell"><div id="root"></div></div>
-    <script>
-    // ── Error capture ──
-    ;(function() {
-      var seen = new Set()
-      window.__whackaErrors = window.__whackaErrors || []
-      var NOISE_RE = /^\[vite\] (?:failed to connect to websocket|server connection lost|direct websocket connection fallback)/i
-      function report(msg, source) {
-        if (!msg) return
-        var _m = String(msg).trim()
-        if (/^script error\.?$/i.test(_m) || /^(INFO|DEBUG|LOG):/i.test(_m)) return
-        if (NOISE_RE.test(_m)) return
-        if (seen.has(msg)) return
-        seen.add(msg)
-        if (seen.size > 50) seen.clear()
-        try {
-          window.parent.postMessage({ type: 'preview-error', error: { message: msg, source: source } }, '*')
-        } catch(e) {}
-        try {
-          window.__whackaErrors.push({ message: msg, source: source })
-          if (window.__whackaErrors.length > 50) window.__whackaErrors.shift()
-        } catch(e) {}
-        try { if (window.__whackaReportToServer) window.__whackaReportToServer(msg, source) } catch(e) {}
-      }
-      window.__previewReport = report
-
-      window.addEventListener('error', function(e) {
-        report(e.message, e.filename ? e.filename + ':' + e.lineno + ':' + e.colno : undefined)
-      })
-
-      window.addEventListener('unhandledrejection', function(e) {
-        var reason = e.reason
-        report(reason && reason.message ? reason.message : String(reason), 'unhandledrejection')
-      })
-
-      window.addEventListener('vite:error', function(e) {
-        var err = e.detail && e.detail.err
-        if (err) {
-          var msg = err.message || String(err)
-          var frame = (err.frame || err.loc) ? ((err.id || '') + ':' + ((err.loc && err.loc.line) || '')) : err.id
-          report(msg, frame || 'vite:error')
-        }
-      })
-
-      function _reportOverlay(el) {
-        try {
-          var sr = el.shadowRoot
-          if (!sr) return
-          var msgEl = sr.querySelector('.message-body') || sr.querySelector('pre.message') || sr.querySelector('pre') || sr
-          var fileEl = sr.querySelector('.file-link') || sr.querySelector('.file')
-          var msg = (msgEl && msgEl.textContent || '').trim()
-          var file = fileEl && fileEl.textContent && fileEl.textContent.trim()
-          if (msg) report(msg.slice(0, 2000), file || 'vite:overlay')
-        } catch(e) {}
-      }
-      function _watchOverlay(el) {
-        var tries = 0
-        var tick = function() {
-          if (el.shadowRoot && el.shadowRoot.textContent && el.shadowRoot.textContent.length) _reportOverlay(el)
-          else if (tries++ < 20) setTimeout(tick, 50)
-        }
-        tick()
-      }
-      try {
-        new MutationObserver(function(muts) {
-          for (var i = 0; i < muts.length; i++) {
-            var added = muts[i].addedNodes
-            for (var j = 0; j < added.length; j++) {
-              var n = added[j]
-              if (n && n.nodeType === 1 && String(n.tagName).toLowerCase() === 'vite-error-overlay') _watchOverlay(n)
-            }
-          }
-        }).observe(document.documentElement, { childList: true, subtree: true })
-      } catch(e) {}
-
-      var _origError = console.error
-      console.error = function() {
-        var msg = ''
-        try {
-          var parts = []
-          for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i]))
-          msg = parts.join(' ')
-        } catch (e) {}
-        if (NOISE_RE.test(msg.trim())) {
-          try { console.debug.apply(console, arguments) } catch (e) {}
-          return
-        }
-        _origError.apply(console, arguments)
-        if (msg.indexOf('Warning:') === 0) return
-        var isVite = /^\[vite\]/i.test(msg)
-        if (isVite && !/error|failed|invalid|cannot/i.test(msg)) return
-        if (!isVite && /^\[\w+\]/.test(msg)) return
-        report(msg, 'console.error')
-      }
-    })()
-    </script>
+    <div id="root"></div>
     <script>
     // ── Google sign-in return — consumed BEFORE any module evaluates ──
     ;(function() {
