@@ -393,9 +393,13 @@ export default function ItemSheet({ item, image, onClose }) {
   )
 
   const loadRemoteExtras = useCallback(async () => {
-    if (typeof db?.listShared !== 'function') return
     try {
-      const rows = await db.listShared('side_extras')
+      const fetchFn =
+        typeof db?.selectShared === 'function'
+          ? db.selectShared.bind(db)
+          : db?.listShared?.bind(db)
+      if (!fetchFn) return
+      const rows = await fetchFn('side_extras')
       if (Array.isArray(rows)) {
         setRemoteExtras(rows.filter(Boolean))
       }
@@ -409,6 +413,24 @@ export default function ItemSheet({ item, image, onClose }) {
     setLocalExtras(readList(LOCAL_EXTRAS_KEY))
     setDeletedExtraIds(readList(DELETED_EXTRAS_KEY).map(String))
     loadRemoteExtras()
+
+    let unsub = null
+    if (typeof db?.subscribeShared === 'function') {
+      try {
+        unsub = db.subscribeShared('side_extras', (ev) => {
+          if (Array.isArray(ev?.rows)) {
+            setRemoteExtras(ev.rows.filter(Boolean))
+          } else {
+            loadRemoteExtras()
+          }
+        })
+      } catch {
+        // تجاهل خطأ الاشتراك اللحظي
+      }
+    }
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
   }, [item, loadRemoteExtras])
 
   useEffect(() => {
@@ -1204,4 +1226,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-}
+    }
