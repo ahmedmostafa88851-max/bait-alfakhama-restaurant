@@ -111,7 +111,7 @@ export default function ItemCard({ item, image }) {
           <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10 rounded-t-[inherit]" />
 
           {!isUnavailable && item.priceOnRequest && (
-            <span className="absolute top-1.5 right-1.5 rounded-full bg-black/85 border border-primary/50 px-1.5 py-[2px] text-[9px] font-bold text-primary backdrop-blur-sm">
+            <span className="absolute top-1.5 right-1.5 rounded-full bg-black/90 border border-primary/50 px-1.5 py-[2px] text-[9px] font-bold text-primary">
               سعر عند التأكيد
             </span>
           )}
