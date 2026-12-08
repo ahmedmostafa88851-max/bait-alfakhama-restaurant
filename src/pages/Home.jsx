@@ -122,18 +122,44 @@ export default function Home() {
   const stickyRef = useRef(null)
   const [showTop, setShowTop] = useState(false)
 
+  const lastSafeYRef = useRef(0)
+  const intentionalScrollRef = useRef(false)
+
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY || document.documentElement.scrollTop || 0
       setShowTop(y > 320)
+
+      if (intentionalScrollRef.current) {
+        lastSafeYRef.current = y
+        return
+      }
+
+      // منع القفز المفاجئ غير المقصود إلى الأعلى بعد نزول المستخدم للأسفل
+      if (lastSafeYRef.current > 220 && y < 40) {
+        window.scrollTo({ top: lastSafeYRef.current, behavior: 'auto' })
+        return
+      }
+
+      if (y > lastSafeYRef.current) {
+        lastSafeYRef.current = y
+      } else if (y > 60) {
+        lastSafeYRef.current = y
+      }
     }
+
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const scrollToTop = () => {
+    intentionalScrollRef.current = true
+    lastSafeYRef.current = 0
     window.scrollTo({ top: 0, behavior: 'auto' })
+    setTimeout(() => {
+      intentionalScrollRef.current = false
+    }, 250)
   }
 
   const scrollToCat = (key) => {
@@ -145,7 +171,12 @@ export default function Home() {
       const rect = el.getBoundingClientRect()
       const currentY = window.scrollY || document.documentElement.scrollTop || 0
       const targetY = Math.max(0, Math.round(currentY + rect.top - barH))
+      intentionalScrollRef.current = true
+      lastSafeYRef.current = targetY
       window.scrollTo({ top: targetY, behavior: 'auto' })
+      setTimeout(() => {
+        intentionalScrollRef.current = false
+      }, 250)
     }
     if (cleanQuery) {
       setQuery('')
@@ -511,4 +542,4 @@ export default function Home() {
       </footer>
     </div>
   )
-}
+    }
