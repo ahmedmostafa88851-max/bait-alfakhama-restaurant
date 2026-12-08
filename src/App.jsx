@@ -136,6 +136,48 @@ function SideNav({ isOwner }) {
   )
 }
 
+function SecretAdminTrigger() {
+  const navigate = useNavigate()
+  const tapsRef = useRef({ count: 0, timer: null })
+
+  useEffect(() => {
+    const handleClick = (e) => {
+      const target = e.target
+      if (!target || typeof target.closest !== 'function') return
+
+      const el = target.closest('a[href="#/orders"], nav a, aside a, button')
+      if (!el) return
+
+      const href = el.getAttribute('href') || ''
+      const text = (el.textContent || '').trim()
+      const hitAccount = href === '#/orders' || text.includes('حسابي')
+      if (!hitAccount) return
+
+      const state = tapsRef.current
+      state.count += 1
+      if (state.timer) clearTimeout(state.timer)
+
+      if (state.count >= 5) {
+        state.count = 0
+        navigate('/admin')
+        return
+      }
+
+      state.timer = setTimeout(() => {
+        state.count = 0
+      }, 2000)
+    }
+
+    document.addEventListener('click', handleClick)
+    return () => {
+      document.removeEventListener('click', handleClick)
+      if (tapsRef.current.timer) clearTimeout(tapsRef.current.timer)
+    }
+  }, [navigate])
+
+  return null
+}
+
 function Shell() {
   const scrollRef = useRef(null)
   const { settings } = useSettings()
@@ -148,7 +190,8 @@ function Shell() {
   }, [settings?.restaurantName])
 
   return (
-    <div className="h-full flex flex-col bg-[#08080a] text-[#f3ecdd]">
+    <div id="app-shell" className="h-full flex flex-col bg-[#08080a] text-[#f3ecdd]">
+      <SecretAdminTrigger />
       <Header />
       <div className="flex-1 min-h-0 flex">
         <SideNav isOwner={isOwner} />
