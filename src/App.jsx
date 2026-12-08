@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
+import { Home, ShoppingBag, User, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
 import { CartProvider, useCart } from './hooks/useCart'
 import { useSettings } from './hooks/useSite'
 import { auth } from './lib/auth'
@@ -52,7 +52,7 @@ function SideNav({ isOwner }) {
   const links = [
     { to: '/', label: 'الرئيسية والمنيو', icon: Home, end: true },
     { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
-    { to: '/orders', label: 'طلباتي', icon: ReceiptText },
+    { to: '/orders', label: 'حسابي', icon: User },
     { to: '/booking', label: 'البوفيهات والسفر الملكية', icon: Sparkles },
     ...(isOwner ? [{ to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck }] : []),
   ]
