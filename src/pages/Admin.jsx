@@ -115,7 +115,7 @@ export default function Admin() {
           </span>
           <div className="min-w-0">
             <h1 className="font-display gold-text text-xl leading-tight truncate">لوحة تحكم المطعم</h1>
-            <p className="text-[10.5px] text-white/35 truncate">إدارة الطلبات والمنيو والإعدادات • وضع التخزين المحلي مفعّل</p>
+            <p className="text-[10.5px] text-white/35 truncate">إدارة الطلبات والمنيو والإعدادات • مزامنة البيانات المشتركة</p>
           </div>
         </div>
 
@@ -169,4 +169,4 @@ export default function Admin() {
       </div>
     </div>
   )
-}
+        }
