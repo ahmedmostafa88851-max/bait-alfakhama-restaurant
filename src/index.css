@@ -4,14 +4,19 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body {
-  overscroll-behavior: none;
+html,
+body,
+#root {
+  min-height: 100%;
+  overscroll-behavior-y: auto;
+  overscroll-behavior-x: none;
+  -webkit-overflow-scrolling: touch;
 }
 
 :root {
-  --color-bg: 9 9 11;             /* deep black */
-  --color-primary: 212 164 23;    /* luxury gold */
-  --color-secondary: 26 26 31;    /* charcoal */
+  --color-bg: 9 9 11;
+  --color-primary: 212 164 23;
+  --color-secondary: 26 26 31;
   --font-sans: 'Cairo', system-ui, -apple-system, sans-serif;
   --font-display: 'El Messiri', 'Cairo', system-ui, sans-serif;
   --sat: env(safe-area-inset-top, 0px);
@@ -86,11 +91,14 @@ html { scrollbar-width: none; }
   outline: none;
   transition: border-color .18s ease, background-color .18s ease;
 }
+
 .field::placeholder { color: rgba(243, 236, 221, 0.35); font-weight: 600; }
+
 .field:focus {
   border-color: rgba(212, 164, 23, 0.65);
   background-color: rgba(212, 164, 23, 0.07);
 }
+
 textarea.field { resize: none; }
 
 select.field option { background-color: #131317; color: #f3ecdd; }
@@ -104,6 +112,7 @@ select.field option { background-color: #131317; color: #f3ecdd; }
   box-shadow: 0 8px 24px -12px rgba(212, 164, 23, 0.85);
   transition: transform .15s ease, filter .15s ease;
 }
+
 .btn-gold:active { transform: scale(.975); }
 .btn-gold:disabled { opacity: .55; box-shadow: none; }
 
@@ -115,6 +124,7 @@ select.field option { background-color: #131317; color: #f3ecdd; }
   border-radius: 0.9rem;
   transition: background-color .15s ease, border-color .15s ease;
 }
+
 .btn-ghost:hover { background-color: rgba(212, 164, 23, 0.1); }
 
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -124,16 +134,19 @@ select.field option { background-color: #131317; color: #f3ecdd; }
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
 .rise { animation: riseIn .5s cubic-bezier(.22,.9,.28,1) both; }
 
 @keyframes shimmerPulse {
   0%, 100% { opacity: .45; }
   50% { opacity: 1; }
 }
+
 .pulse-dot { animation: shimmerPulse 1.8s ease-in-out infinite; }
 
 @keyframes sheetUp {
   from { transform: translateY(24px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+
 .sheet-in { animation: sheetUp .28s cubic-bezier(.22,.9,.28,1) both; }
