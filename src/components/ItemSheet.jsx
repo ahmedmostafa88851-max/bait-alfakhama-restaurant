@@ -17,7 +17,6 @@ const SIDE_EXTRA_FONT_STYLE = {
 const BANQUET_TAG_CLASS =
   'not-italic font-bold tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
 
-// بديل SVG ذهبي مضمون لأي صورة إضافة تفشل على جهاز العميل (حتى بدون إنترنت أو لو الرابط وقع)
 function buildGoldFallbackSvg(label = 'إضافة') {
   const safeLabel = String(label || 'إضافة').replace(/[<>&"]/g, '').slice(0, 24)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260" viewBox="0 0 400 260">
@@ -43,7 +42,6 @@ function buildGoldFallbackSvg(label = 'إضافة') {
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
 }
 
-// ضع هنا روابط الصور الثابتة (مثل '/images/extras/kashna.jpg' أو رابط مباشر) عند توفرها
 const FIXED_EXTRA_IMAGES_BY_ID = {
   'kashna-onion': '',
   'daqqah-hot': '',
@@ -85,7 +83,6 @@ function sanitizePathOrUrl(raw) {
   if (!clean) return ''
   if (clean.startsWith('blob:')) return ''
   if (/^(https?:\/\/|data:image\/)/i.test(clean)) return clean
-  // إزالة ./ أو public/ إذا وُجدت وضمان بدء المسار بـ /
   clean = clean.replace(/^\.\/+/, '').replace(/^public\/+/i, '')
   if (!clean.startsWith('/')) clean = `/${clean}`
   return clean
@@ -98,13 +95,11 @@ function isValidImageUrl(url) {
   return /^https?:\/\//i.test(clean) || clean.startsWith('/') || clean.startsWith('data:image/')
 }
 
-// قراءة أي صيغة محتملة للصورة من كائن أو مصفوفة أو نص
 function extractFromAnySource(val) {
   if (!val) return ''
   if (typeof val === 'string') {
     const trimmed = val.trim()
     if (!trimmed) return ''
-    // لو النص عبارة عن JSON string يحتوي على رابط أو كائن
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
         return extractFromAnySource(JSON.parse(trimmed))
@@ -602,7 +597,7 @@ export default function ItemSheet({ item, image, onClose }) {
     if (optionExtras.length > 0) {
       return optionExtras.map((o, idx) => {
         const matched = managedSideExtras.find(
-          (m) => m.label.trim() === o.label.trim(),
+          (m) => String(m.id) === String(o.id) || m.label.trim() === o.label.trim(),
         )
         const label = o.label.trim()
         const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(o.id, label)
@@ -619,7 +614,9 @@ export default function ItemSheet({ item, image, onClose }) {
     if (Array.isArray(item?.extras) && item.extras.length) {
       return item.extras.map((ex, idx) => {
         const label = ex?.label || ex?.name || 'إضافة'
-        const matched = managedSideExtras.find((m) => m.label.trim() === label.trim())
+        const matched = managedSideExtras.find(
+          (m) => String(m.id) === String(ex.id) || m.label.trim() === label.trim(),
+        )
         const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(ex?.id, label)
         return {
           id: ex?.id || label || `extra-${idx}`,
