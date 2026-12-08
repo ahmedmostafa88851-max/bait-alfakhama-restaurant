@@ -1,170 +1,180 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import {
-  Lock, ShieldCheck, ArrowRight, LogOut, LayoutGrid, Inbox,
-  UtensilsCrossed, Settings, Tag, PieChart, Image as ImageIcon, Video, RefreshCw,
-} from 'lucide-react'
-import OrdersTab from '../components/admin/OrdersTab'
-import BookingsTab from '../components/admin/BookingsTab'
-import MenuTab from '../components/admin/MenuTab'
-import SettingsTab from '../components/admin/SettingsTab'
-import OffersTab from '../components/admin/OffersTab'
-import SummaryTab from '../components/admin/SummaryTab'
-import ImagesTab from '../components/admin/ImagesTab'
-import VideosTab from '../components/admin/VideosTab'
-import { useSettings } from '../hooks/useSite'
+import { useEffect, useRef, useState } from 'react'
+import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
+import { CartProvider, useCart } from './hooks/useCart'
+import { useSettings } from './hooks/useSite'
+import { auth } from './lib/auth'
+import { money, BRAND } from './constants'
+import Header from './components/Header'
+import BottomNav from './components/BottomNav'
+import HomePage from './pages/Home'
+import CartPage from './pages/Cart'
+import CheckoutPage from './pages/Checkout'
+import OrderTrackingPage from './pages/OrderTracking'
+import MyOrdersPage from './pages/MyOrders'
+import BookingPage from './pages/Booking'
+import AdminPage from './pages/Admin'
 
-const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || 'Iloveheba4ever@1996'
-const SESSION_KEY = 'fakhama_admin_unlocked_v1'
+function useIsAppOwner() {
+  const [isOwner, setIsOwner] = useState(() => {
+    try { return Boolean(auth.isAppOwner?.()) } catch { return false }
+  })
 
-const TABS = [
-  { key: 'orders', label: 'الطلبات', icon: Inbox },
-  { key: 'bookings', label: 'الاستفسارات', icon: UtensilsCrossed },
-  { key: 'menu', label: 'المنيو', icon: LayoutGrid },
-  { key: 'images', label: 'الصور', icon: ImageIcon },
-  { key: 'videos', label: 'الفيديوهات', icon: Video },
-  { key: 'settings', label: 'الإعدادات', icon: Settings },
-  { key: 'offers', label: 'العروض والخصومات', icon: Tag },
-  { key: 'summary', label: 'الملخص اليومي', icon: PieChart },
-]
-
-function Gate({ onUnlock }) {
-  const [code, setCode] = useState('')
-  const [err, setErr] = useState('')
-
-  const submit = (e) => {
-    e?.preventDefault?.()
-    const clean = String(code || '').trim()
-    if (!clean) {
-      setErr('الرجاء إدخال كلمة المرور')
-      return
+  useEffect(() => {
+    const sync = () => {
+      try { setIsOwner(Boolean(auth.isAppOwner?.())) } catch { setIsOwner(false) }
     }
-    if (clean === ADMIN_PASSCODE) {
-      setErr('')
-      onUnlock()
+    sync()
+    const unsub = auth.onAuthChange?.(() => sync())
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [])
+
+  return isOwner
+}
+
+function ScrollReset({ scrollRef }) {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+    if (typeof window !== 'undefined') window.scrollTo(0, 0)
+  }, [pathname, scrollRef])
+  return null
+}
+
+function SideNav({ isOwner }) {
+  const { count, subtotal } = useCart()
+  const { settings } = useSettings()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+
+  const links = [
+    { to: '/', label: 'الرئيسية والمنيو', icon: Home, end: true },
+    { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
+    { to: '/orders', label: 'طلباتي', icon: ReceiptText },
+    { to: '/booking', label: 'البوفيهات والسفر الملكية', icon: Sparkles },
+    ...(isOwner ? [{ to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck }] : []),
+  ]
+
+  const addressText = settings?.address || BRAND?.address || ''
+
+  const goVideos = () => {
+    const jump = () => {
+      const el = document.getElementById('buffet-videos')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    if (pathname === '/') {
+      jump()
     } else {
-      setErr('كلمة المرور غير صحيحة')
+      navigate('/')
+      setTimeout(jump, 140)
     }
   }
 
   return (
-    <div className="w-full max-w-sm mx-auto px-4 pt-14 pb-28">
-      <div className="panel p-6 text-center">
-        <div className="mx-auto h-14 w-14 grid place-items-center rounded-full bg-primary/12 border border-primary/35 text-primary">
-          <Lock size={24} />
-        </div>
-        <h1 className="font-display gold-text text-2xl mt-3">لوحة تحكم المطعم</h1>
-        <p className="text-[12px] text-white/45 mt-1.5 leading-relaxed">
-          أدخل كلمة المرور الخاصة بالإدارة للوصول إلى الطلبات والمنيو والإعدادات.
-        </p>
-
-        <form onSubmit={submit} className="mt-4 space-y-2">
-          <input
-            className="field text-center tracking-[0.2em] font-extrabold w-full"
-            type="password"
-            value={code}
-            onChange={(e) => {
-              setCode(e.target.value)
-              if (err) setErr('')
-            }}
-            placeholder="••••••••••••"
-            autoFocus
-          />
-          {err && <p className="text-[11.5px] text-rose-300">{err}</p>}
-          <button type="submit" className="btn-gold w-full py-3 text-[14px] flex items-center justify-center gap-2">
-            <ShieldCheck size={16} /> دخول
-          </button>
-        </form>
-
-        <Link to="/" className="inline-flex items-center gap-1 text-[12px] text-white/40 mt-4 hover:text-primary">
-          <ArrowRight size={13} /> الرجوع للمنيو
-        </Link>
+    <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 border-l border-primary/15 bg-[#0a0a0d] px-3 py-5 overflow-y-auto">
+      <div className="px-2 mb-2">
+        <div className="font-display gold-text text-lg leading-tight">{settings?.restaurantName || BRAND.name}</div>
+        <div className="text-[10.5px] text-white/35">{settings?.tagline || BRAND.tagline}</div>
       </div>
+
+      {links.map(({ to, label, icon: Icon, end }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end}
+          className={({ isActive }) =>
+            `flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors ${
+              isActive
+                ? 'bg-primary/12 text-primary border border-primary/30'
+                : 'text-white/50 border border-transparent hover:text-white/80 hover:bg-white/[0.04]'
+            }`
+          }
+        >
+          <Icon size={16} />
+          <span className="flex-1">{label}</span>
+          {to === '/cart' && count > 0 && (
+            <span className="rounded-full bg-primary px-1.5 text-[10px] font-extrabold text-[#1a1407]">{count}</span>
+          )}
+        </NavLink>
+      ))}
+
+      <button
+        type="button"
+        onClick={goVideos}
+        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-bold text-white/50 border border-transparent hover:text-primary hover:bg-primary/8 transition-colors text-right"
+      >
+        <Video size={16} />
+        <span className="flex-1">فيديو البوفيهات</span>
+      </button>
+
+      {count > 0 && (
+        <div className="mt-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2 text-[11.5px] font-bold text-primary">
+          إجمالي السلة: {money(subtotal)}
+        </div>
+      )}
+
+      <div className="mt-auto pt-4 border-t border-white/8">
+        <div className="text-[10.5px] font-bold text-white/40 mb-1.5">أرقام التواصل</div>
+        <div className="space-y-1">
+          {(settings?.phones || []).map((p) => (
+            <a key={p} href={`tel:${p}`} className="flex items-center gap-1.5 text-[11.5px] text-white/55 hover:text-primary" dir="ltr">
+              <Phone size={11} /> {p}
+            </a>
+          ))}
+        </div>
+        {addressText && (
+          <p className="text-[10px] text-white/25 mt-3 leading-relaxed">
+            {addressText}
+          </p>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function Shell() {
+  const scrollRef = useRef(null)
+  const { settings } = useSettings()
+  const isOwner = useIsAppOwner()
+
+  useEffect(() => {
+    document.documentElement.lang = 'ar'
+    document.documentElement.dir = 'rtl'
+    document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
+  }, [settings?.restaurantName])
+
+  return (
+    <div className="h-full flex flex-col bg-[#08080a] text-[#f3ecdd]">
+      <Header />
+      <div className="flex-1 min-h-0 flex">
+        <SideNav isOwner={isOwner} />
+        <main ref={scrollRef} className="flex-1 min-w-0 overflow-y-auto">
+          <ScrollReset scrollRef={scrollRef} />
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/order/:id" element={<OrderTrackingPage />} />
+            <Route path="/orders" element={<MyOrdersPage />} />
+            <Route path="/booking" element={<BookingPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="*" element={<HomePage />} />
+          </Routes>
+        </main>
+      </div>
+      <BottomNav />
     </div>
   )
 }
 
-export default function Admin() {
-  const { settings } = useSettings()
-  const [unlocked, setUnlocked] = useState(() => {
-    try { return sessionStorage.getItem(SESSION_KEY) === '1' } catch { return false }
-  })
-  const [tab, setTab] = useState('orders')
-  const [refreshKey, setRefreshKey] = useState(0)
-
-  const unlock = () => {
-    try { sessionStorage.setItem(SESSION_KEY, '1') } catch { /* ignore */ }
-    setUnlocked(true)
-  }
-
-  const lock = () => {
-    try { sessionStorage.removeItem(SESSION_KEY) } catch { /* ignore */ }
-    setUnlocked(false)
-  }
-
-  if (!unlocked) return <Gate onUnlock={unlock} />
-
+export default function App() {
   return (
-    <div key={refreshKey} className="block w-full max-w-6xl mx-auto px-3 md:px-6 pt-4 pb-28 md:pb-12">
-      <div className="flex items-center justify-between gap-2 mb-3 w-full">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="h-9 w-9 shrink-0 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
-            <ShieldCheck size={18} />
-          </span>
-          <div className="min-w-0">
-            <h1 className="font-display gold-text text-xl leading-tight truncate">لوحة تحكم المطعم</h1>
-            <p className="text-[10.5px] text-white/35 truncate">إدارة الطلبات والمنيو والإعدادات • وضع التخزين المحلي مفعّل</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setRefreshKey((k) => k + 1)}
-            className="btn-ghost px-2.5 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1 text-white/65 hover:text-primary"
-            title="تحديث عرض التبويب"
-          >
-            <RefreshCw size={13} /> تحديث
-          </button>
-          <button
-            type="button"
-            onClick={lock}
-            className="btn-ghost px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1.5 text-white/65 hover:text-rose-300"
-          >
-            <LogOut size={13} /> قفل اللوحة
-          </button>
-        </div>
-      </div>
-
-      {/* شريط التبويبات بعرض كامل ومستقل */}
-      <div className="w-full overflow-x-auto no-scrollbar pb-3 mb-2">
-        <div className="flex items-center gap-1.5 w-max min-w-full md:flex-wrap md:w-full">
-          {TABS.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-bold whitespace-nowrap transition-colors ${
-                tab === key ? 'border-primary bg-primary/15 text-primary' : 'border-white/12 bg-white/[0.02] text-white/55 hover:border-primary/40'
-              }`}
-            >
-              <Icon size={13} /> {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* منطقة محتوى التبويب بعرض كامل */}
-      <div className="w-full">
-        {tab === 'orders' && <OrdersTab settings={settings} />}
-        {tab === 'bookings' && <BookingsTab />}
-        {tab === 'menu' && <MenuTab />}
-        {tab === 'images' && <ImagesTab />}
-        {tab === 'videos' && <VideosTab />}
-        {tab === 'settings' && <SettingsTab />}
-        {tab === 'offers' && <OffersTab />}
-        {tab === 'summary' && <SummaryTab />}
-      </div>
-    </div>
+    <HashRouter>
+      <CartProvider>
+        <Shell />
+      </CartProvider>
+    </HashRouter>
   )
 }
