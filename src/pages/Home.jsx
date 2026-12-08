@@ -247,7 +247,7 @@ export default function Home() {
   return (
     <div
       ref={rootRef}
-      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12 touch-pan-y"
+      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12 touch-pan-y overflow-x-clip"
     >
 
       {/* البطاقة الرئيسية */}
