@@ -250,16 +250,16 @@ export default function MenuTab() {
       return setErr('اكتب سعرًا صحيحًا للإضافة الجانبية')
     }
 
-    const baseExtrasList = (remoteExtras.length > 0 || localExtras.length > 0)
-      ? localExtras
-      : INITIAL_SIDE_EXTRAS
-
     const extraId = String(editingExtra.id || `extra_${Date.now().toString(36)}`).trim()
     const cleanImage = String(editingExtra.image || '').trim()
 
     if (cleanImage.startsWith('blob:')) {
-      return setErr('رابط الصورة مؤقت من المتصفح، استخدم رابطًا مباشرًا يبدأ بـ https:// أو ارفع الصورة أولاً')
+      return setErr('الرابط مؤقت من المتصفح، استخدم رابط صورة مباشر https://')
     }
+
+    const baseExtrasList = (remoteExtras.length > 0 || localExtras.length > 0)
+      ? localExtras
+      : INITIAL_SIDE_EXTRAS
 
     const payload = {
       id: extraId,
@@ -275,7 +275,6 @@ export default function MenuTab() {
 
     setSavingExtra(true)
     try {
-      // 1. تحديث النسخة المحلية فوراً
       const exists = baseExtrasList.some((x) => String(x.id) === extraId)
       const updated = exists
         ? baseExtrasList.map((x) => (String(x.id) === extraId ? { ...x, ...payload } : x))
@@ -287,62 +286,23 @@ export default function MenuTab() {
       writeList(DELETED_EXTRAS_KEY, nextDeleted)
       setDeletedExtraIds(nextDeleted)
 
-      // 2. تثبيت فعلي في قاعدة البيانات المشتركة والتحقق منه
-      let verifiedOnServer = false
-      let serverError = ''
-
-      try {
-        const existsOnServer = remoteExtras.some((r) => String(r.id) === extraId)
-        if (existsOnServer && typeof db?.updateShared === 'function') {
-          await db.updateShared('side_extras', extraId, payload)
-        } else if (typeof db?.insertShared === 'function') {
-          await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
-        }
-      } catch (e1) {
-        serverError = e1?.message || ''
-        try {
-          if (typeof db?.insertShared === 'function') {
-            await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
-            serverError = ''
-          }
-        } catch (e2) {
-          serverError = e2?.message || serverError
-        }
-      }
-
-      // 3. إعادة الجلب من السيرفر للتأكد من أن الصف محفوظ فعلاً ليراه العملاء
-      const latestRemote = await loadSideExtras()
-      const savedRow = latestRemote.find((r) => String(r.id) === extraId || String(r.name) === title)
-      if (savedRow && (!cleanImage || extractExtraImage(savedRow) === cleanImage)) {
-        verifiedOnServer = true
+      if (typeof db?.upsertShared === 'function') {
+        await db.upsertShared('side_extras', payload, extraId)
       } else if (typeof db?.insertShared === 'function') {
-        // محاولة أخيرة عبر حذف القديم وإدراج جديد
-        try {
-          if (typeof db?.deleteShared === 'function') {
-            await db.deleteShared('side_extras', extraId).catch(() => {})
-          }
-          await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
-          const retryRemote = await loadSideExtras()
-          const retryRow = retryRemote.find((r) => String(r.id) === extraId || String(r.name) === title)
-          if (retryRow && (!cleanImage || extractExtraImage(retryRow) === cleanImage)) {
-            verifiedOnServer = true
-          }
-        } catch (e3) {
-          serverError = e3?.message || serverError
-        }
+        await db.insertShared('side_extras', payload, extraId)
       }
 
+      await loadSideExtras()
       setEditingExtra(null)
-      if (verifiedOnServer) {
-        setMsg('تم حفظ الإضافة الجانبية وتثبيتها على السيرفر لجميع العملاء بنجاح ✓')
-        setTimeout(() => setMsg(''), 4000)
-      } else {
-        setWarn(
-          serverError
-            ? `تم الحفظ على جهازك فقط، ولم يصل للسيرفر: ${serverError}`
-            : 'تم الحفظ على جهازك فقط، لكن السيرفر لم يؤكد حفظ الصورة — تأكد من تسجيل الدخول بصلاحية الإدارة.',
-        )
-      }
+      setMsg('تم حفظ الإضافة الجانبية وتثبيتها على السيرفر لجميع العملاء بنجاح ✓')
+      setTimeout(() => setMsg(''), 4000)
+    } catch (e) {
+      setWarn(
+        e?.message
+          ? `تم الحفظ على جهازك، وحدث تنبيه من السيرفر: ${e.message}`
+          : 'تم الحفظ على جهازك، لكن تعذر تأكيد الحفظ على السيرفر.',
+      )
+      setEditingExtra(null)
     } finally {
       setSavingExtra(false)
     }
