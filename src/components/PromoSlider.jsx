@@ -22,8 +22,6 @@ const FALLBACK_BANNERS = [
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
-// تعتيم النص فقط: تظليل خفيف أسفل/يمين الشريحة خلف الكلام والزر مباشرة،
-// والصورة تبقى مكشوفة وواضحة في بقية المساحة. يمكن ضبط شدّته لكل بنر من لوحة التحكم.
 function textScrim(b) {
   const raw = Number(b?.overlay)
   const overlay = Number.isFinite(raw) ? clamp(raw, 0, 85) : 42
@@ -66,7 +64,7 @@ export default function PromoSlider({ banners }) {
   }
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[#0e0e12] h-[232px] md:h-[300px] shadow-[0_24px_60px_-38px_rgba(212,164,23,0.7)]">
+    <div className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[#0e0e12] h-[232px] md:h-[300px] shadow-[0_24px_60px_-38px_rgba(212,164,23,0.7)] touch-pan-y">
       {slides.map((b, i) => {
         const cleanImage = typeof b?.image === 'string' ? b.image.trim() : ''
         const { style: scrimStyle } = textScrim(b)
@@ -75,7 +73,6 @@ export default function PromoSlider({ banners }) {
             key={b.id || i}
             className={`absolute inset-0 transition-opacity duration-700 ${i === index ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
           >
-            {/* الصورة كاملة الوضوح — بدون تعتيم عام */}
             <div className="absolute inset-0 bg-gradient-to-br from-[#23200f] via-[#141319] to-[#0b0b0e]">
               {cleanImage && (
                 <SmartImage
@@ -87,7 +84,6 @@ export default function PromoSlider({ banners }) {
               )}
             </div>
 
-            {/* تظليل خفيف خلف الكلام فقط (أسفل الشريحة) */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%]" style={scrimStyle} />
 
             <div className="relative h-full flex items-end justify-start p-3 md:p-5">
@@ -98,7 +94,7 @@ export default function PromoSlider({ banners }) {
                 <p className="text-[11.5px] md:text-[13px] text-white/90 mt-1 mb-2.5 leading-snug [text-shadow:0_1px_7px_rgba(0,0,0,0.95)]">
                   {b.subtitle}
                 </p>
-                <button onClick={() => onCta(b)} className="btn-gold px-3.5 py-1.5 text-[11.5px] md:text-[12.5px]">
+                <button type="button" onClick={() => onCta(b)} className="btn-gold px-3.5 py-1.5 text-[11.5px] md:text-[12.5px]">
                   {b.cta || 'اطلب الآن'}
                 </button>
               </div>
@@ -111,6 +107,7 @@ export default function PromoSlider({ banners }) {
         <>
           <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10">
             <button
+              type="button"
               onClick={() => go(-1)}
               className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
               aria-label="السابق"
@@ -118,6 +115,7 @@ export default function PromoSlider({ banners }) {
               <ChevronRight size={16} />
             </button>
             <button
+              type="button"
               onClick={() => go(1)}
               className="h-8 w-8 grid place-items-center rounded-full bg-black/45 border border-white/20 text-white/85 backdrop-blur-[2px]"
               aria-label="التالي"
@@ -129,6 +127,7 @@ export default function PromoSlider({ banners }) {
           <div className="absolute top-4 right-3 flex items-center gap-1.5 z-10" dir="ltr">
             {slides.map((_, i) => (
               <button
+                type="button"
                 key={i}
                 onClick={() => setIndex(i)}
                 aria-label={`شريحة ${i + 1}`}
