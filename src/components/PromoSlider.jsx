@@ -78,7 +78,6 @@ export default function PromoSlider({ banners }) {
                 <SmartImage
                   src={cleanImage}
                   alt={b.title || ''}
-                  loading="lazy"
                   className="h-full w-full object-cover object-center brightness-[1.14] saturate-[1.1] contrast-[1.02]"
                 />
               )}
@@ -139,4 +138,4 @@ export default function PromoSlider({ banners }) {
       )}
     </div>
   )
-}
+          }
