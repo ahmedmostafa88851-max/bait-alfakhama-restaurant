@@ -1,11 +1,11 @@
 import { NavLink } from 'react-router-dom'
-import { UtensilsCrossed, Flame, ShoppingBag, User } from 'lucide-react'
+import { UtensilsCrossed, Sparkles, ShoppingBag, User } from 'lucide-react'
 import { useCart } from '../hooks/useCart'
 import { money } from '../constants'
 
 const tabs = [
   { to: '/', label: 'المنيو', icon: UtensilsCrossed },
-  { to: '/offers', label: 'العروض', icon: Flame },
+  { to: '/booking', label: 'العروض', icon: Sparkles },
   { to: '/cart', label: 'العربة', icon: ShoppingBag },
   { to: '/orders', label: 'حسابي', icon: User },
 ]
