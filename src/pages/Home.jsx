@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
   Bike, Drumstick, Beef, Soup, Salad, CakeSlice, CupSoda, Wallet, ShieldCheck, Sparkles, Flame, Info,
-  ArrowUp, Phone, MapPin, UtensilsCrossed, CreditCard, Search, X,
+  ArrowUp, ChevronUp, Phone, MapPin, UtensilsCrossed, CreditCard, Search, X,
 } from 'lucide-react'
 import { BRAND, CATEGORIES, CATEGORY_IMAGES, IMAGE_CREDITS, customLogo, CHICKEN_BASE_SIZES } from '../constants'
 import { useSettings, useMenu, useBanners } from '../hooks/useSite'
@@ -124,7 +124,6 @@ export default function Home() {
   const [showTop, setShowTop] = useState(false)
 
   const stickyRef = useRef(null)
-  const lockRef = useRef(0)
 
   useEffect(() => {
     const el = rootRef.current
@@ -140,7 +139,7 @@ export default function Home() {
     const target = sc || window
     const onScroll = () => {
       const y = sc ? sc.scrollTop : window.scrollY
-      setShowTop(y > 480)
+      setShowTop(y > 320)
     }
     onScroll()
     target.addEventListener('scroll', onScroll, { passive: true })
@@ -152,29 +151,28 @@ export default function Home() {
     target.scrollTo({ top: 0, behavior: 'auto' })
   }
 
-  const jumpToCat = (key) => {
-    const el = document.getElementById(`cat-${key}`)
-    if (!el) return
-    el.scrollIntoView({ behavior: 'auto', block: 'start' })
-  }
-
   const scrollToCat = (key) => {
+    const run = () => {
+      const el = document.getElementById(`cat-${key}`)
+      if (!el) return
+      setActive(key)
+      el.scrollIntoView({ behavior: 'auto', block: 'start' })
+    }
     if (cleanQuery) {
       setQuery('')
-      setTimeout(() => {
-        const el = document.getElementById(`cat-${key}`)
-        if (!el) return
-        setActive(key)
-        lockRef.current = Date.now() + 600
-        el.scrollIntoView({ behavior: 'auto', block: 'start' })
-      }, 50)
+      setTimeout(run, 40)
       return
     }
-    const el = document.getElementById(`cat-${key}`)
-    if (!el) return
-    setActive(key)
-    lockRef.current = Date.now() + 600
-    el.scrollIntoView({ behavior: 'auto', block: 'start' })
+    run()
+  }
+
+  const scrollToPrevCat = (currentKey) => {
+    const idx = CATEGORIES.findIndex((c) => c.key === currentKey)
+    if (idx > 0) {
+      scrollToCat(CATEGORIES[idx - 1].key)
+    } else {
+      scrollToTop()
+    }
   }
 
   useEffect(() => {
@@ -182,27 +180,6 @@ export default function Home() {
     window.addEventListener('fakhama-jump-cat', onJump)
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
   }, [scroller, cleanQuery])
-
-  const liveCats = CATEGORIES
-
-  useEffect(() => {
-    const sections = liveCats
-      .map((c) => document.getElementById(`cat-${c.key}`))
-      .filter(Boolean)
-    if (!sections.length) return
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (Date.now() < lockRef.current) return
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActive(visible[0].target.id.replace('cat-', ''))
-      },
-      { rootMargin: '-84px 0px -62% 0px', threshold: 0 },
-    )
-    sections.forEach((s) => obs.observe(s))
-    return () => obs.disconnect()
-  }, [menu.length, liveCats.length, cleanQuery])
 
   const matchesSearch = (m) => {
     if (!cleanQuery) return true
@@ -230,7 +207,7 @@ export default function Home() {
   return (
     <div
       ref={rootRef}
-      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12 touch-pan-y"
+      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-32 md:pb-12 touch-pan-y"
     >
 
       {/* البطاقة الرئيسية */}
@@ -323,7 +300,7 @@ export default function Home() {
       <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
         <div className="relative">
           <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5 touch-pan-x">
-            {liveCats.map((c) => {
+            {CATEGORIES.map((c) => {
               const Icon = ICONS[c.icon] || Drumstick
               const isActive = !cleanQuery && active === c.key
               return (
@@ -402,10 +379,11 @@ export default function Home() {
       )}
 
       {/* الأقسام */}
-      {CATEGORIES.map((c) => {
+      {CATEGORIES.map((c, idxCat) => {
         const items = byCat(c.key)
         if (!items.length) return null
         const Icon = ICONS[c.icon] || Drumstick
+        const prevCat = idxCat > 0 ? CATEGORIES[idxCat - 1] : null
         return (
           <section key={c.key} id={`cat-${c.key}`} className="mt-10 md:mt-14 scroll-mt-[72px]">
             <div className="flex items-center gap-2 mb-3">
@@ -416,6 +394,16 @@ export default function Home() {
                 <h2 className="font-display text-xl md:text-2xl gold-text leading-tight">{c.name}</h2>
                 <p className="text-[11px] text-white/45">{c.hint}</p>
               </div>
+              {prevCat && (
+                <button
+                  type="button"
+                  onClick={() => scrollToPrevCat(c.key)}
+                  className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-[#141418] px-2.5 py-1 text-[11px] font-bold text-primary whitespace-nowrap active:scale-95"
+                >
+                  <ChevronUp size={13} />
+                  {prevCat.name}
+                </button>
+              )}
               {c.key === 'chicken' && (
                 <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary whitespace-nowrap">
                   {CHICKEN_BASE_SIZES.map((s) => `${s.label.replace('دجاج ', '').replace(' سادة', '')} ${s.price}`).join(' • ')}
@@ -453,11 +441,11 @@ export default function Home() {
           type="button"
           onClick={scrollToTop}
           aria-label="العودة إلى الأعلى"
-          className="fixed left-4 md:left-6 bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] md:bottom-8 z-30 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10] text-primary shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] active:scale-95 hover:border-primary/70"
+          className="fixed left-4 md:left-6 bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] md:bottom-8 z-50 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10] text-primary shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] active:scale-95 hover:border-primary/70"
         >
           <ArrowUp size={20} strokeWidth={2.6} />
         </button>,
-        document.getElementById('app-shell') || document.body,
+        document.body,
       )}
 
       {/* تذييل */}
@@ -534,4 +522,4 @@ export default function Home() {
       </footer>
     </div>
   )
-    }
+        }
