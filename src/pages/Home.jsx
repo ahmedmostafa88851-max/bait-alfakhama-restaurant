@@ -152,34 +152,29 @@ export default function Home() {
     target.scrollTo({ top: 0, behavior: 'auto' })
   }
 
-  const jumpToCat = (key, smooth = false) => {
+  const jumpToCat = (key) => {
     const el = document.getElementById(`cat-${key}`)
     if (!el) return
-    const sc = scroller
-    const barH = (stickyRef.current?.getBoundingClientRect().height || 56) + 12
-    const viewTop = sc ? sc.getBoundingClientRect().top : 0
-    const base = sc ? sc.scrollTop : window.scrollY
-    const top = Math.max(0, Math.round(base + el.getBoundingClientRect().top - viewTop - barH))
-    const behavior = smooth ? 'smooth' : 'auto'
-    if (sc) sc.scrollTo({ top, behavior })
-    else window.scrollTo({ top, behavior })
+    el.scrollIntoView({ behavior: 'auto', block: 'start' })
   }
 
   const scrollToCat = (key) => {
     if (cleanQuery) {
       setQuery('')
       setTimeout(() => {
-        if (!document.getElementById(`cat-${key}`)) return
+        const el = document.getElementById(`cat-${key}`)
+        if (!el) return
         setActive(key)
-        lockRef.current = Date.now() + 500
-        jumpToCat(key, false)
-      }, 40)
+        lockRef.current = Date.now() + 600
+        el.scrollIntoView({ behavior: 'auto', block: 'start' })
+      }, 50)
       return
     }
-    if (!document.getElementById(`cat-${key}`)) return
+    const el = document.getElementById(`cat-${key}`)
+    if (!el) return
     setActive(key)
-    lockRef.current = Date.now() + 500
-    jumpToCat(key, false)
+    lockRef.current = Date.now() + 600
+    el.scrollIntoView({ behavior: 'auto', block: 'start' })
   }
 
   useEffect(() => {
