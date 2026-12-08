@@ -59,7 +59,7 @@ export default function ItemCard({ item, image }) {
             ? `${item.name}${isUnavailable ? ' - غير متاح حالياً' : ''}`
             : 'عرض تفاصيل الصنف'
         }
-        className={`group panel !bg-black border overflow-hidden text-right flex touch-pan-y transition-colors ${size.span} ${
+        className={`group panel !bg-black border overflow-hidden text-right flex touch-pan-y ${size.span} ${
           isWide ? 'flex-row items-stretch' : 'flex-col'
         } ${
           isUnavailable
@@ -84,10 +84,10 @@ export default function ItemCard({ item, image }) {
                 onLoad={() => setLoaded(true)}
                 onError={() => setExhausted(true)}
                 onAllFailed={() => setExhausted(true)}
-                className={`h-full w-full ${FIT[sizeKey]} object-center transition-transform duration-500 opacity-100 ${
+                className={`h-full w-full ${FIT[sizeKey]} object-center opacity-100 ${
                   isUnavailable
                     ? 'grayscale-[35%] brightness-[0.68]'
-                    : 'brightness-[1.08] saturate-[1.08] group-hover:scale-[1.05]'
+                    : 'brightness-[1.08] saturate-[1.08]'
                 }`}
               />
             </>
