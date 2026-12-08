@@ -247,7 +247,7 @@ export default function Home() {
   return (
     <div
       ref={rootRef}
-      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12 touch-pan-y overflow-x-clip"
+      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12 touch-pan-y"
     >
 
       {/* البطاقة الرئيسية */}
@@ -337,9 +337,9 @@ export default function Home() {
       </div>
 
       {/* شريط الأقسام — ثابت أثناء التمرير، ويُبرز القسم النشط */}
-      <div ref={stickyRef} className="sticky top-0 z-30 -mx-3 md:-mx-8 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a]/96 backdrop-blur-md shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
+      <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a]/96 backdrop-blur-md shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
         <div className="relative">
-          <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-8 py-2.5">
+          <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5 touch-pan-x">
             {liveCats.map((c) => {
               const Icon = ICONS[c.icon] || Drumstick
               const isActive = !cleanQuery && active === c.key
