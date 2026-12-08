@@ -17,7 +17,33 @@ const SIDE_EXTRA_FONT_STYLE = {
 const BANQUET_TAG_CLASS =
   'not-italic font-bold tracking-normal text-[#f27d52] bg-[#f27d52]/12 border-[#f27d52]'
 
-// صور ثابتة احتياطية لكل إضافة جانبية لضمان عدم ظهور مربع فارغ أبداً
+// بديل SVG ذهبي مضمون لأي صورة إضافة تفشل على جهاز العميل (حتى بدون إنترنت أو لو الرابط وقع)
+function buildGoldFallbackSvg(label = 'إضافة') {
+  const safeLabel = String(label || 'إضافة').replace(/[<>&"]/g, '').slice(0, 24)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260" viewBox="0 0 400 260">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#241c0a"/>
+        <stop offset="55%" stop-color="#141418"/>
+        <stop offset="100%" stop-color="#0b0b0e"/>
+      </linearGradient>
+      <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#f6e3a6"/>
+        <stop offset="50%" stop-color="#dcae2e"/>
+        <stop offset="100%" stop-color="#b88412"/>
+      </linearGradient>
+    </defs>
+    <rect width="400" height="260" fill="url(#bg)"/>
+    <rect x="14" y="14" width="372" height="232" rx="20" fill="none" stroke="url(#gold)" stroke-opacity="0.45" stroke-width="2"/>
+    <circle cx="200" cy="102" r="34" fill="#dcae2e" fill-opacity="0.14" stroke="url(#gold)" stroke-opacity="0.6" stroke-width="1.5"/>
+    <path d="M184 106h32M187 106c0-9 6-15 13-15s13 6 13 15" fill="none" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="200" y="166" text-anchor="middle" fill="#f5deb3" font-family="Cairo, Arial, sans-serif" font-size="22" font-weight="700">${safeLabel}</text>
+    <text x="200" y="194" text-anchor="middle" fill="#dcae2e" fill-opacity="0.75" font-family="Cairo, Arial, sans-serif" font-size="13">بيت الفخامة</text>
+  </svg>`
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`
+}
+
+// ضع هنا روابط الصور الثابتة (مثل '/images/extras/kashna.jpg' أو رابط مباشر) عند توفرها
 const FIXED_EXTRA_IMAGES_BY_ID = {
   'kashna-onion': '',
   'daqqah-hot': '',
@@ -54,6 +80,17 @@ function normalizeText(val) {
   return typeof val === 'string' ? val.trim() : ''
 }
 
+function sanitizePathOrUrl(raw) {
+  let clean = normalizeText(raw)
+  if (!clean) return ''
+  if (clean.startsWith('blob:')) return ''
+  if (/^(https?:\/\/|data:image\/)/i.test(clean)) return clean
+  // إزالة ./ أو public/ إذا وُجدت وضمان بدء المسار بـ /
+  clean = clean.replace(/^\.\/+/, '').replace(/^public\/+/i, '')
+  if (!clean.startsWith('/')) clean = `/${clean}`
+  return clean
+}
+
 function isValidImageUrl(url) {
   const clean = normalizeText(url)
   if (!clean) return false
@@ -61,15 +98,64 @@ function isValidImageUrl(url) {
   return /^https?:\/\//i.test(clean) || clean.startsWith('/') || clean.startsWith('data:image/')
 }
 
+// قراءة أي صيغة محتملة للصورة من كائن أو مصفوفة أو نص
+function extractFromAnySource(val) {
+  if (!val) return ''
+  if (typeof val === 'string') {
+    const trimmed = val.trim()
+    if (!trimmed) return ''
+    // لو النص عبارة عن JSON string يحتوي على رابط أو كائن
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        return extractFromAnySource(JSON.parse(trimmed))
+      } catch {
+        return ''
+      }
+    }
+    const normalized = sanitizePathOrUrl(trimmed)
+    return isValidImageUrl(normalized) ? normalized : ''
+  }
+  if (Array.isArray(val)) {
+    for (const item of val) {
+      const found = extractFromAnySource(item)
+      if (found) return found
+    }
+    return ''
+  }
+  if (typeof val === 'object') {
+    const fields = [
+      val.url,
+      val.src,
+      val.image,
+      val.imageUrl,
+      val.image_url,
+      val.img,
+      val.photo,
+      val.photoUrl,
+      val.photo_url,
+      val.thumb,
+      val.thumbnail,
+      val.pic,
+      val.picture,
+      val.media,
+      val.path,
+      val.data?.url,
+      val.data?.image,
+      val.data?.imageUrl,
+      val.data?.image_url,
+    ]
+    for (const f of fields) {
+      const found = extractFromAnySource(f)
+      if (found) return found
+    }
+  }
+  return ''
+}
+
 function resolveImageUrl(...candidates) {
   for (const c of candidates) {
-    if (!c) continue
-    if (typeof c === 'string') {
-      if (isValidImageUrl(c)) return c.trim()
-    } else if (typeof c === 'object') {
-      const nested = normalizeText(c.url || c.src || c.image || c.imageUrl)
-      if (isValidImageUrl(nested)) return nested
-    }
+    const found = extractFromAnySource(c)
+    if (found) return found
   }
   return ''
 }
@@ -77,9 +163,11 @@ function resolveImageUrl(...candidates) {
 function resolveExtraFallbackImage(id, label) {
   const idKey = id != null ? String(id).trim() : ''
   const nameKey = normalizeText(label)
-  return resolveImageUrl(
-    idKey ? FIXED_EXTRA_IMAGES_BY_ID[idKey] : '',
-    nameKey ? FIXED_EXTRA_IMAGES_BY_NAME[nameKey] : '',
+  return (
+    resolveImageUrl(
+      idKey ? FIXED_EXTRA_IMAGES_BY_ID[idKey] : '',
+      nameKey ? FIXED_EXTRA_IMAGES_BY_NAME[nameKey] : '',
+    ) || buildGoldFallbackSvg(nameKey || 'إضافة')
   )
 }
 
@@ -190,6 +278,33 @@ const DEFAULT_SIDE_EXTRAS = [
   { id: 'dessert-sm', label: 'حلى صغير', price: 3, promoTag: '', image: '', sort: 7 },
   { id: 'dessert-lg', label: 'حلى كبير', price: 6, promoTag: 'مناسبة للولائم', image: '', sort: 8 },
 ]
+
+function ExtraCardImage({ src, fallbackSrc, alt }) {
+  const initialSrc = resolveImageUrl(src) || fallbackSrc
+  const [currentSrc, setCurrentSrc] = useState(initialSrc)
+
+  useEffect(() => {
+    setCurrentSrc(resolveImageUrl(src) || fallbackSrc)
+  }, [src, fallbackSrc])
+
+  const handleError = () => {
+    if (currentSrc !== fallbackSrc) {
+      setCurrentSrc(fallbackSrc)
+    }
+  }
+
+  return (
+    <div className="relative h-24 w-full overflow-hidden rounded-xl bg-[#111116] mb-2.5 border border-white/8">
+      <SmartImage
+        src={currentSrc}
+        fallback={fallbackSrc}
+        onError={handleError}
+        alt={alt}
+        className="h-full w-full object-cover"
+      />
+    </div>
+  )
+}
 
 function QuantityStepper({ value, min = 0, max = 99, onChange, size = 'md' }) {
   const current = toNumber(value, 0)
@@ -313,8 +428,8 @@ export default function ItemSheet({ item, image, onClose }) {
 
     const map = new Map()
     for (const row of sourceList) {
-      if (!row || row.id == null) continue
-      const key = String(row.id)
+      if (!row || (row.id == null && !row.label && !row.name)) continue
+      const key = String(row.id || row.label || row.name)
       if (deletedSet.has(key)) continue
       if (row.available === false) continue
 
@@ -322,13 +437,8 @@ export default function ItemSheet({ item, image, onClose }) {
       const label = normalizeText(row.label || row.name || prev?.label || '')
       if (!label) continue
       const price = toNumber(row.price ?? row.amount, prev ? prev.price : 0)
-      const img = resolveImageUrl(
-        row.image,
-        row.imageUrl,
-        row.url,
-        prev?.image,
-        resolveExtraFallbackImage(key, label),
-      )
+      const fallbackImg = resolveExtraFallbackImage(key, label)
+      const img = resolveImageUrl(row, prev?.image) || fallbackImg
       const sort = toNumber(row.sort, prev ? prev.sort : 99)
       const defaultPromo = DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.promoTag || ''
       const promoTag = normalizeText(row.promoTag ?? prev?.promoTag ?? defaultPromo)
@@ -339,6 +449,7 @@ export default function ItemSheet({ item, image, onClose }) {
         price,
         promoTag,
         image: img,
+        fallbackImage: fallbackImg,
         sort,
       })
     }
@@ -351,6 +462,7 @@ export default function ItemSheet({ item, image, onClose }) {
           price: 4,
           promoTag: 'مناسبة للولائم',
           image: resolveExtraFallbackImage('salad-spicy', 'سلطة حار'),
+          fallbackImage: resolveExtraFallbackImage('salad-spicy', 'سلطة حار'),
           sort: 3,
         },
         {
@@ -359,6 +471,7 @@ export default function ItemSheet({ item, image, onClose }) {
           price: 5,
           promoTag: 'مناسبة للولائم',
           image: resolveExtraFallbackImage('cucumber-yogurt', 'خيار باللبن'),
+          fallbackImage: resolveExtraFallbackImage('cucumber-yogurt', 'خيار باللبن'),
           sort: 4,
         },
       ]
@@ -466,7 +579,7 @@ export default function ItemSheet({ item, image, onClose }) {
         id: o.id || `choice-${idx}`,
         label: o.label.trim(),
         price: toNumber(o.price, 0),
-        image: resolveImageUrl(o.image, o.imageUrl),
+        image: resolveImageUrl(o, o.image, o.imageUrl),
       }))
     }
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
@@ -474,7 +587,7 @@ export default function ItemSheet({ item, image, onClose }) {
         id: r?.id || r?.label || `rice-${idx}`,
         label: r?.label || r?.name || 'رز',
         price: toNumber(r?.price ?? r?.amount, 0),
-        image: resolveImageUrl(r?.image, r?.imageUrl),
+        image: resolveImageUrl(r, r?.image, r?.imageUrl),
       }))
     }
     if (isGrillOrMeat) {
@@ -492,17 +605,14 @@ export default function ItemSheet({ item, image, onClose }) {
           (m) => m.label.trim() === o.label.trim(),
         )
         const label = o.label.trim()
+        const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(o.id, label)
         return {
           id: o.id || `extra-${idx}`,
           label,
           price: toNumber(o.price, matched ? matched.price : 0),
           promoTag: matched?.promoTag || '',
-          image: resolveImageUrl(
-            o.image,
-            o.imageUrl,
-            matched?.image,
-            resolveExtraFallbackImage(o.id, label),
-          ),
+          image: resolveImageUrl(o, o.image, o.imageUrl, matched?.image) || fallbackImg,
+          fallbackImage: fallbackImg,
         }
       })
     }
@@ -510,17 +620,14 @@ export default function ItemSheet({ item, image, onClose }) {
       return item.extras.map((ex, idx) => {
         const label = ex?.label || ex?.name || 'إضافة'
         const matched = managedSideExtras.find((m) => m.label.trim() === label.trim())
+        const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(ex?.id, label)
         return {
           id: ex?.id || label || `extra-${idx}`,
           label,
           price: toNumber(ex?.price ?? ex?.amount, matched ? matched.price : 0),
           promoTag: normalizeText(ex?.promoTag) || matched?.promoTag || '',
-          image: resolveImageUrl(
-            ex?.image,
-            ex?.imageUrl,
-            matched?.image,
-            resolveExtraFallbackImage(ex?.id, label),
-          ),
+          image: resolveImageUrl(ex, ex?.image, ex?.imageUrl, matched?.image) || fallbackImg,
+          fallbackImage: fallbackImg,
         }
       })
     }
@@ -670,7 +777,7 @@ export default function ItemSheet({ item, image, onClose }) {
     return firstSelected || null
   }, [lastRiceId, riceCounts, riceOptions])
 
-  const heroImg = resolveImageUrl(activeRiceObj?.image, item.image, image)
+  const heroImg = resolveImageUrl(activeRiceObj?.image, item, image)
 
   const handleAdd = () => {
     const chosenSizes = sizeRows
@@ -936,39 +1043,33 @@ export default function ItemSheet({ item, image, onClose }) {
                             : 'border-white/12 bg-[#16161c] hover:border-primary/40'
                         }`}
                       >
-                        <div className="relative h-24 w-full overflow-hidden rounded-xl bg-black/50 mb-2.5">
-                          {ex.image ? (
-                            <SmartImage
-                              src={ex.image}
-                              alt={ex.label}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="h-full w-full grid place-items-center text-primary/60 text-xs font-bold">
-                              إضافة
-                            </div>
-                          )}
-
-                          {count === 0 ? (
-                            <button
-                              type="button"
-                              aria-label={`إضافة ${ex.label}`}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setMapCount(setExtraCounts, ex.id, 1)
-                              }}
-                              className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full border border-[#f7e5ab]/70 bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow active:scale-90 transition"
-                            >
-                              <Plus size={15} strokeWidth={2.6} />
-                            </button>
-                          ) : (
-                            <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow">
-                              ×{count}
-                            </span>
-                          )}
-                        </div>
-
                         <div>
+                          <div className="relative">
+                            <ExtraCardImage
+                              src={ex.image}
+                              fallbackSrc={ex.fallbackImage}
+                              alt={ex.label}
+                            />
+
+                            {count === 0 ? (
+                              <button
+                                type="button"
+                                aria-label={`إضافة ${ex.label}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setMapCount(setExtraCounts, ex.id, 1)
+                                }}
+                                className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full border border-[#f7e5ab]/70 bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow active:scale-90 transition"
+                              >
+                                <Plus size={15} strokeWidth={2.6} />
+                              </button>
+                            ) : (
+                              <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow">
+                                ×{count}
+                              </span>
+                            )}
+                          </div>
+
                           <div
                             style={SIDE_EXTRA_FONT_STYLE}
                             className="text-[18px] font-bold text-white leading-snug break-words"
@@ -983,34 +1084,35 @@ export default function ItemSheet({ item, image, onClose }) {
                               {ex.promoTag}
                             </div>
                           )}
-                          <div className="mt-2 flex items-center justify-between gap-1">
-                            <span className="text-[12px] font-bold text-primary">
-                              {money(ex.price)}
-                            </span>
-                            {count > 0 && (
-                              <div
-                                className="inline-flex items-center gap-1"
-                                onClick={(e) => e.stopPropagation()}
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between gap-1">
+                          <span className="text-[12px] font-bold text-primary">
+                            {money(ex.price)}
+                          </span>
+                          {count > 0 && (
+                            <div
+                              className="inline-flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label="تقليل"
+                                onClick={() => setMapCount(setExtraCounts, ex.id, count - 1)}
+                                className="grid h-6 w-6 place-items-center rounded-md border border-white/15 bg-white/5 text-white hover:border-primary/40"
                               >
-                                <button
-                                  type="button"
-                                  aria-label="تقليل"
-                                  onClick={() => setMapCount(setExtraCounts, ex.id, count - 1)}
-                                  className="grid h-6 w-6 place-items-center rounded-md border border-white/15 bg-white/5 text-white hover:border-primary/40"
-                                >
-                                  <Minus size={11} />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label="زيادة"
-                                  onClick={() => setMapCount(setExtraCounts, ex.id, count + 1)}
-                                  className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[#17130a]"
-                                >
-                                  <Plus size={11} />
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                                <Minus size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="زيادة"
+                                onClick={() => setMapCount(setExtraCounts, ex.id, count + 1)}
+                                className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[#17130a]"
+                              >
+                                <Plus size={11} />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )
