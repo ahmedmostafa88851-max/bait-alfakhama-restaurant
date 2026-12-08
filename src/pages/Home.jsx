@@ -98,11 +98,9 @@ export default function Home() {
   const [query, setQuery] = useState('')
   const cleanQuery = query.trim().toLowerCase()
 
-  // خلفية الواجهة: تعتيم قابل للضبط من الإعدادات (0 = مكشوفة تمامًا)
   const coverRaw = Number(settings?.coverOpacity)
   const coverOpacity = Number.isFinite(coverRaw) ? Math.min(100, Math.max(0, coverRaw)) : 32
   const covA = coverOpacity / 100
-  // تدرج التعتيم من الأعلى إلى الأسفل (قابل للتشغيل/الإيقاف من الإعدادات)
   const coverGradient = settings?.coverGradient !== false
   const coverPos =
     settings?.coverPosition === 'top' ? 'center top'
@@ -197,7 +195,6 @@ export default function Home() {
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
   }, [scroller, cleanQuery])
 
-  // إظهار جميع الأقسام في شريط التنقل دائماً
   const liveCats = CATEGORIES
 
   useEffect(() => {
@@ -232,7 +229,6 @@ export default function Home() {
     return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
   }
 
-  // إبقاء الأصناف غير المتاحة ظاهرة في كامل المنيو بختم "غير متاح حالياً" بدلاً من إخفائها
   const byCat = (key) => menu.filter((m) => m.category === key && matchesSearch(m))
 
   const searchResultsCount = useMemo(() => {
@@ -249,7 +245,10 @@ export default function Home() {
   }
 
   return (
-    <div ref={rootRef} className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12">
+    <div
+      ref={rootRef}
+      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-28 md:pb-12 touch-pan-y"
+    >
 
       {/* البطاقة الرئيسية */}
       <section className="relative isolate overflow-hidden rounded-3xl border border-primary/25 bg-[#0d0d10] px-3 py-5 md:px-8 md:py-8 rise">
