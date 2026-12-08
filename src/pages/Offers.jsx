@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import { Flame, Sparkles, Tag, ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -210,3 +209,22 @@ export default function OffersPage() {
                         <span className="text-[11.5px] text-white/35 line-through">
                           {money(offer.oldPrice)}
                         </span>
+                      )}
+                    </div>
+
+                    <Link
+                      to="/"
+                      className="text-[11.5px] font-bold text-primary hover:underline"
+                    >
+                      اطلب من المنيو
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
