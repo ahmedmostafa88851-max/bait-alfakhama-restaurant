@@ -19,21 +19,19 @@ export default function BottomNav() {
         @keyframes offerFlamePulse {
           0%, 100% {
             transform: translateY(0px) scale(1);
-            filter: drop-shadow(0 0 4px rgba(220, 174, 46, 0.35));
           }
           50% {
-            transform: translateY(-2px) scale(1.1);
-            filter: drop-shadow(0 0 9px rgba(246, 227, 166, 0.75));
+            transform: translateY(-2px) scale(1.08);
           }
         }
         .offer-flame-motion {
-          animation: offerFlamePulse 1.8s ease-in-out infinite;
+          animation: offerFlamePulse 2.2s ease-in-out infinite;
         }
       `}</style>
 
       <nav
         aria-label="التنقل السفلي"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#09090c]/97 backdrop-blur-md border-t border-primary/30 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-10px_30px_rgba(0,0,0,0.75)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#09090c] border-t border-primary/30 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-10px_30px_rgba(0,0,0,0.75)]"
       >
         <div className="grid grid-cols-4">
           {tabs.map(({ to, label, icon: Icon, end, isOffer, isCart }) => (
@@ -42,7 +40,7 @@ export default function BottomNav() {
               to={to}
               end={end}
               className={({ isActive }) =>
-                `relative flex flex-col items-center justify-center gap-0.5 py-2 min-h-[58px] transition-all ${
+                `relative flex flex-col items-center justify-center gap-0.5 py-2 min-h-[58px] transition-colors ${
                   isActive
                     ? 'text-[#f6e3a6]'
                     : isOffer
