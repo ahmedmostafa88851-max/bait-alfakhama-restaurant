@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
+import { createClient } from '@supabase/supabase-js'
 import {
   Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, AlertTriangle,
 } from 'lucide-react'
@@ -13,6 +14,12 @@ import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
+const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+
+const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+})
 
 function newId() {
   return `ord_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -34,6 +41,57 @@ function saveLocalOrder(orderRecord) {
   } catch {
     // تجاهل أخطاء التخزين المحلي إن وجدت
   }
+}
+
+function mapPaymentToDelivery(payment) {
+  if (payment === 'card' || payment === 'network') return 'network'
+  if (payment === 'transfer') return 'transfer'
+  return 'cash'
+}
+
+async function syncOrderToDeliveryTable(orderPayload, id) {
+  const areaText =
+    orderPayload.orderType === 'delivery'
+      ? [
+          orderPayload.district,
+          orderPayload.street,
+          orderPayload.location?.link ? `(${orderPayload.location.link})` : '',
+        ]
+          .filter(Boolean)
+          .join(' — ')
+      : 'استلام من المطعم'
+
+  const baseRow = {
+    id,
+    code: `#BF-${orderPayload.orderNo}`,
+    customer: orderPayload.customerName,
+    phone: orderPayload.customerPhone,
+    area: areaText,
+    payment: mapPaymentToDelivery(orderPayload.payment),
+    amount: Number(orderPayload.total) || 0,
+    items: orderPayload.itemsSummary || '',
+    status: 'assigned',
+    test: false,
+    created_at: orderPayload.createdAt,
+  }
+
+  let currentRow = { ...baseRow }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { error } = await deliverySupabase.from('orders').insert(currentRow)
+    if (!error) return true
+
+    const msg = `${error.message || ''} ${error.details || ''}`
+    const missingMatch =
+      msg.match(/Could not find the '([^']+)' column/i) ||
+      msg.match(/column "([^"]+)" does not exist/i)
+
+    if (missingMatch && missingMatch[1] && Object.prototype.hasOwnProperty.call(currentRow, missingMatch[1])) {
+      delete currentRow[missingMatch[1]]
+      continue
+    }
+    break
+  }
+  return false
 }
 
 export default function Checkout() {
@@ -231,6 +289,7 @@ export default function Checkout() {
         orderNo,
         orderNumber: orderNo,
         status: 'جديد',
+        deliveryStatus: 'assigned',
         orderType,
         customerUserId: activeUser.id,
         customerEmail: activeUser.email || '',
@@ -259,12 +318,17 @@ export default function Checkout() {
         createdAt: nowIso,
       }
 
-      const remoteResult = await tryPersistRemoteOrder(payload, id)
+      const [remoteResult, deliverySynced] = await Promise.all([
+        tryPersistRemoteOrder(payload, id),
+        syncOrderToDeliveryTable(payload, id).catch(() => false),
+      ])
+
       const finalId = remoteResult.id || id
       const finalOrder = {
         ...payload,
         id: finalId,
-        _syncedRemote: remoteResult.saved,
+        _syncedRemote: remoteResult.saved || deliverySynced,
+        _syncedDelivery: deliverySynced,
       }
 
       saveLocalOrder(finalOrder)
@@ -278,7 +342,7 @@ export default function Checkout() {
         replace: true,
         state: {
           order: finalOrder,
-          remoteSaved: remoteResult.saved,
+          remoteSaved: remoteResult.saved || deliverySynced,
           remoteError: remoteResult.error?.message || '',
         },
       })
