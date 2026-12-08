@@ -216,11 +216,6 @@ export default function Home() {
     return () => obs.disconnect()
   }, [menu.length, liveCats.length, cleanQuery])
 
-  useEffect(() => {
-    const btn = barRef.current?.querySelector(`[data-cat="${active}"]`)
-    if (btn && btn.scrollIntoView) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-  }, [active])
-
   const matchesSearch = (m) => {
     if (!cleanQuery) return true
     const name = String(m?.name || '').toLowerCase()
@@ -268,7 +263,7 @@ export default function Home() {
         <div className="absolute -top-16 right-1/2 z-[1] translate-x-1/2 h-48 w-48 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
 
         <div
-          className="relative z-[2] mx-auto w-full max-w-xl rounded-3xl border border-primary/20 backdrop-blur-[2px] px-4 py-5 md:px-6 md:py-7 shadow-[0_24px_60px_-42px_rgba(0,0,0,0.95)]"
+          className="relative z-[2] mx-auto w-full max-w-xl rounded-3xl border border-primary/20 px-4 py-5 md:px-6 md:py-7 shadow-[0_24px_60px_-42px_rgba(0,0,0,0.95)]"
           style={{ background: coverUrl ? nameCardBg : 'rgba(8,8,10,0.55)' }}
         >
           <div className="flex flex-col items-center text-center">
@@ -337,7 +332,7 @@ export default function Home() {
       </div>
 
       {/* شريط الأقسام — ثابت أثناء التمرير، ويُبرز القسم النشط */}
-      <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a]/96 backdrop-blur-md shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
+      <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
         <div className="relative">
           <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5 touch-pan-x">
             {liveCats.map((c) => {
@@ -350,7 +345,7 @@ export default function Home() {
                   data-cat={c.key}
                   onClick={() => scrollToCat(c.key)}
                   aria-current={isActive ? 'true' : undefined}
-                  className={`shrink-0 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-bold whitespace-nowrap transition-all duration-200 ${
+                  className={`shrink-0 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-bold whitespace-nowrap transition-colors duration-150 ${
                     isActive
                       ? 'bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] text-[#17130a] ring-1 ring-[#f8e7b0]/60 shadow-[0_8px_22px_-10px_rgba(212,164,23,0.95)]'
                       : 'border border-white/12 bg-white/[0.045] text-white/70 hover:text-primary hover:border-primary/45 hover:bg-primary/10'
@@ -551,4 +546,4 @@ export default function Home() {
       </footer>
     </div>
   )
-}
+                }
