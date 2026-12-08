@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { HashRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Home, ShoppingBag, ReceiptText, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
 import { CartProvider, useCart } from './hooks/useCart'
 import { useSettings } from './hooks/useSite'
@@ -159,7 +159,7 @@ function Shell() {
             <Route path="/order/:id" element={<OrderTrackingPage />} />
             <Route path="/orders" element={<MyOrdersPage />} />
             <Route path="/booking" element={<BookingPage />} />
-            <Route path="/admin" element={isOwner ? <AdminPage /> : <Navigate to="/" replace />} />
+            <Route path="/admin" element={<AdminPage />} />
             <Route path="*" element={<HomePage />} />
           </Routes>
         </main>
