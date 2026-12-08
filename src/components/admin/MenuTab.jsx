@@ -41,6 +41,42 @@ function writeList(key, list) {
   }
 }
 
+function extractExtraImage(row) {
+  if (!row || typeof row !== 'object') return ''
+  const raw =
+    row.image ||
+    row.imageUrl ||
+    row.image_url ||
+    row.url ||
+    row.img ||
+    row.data?.image ||
+    row.data?.imageUrl ||
+    row.data?.url ||
+    ''
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
+function normalizeExtraRow(row) {
+  if (!row || typeof row !== 'object') return null
+  const base = row.data && typeof row.data === 'object' ? { ...row.data, ...row } : row
+  const id = base.id != null ? String(base.id).trim() : ''
+  const title = String(base.name || base.label || '').trim()
+  if (!id && !title) return null
+  const img = extractExtraImage(base)
+  return {
+    ...base,
+    id: id || title,
+    name: title,
+    label: title,
+    price: Number(base.price ?? base.amount) || 0,
+    promoTag: String(base.promoTag ?? '').trim(),
+    image: img,
+    imageUrl: img,
+    sort: Number(base.sort) || 0,
+    available: base.available !== false,
+  }
+}
+
 function isItemBestSeller(item) {
   return Boolean(item?.bestSeller) || String(item?.badge || '').includes('الأكثر مبيع')
 }
@@ -147,15 +183,18 @@ export default function MenuTab() {
   const [msg, setMsg] = useState('')
 
   const loadSideExtras = useCallback(async () => {
-    if (typeof db?.listShared !== 'function') return
+    if (typeof db?.listShared !== 'function') return []
     try {
       const rows = await db.listShared('side_extras')
       if (Array.isArray(rows)) {
-        setRemoteExtras(rows.filter(Boolean))
+        const normalized = rows.map(normalizeExtraRow).filter(Boolean)
+        setRemoteExtras(normalized)
+        return normalized
       }
     } catch {
       // الاعتماد على النسخة المحلية في حال تعذر الجلب من السيرفر
     }
+    return []
   }, [])
 
   useEffect(() => {
@@ -181,17 +220,18 @@ export default function MenuTab() {
       : INITIAL_SIDE_EXTRAS
 
     const map = new Map()
-    for (const r of sourceList) {
-      if (r?.id != null && !deletedSet.has(String(r.id))) {
-        const key = String(r.id)
-        const prev = map.get(key)
-        const resolvedImg = String(r.image || '').trim() || String(prev?.image || '').trim()
-        const title = String(r.name || r.label || prev?.name || '').trim()
-        const promoTag = String(r.promoTag ?? prev?.promoTag ?? '').trim()
-        map.set(key, prev
-          ? { ...prev, ...r, name: title, label: title, promoTag, image: resolvedImg }
-          : { ...r, name: title, label: title, promoTag, image: resolvedImg })
-      }
+    for (const rawRow of sourceList) {
+      const r = normalizeExtraRow(rawRow)
+      if (!r) continue
+      const key = String(r.id)
+      if (deletedSet.has(key)) continue
+      const prev = map.get(key)
+      const resolvedImg = extractExtraImage(r) || extractExtraImage(prev)
+      const title = String(r.name || r.label || prev?.name || '').trim()
+      const promoTag = String(r.promoTag ?? prev?.promoTag ?? '').trim()
+      map.set(key, prev
+        ? { ...prev, ...r, name: title, label: title, promoTag, image: resolvedImg, imageUrl: resolvedImg }
+        : { ...r, name: title, label: title, promoTag, image: resolvedImg, imageUrl: resolvedImg })
     }
     return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
   }, [remoteExtras, localExtras, deletedExtraIds])
@@ -200,6 +240,8 @@ export default function MenuTab() {
     if (!editingExtra) return
     setErr('')
     setWarn('')
+    setMsg('')
+
     const title = String(editingExtra.name || editingExtra.label || '').trim()
     if (!title) return setErr('اكتب اسم الإضافة الجانبية')
 
@@ -212,63 +254,94 @@ export default function MenuTab() {
       ? localExtras
       : INITIAL_SIDE_EXTRAS
 
-    const extraId = editingExtra.id || `extra_${Date.now().toString(36)}`
+    const extraId = String(editingExtra.id || `extra_${Date.now().toString(36)}`).trim()
+    const cleanImage = String(editingExtra.image || '').trim()
+
+    if (cleanImage.startsWith('blob:')) {
+      return setErr('رابط الصورة مؤقت من المتصفح، استخدم رابطًا مباشرًا يبدأ بـ https:// أو ارفع الصورة أولاً')
+    }
+
     const payload = {
       id: extraId,
       name: title,
       label: title,
       price: parsedPrice,
       promoTag: String(editingExtra.promoTag || '').trim(),
-      image: String(editingExtra.image || '').trim(),
+      image: cleanImage,
+      imageUrl: cleanImage,
       sort: Number(editingExtra.sort) || 0,
       available: editingExtra.available !== false,
     }
 
     setSavingExtra(true)
     try {
-      const exists = baseExtrasList.some((x) => String(x.id) === String(extraId))
+      // 1. تحديث النسخة المحلية فوراً
+      const exists = baseExtrasList.some((x) => String(x.id) === extraId)
       const updated = exists
-        ? baseExtrasList.map((x) => (String(x.id) === String(extraId) ? { ...x, ...payload } : x))
+        ? baseExtrasList.map((x) => (String(x.id) === extraId ? { ...x, ...payload } : x))
         : [...baseExtrasList, payload]
       writeList(LOCAL_EXTRAS_KEY, updated)
       setLocalExtras(updated)
 
-      const nextDeleted = deletedExtraIds.filter((x) => String(x) !== String(extraId))
+      const nextDeleted = deletedExtraIds.filter((x) => String(x) !== extraId)
       writeList(DELETED_EXTRAS_KEY, nextDeleted)
       setDeletedExtraIds(nextDeleted)
 
-      let syncedRemote = false
+      // 2. تثبيت فعلي في قاعدة البيانات المشتركة والتحقق منه
+      let verifiedOnServer = false
+      let serverError = ''
+
       try {
-        if (editingExtra.id && typeof db?.updateShared === 'function') {
-          const updRes = await db.updateShared('side_extras', editingExtra.id, payload)
-          if (!updRes || (Array.isArray(updRes) && updRes.length === 0)) {
-            await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
-          }
+        const existsOnServer = remoteExtras.some((r) => String(r.id) === extraId)
+        if (existsOnServer && typeof db?.updateShared === 'function') {
+          await db.updateShared('side_extras', extraId, payload)
         } else if (typeof db?.insertShared === 'function') {
           await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
         }
-        syncedRemote = true
-        await loadSideExtras()
-      } catch (e) {
+      } catch (e1) {
+        serverError = e1?.message || ''
         try {
           if (typeof db?.insertShared === 'function') {
             await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
-            syncedRemote = true
-            await loadSideExtras()
+            serverError = ''
           }
         } catch (e2) {
-          setWarn(
-            e2?.message || e?.message
-              ? `تم حفظ الإضافة محليًا، لكن تعذر تثبيتها على السيرفر: ${e2?.message || e?.message}`
-              : 'تم حفظ الإضافة محليًا، لكن تعذر تثبيتها على السيرفر.',
-          )
+          serverError = e2?.message || serverError
+        }
+      }
+
+      // 3. إعادة الجلب من السيرفر للتأكد من أن الصف محفوظ فعلاً ليراه العملاء
+      const latestRemote = await loadSideExtras()
+      const savedRow = latestRemote.find((r) => String(r.id) === extraId || String(r.name) === title)
+      if (savedRow && (!cleanImage || extractExtraImage(savedRow) === cleanImage)) {
+        verifiedOnServer = true
+      } else if (typeof db?.insertShared === 'function') {
+        // محاولة أخيرة عبر حذف القديم وإدراج جديد
+        try {
+          if (typeof db?.deleteShared === 'function') {
+            await db.deleteShared('side_extras', extraId).catch(() => {})
+          }
+          await db.insertShared('side_extras', payload, extraId, { visibleTo: 'public' })
+          const retryRemote = await loadSideExtras()
+          const retryRow = retryRemote.find((r) => String(r.id) === extraId || String(r.name) === title)
+          if (retryRow && (!cleanImage || extractExtraImage(retryRow) === cleanImage)) {
+            verifiedOnServer = true
+          }
+        } catch (e3) {
+          serverError = e3?.message || serverError
         }
       }
 
       setEditingExtra(null)
-      if (syncedRemote) {
-        setMsg('تم حفظ الإضافة الجانبية وتثبيتها بنجاح')
-        setTimeout(() => setMsg(''), 3000)
+      if (verifiedOnServer) {
+        setMsg('تم حفظ الإضافة الجانبية وتثبيتها على السيرفر لجميع العملاء بنجاح ✓')
+        setTimeout(() => setMsg(''), 4000)
+      } else {
+        setWarn(
+          serverError
+            ? `تم الحفظ على جهازك فقط، ولم يصل للسيرفر: ${serverError}`
+            : 'تم الحفظ على جهازك فقط، لكن السيرفر لم يؤكد حفظ الصورة — تأكد من تسجيل الدخول بصلاحية الإدارة.',
+        )
       }
     } finally {
       setSavingExtra(false)
