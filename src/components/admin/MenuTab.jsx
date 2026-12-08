@@ -183,9 +183,10 @@ export default function MenuTab() {
   const [msg, setMsg] = useState('')
 
   const loadSideExtras = useCallback(async () => {
-    if (typeof db?.listShared !== 'function') return []
     try {
-      const rows = await db.listShared('side_extras')
+      const fetchFn = typeof db?.selectShared === 'function' ? db.selectShared.bind(db) : db?.listShared?.bind(db)
+      if (!fetchFn) return []
+      const rows = await fetchFn('side_extras')
       if (Array.isArray(rows)) {
         const normalized = rows.map(normalizeExtraRow).filter(Boolean)
         setRemoteExtras(normalized)
@@ -257,10 +258,6 @@ export default function MenuTab() {
       return setErr('الرابط مؤقت من المتصفح، استخدم رابط صورة مباشر https://')
     }
 
-    const baseExtrasList = (remoteExtras.length > 0 || localExtras.length > 0)
-      ? localExtras
-      : INITIAL_SIDE_EXTRAS
-
     const payload = {
       id: extraId,
       name: title,
@@ -275,10 +272,12 @@ export default function MenuTab() {
 
     setSavingExtra(true)
     try {
+      const baseExtrasList = mergedExtras.length > 0 ? mergedExtras : INITIAL_SIDE_EXTRAS
       const exists = baseExtrasList.some((x) => String(x.id) === extraId)
       const updated = exists
         ? baseExtrasList.map((x) => (String(x.id) === extraId ? { ...x, ...payload } : x))
         : [...baseExtrasList, payload]
+
       writeList(LOCAL_EXTRAS_KEY, updated)
       setLocalExtras(updated)
 
@@ -286,7 +285,9 @@ export default function MenuTab() {
       writeList(DELETED_EXTRAS_KEY, nextDeleted)
       setDeletedExtraIds(nextDeleted)
 
-      if (typeof db?.upsertShared === 'function') {
+      if (remoteExtras.length === 0 && typeof db?.insertManyShared === 'function') {
+        await db.insertManyShared('side_extras', updated)
+      } else if (typeof db?.upsertShared === 'function') {
         await db.upsertShared('side_extras', payload, extraId)
       } else if (typeof db?.insertShared === 'function') {
         await db.insertShared('side_extras', payload, extraId)
@@ -314,9 +315,7 @@ export default function MenuTab() {
     setErr('')
     setWarn('')
     const idStr = String(extra.id)
-    const baseExtrasList = (remoteExtras.length > 0 || localExtras.length > 0)
-      ? localExtras
-      : INITIAL_SIDE_EXTRAS
+    const baseExtrasList = mergedExtras.length > 0 ? mergedExtras : INITIAL_SIDE_EXTRAS
     const filteredLocal = baseExtrasList.filter((x) => String(x.id) !== idStr)
     writeList(LOCAL_EXTRAS_KEY, filteredLocal)
     setLocalExtras(filteredLocal)
@@ -326,7 +325,9 @@ export default function MenuTab() {
     setDeletedExtraIds(nextDeleted)
 
     try {
-      if (typeof db?.deleteShared === 'function') {
+      if (remoteExtras.length === 0 && typeof db?.insertManyShared === 'function') {
+        await db.insertManyShared('side_extras', filteredLocal)
+      } else if (typeof db?.deleteShared === 'function') {
         await db.deleteShared('side_extras', extra.id)
       }
       await loadSideExtras()
@@ -399,7 +400,7 @@ export default function MenuTab() {
       ? (rawBadge || BEST_SELLER_BADGE)
       : (rawBadge.includes('الأكثر مبيع') ? '' : rawBadge)
 
-    const itemId = editing.id || `item_${Date.now().toString(36)}`
+    const itemId = String(editing.id || `item_${Date.now().toString(36)}`).trim()
     const payload = {
       id: itemId,
       name: editing.name.trim(),
@@ -417,50 +418,39 @@ export default function MenuTab() {
 
     setSaving(true)
     try {
-      const exists = localItems.some((x) => String(x.id) === String(itemId))
+      const exists = localItems.some((x) => String(x.id) === itemId)
       const updated = exists
-        ? localItems.map((x) => (String(x.id) === String(itemId) ? { ...x, ...payload } : x))
+        ? localItems.map((x) => (String(x.id) === itemId ? { ...x, ...payload } : x))
         : [...localItems, payload]
       writeList(LOCAL_MENU_KEY, updated)
       setLocalItems(updated)
 
-      const nextDeleted = deletedIds.filter((x) => String(x) !== String(itemId))
+      const nextDeleted = deletedIds.filter((x) => String(x) !== itemId)
       writeList(DELETED_MENU_KEY, nextDeleted)
       setDeletedIds(nextDeleted)
 
       let syncedRemote = false
       try {
-        if (editing.id) {
-          const updRes = await db.updateShared('menu', editing.id, payload)
-          if (!updRes || (Array.isArray(updRes) && updRes.length === 0)) {
-            await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
-          }
+        if (typeof db?.upsertShared === 'function') {
+          await db.upsertShared('menu', payload, itemId)
         } else {
-          await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
+          await db.insertShared('menu', payload, itemId)
         }
         syncedRemote = true
         if (typeof refetch === 'function') {
           await refetch()
         }
       } catch (e) {
-        try {
-          await db.insertShared('menu', payload, itemId, { visibleTo: 'public' })
-          syncedRemote = true
-          if (typeof refetch === 'function') {
-            await refetch()
-          }
-        } catch (e2) {
-          setWarn(
-            e2?.message || e?.message
-              ? `تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر: ${e2?.message || e?.message}`
-              : 'تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر.',
-          )
-        }
+        setWarn(
+          e?.message
+            ? `تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
+            : 'تم حفظ الصنف محليًا، لكن تعذر تثبيته على السيرفر.',
+        )
       }
 
       setEditing(null)
       if (syncedRemote) {
-        setMsg('تم حفظ الصنف وتثبيته على السيرفر بنجاح')
+        setMsg('تم حفظ الصنف وتثبيته على السيرفر بنجاح ✓')
         setTimeout(() => setMsg(''), 3000)
       }
     } finally {
@@ -481,20 +471,20 @@ export default function MenuTab() {
     setLocalItems(next)
 
     try {
-      await db.updateShared('menu', item.id, { available: nextAvail })
+      if (typeof db?.upsertShared === 'function') {
+        await db.upsertShared('menu', updatedItem, String(item.id))
+      } else {
+        await db.updateShared('menu', item.id, { available: nextAvail })
+      }
       if (typeof refetch === 'function') {
         await refetch()
       }
-    } catch {
-      try {
-        await db.insertShared('menu', updatedItem, String(item.id), { visibleTo: 'public' })
-      } catch (e) {
-        setWarn(
-          e?.message
-            ? `تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
-            : 'تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر.',
-        )
-      }
+    } catch (e) {
+      setWarn(
+        e?.message
+          ? `تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر: ${e.message}`
+          : 'تم تحديث التوفر محليًا، لكن تعذر تثبيته على السيرفر.',
+      )
     }
   }
 
@@ -929,4 +919,4 @@ export default function MenuTab() {
       )}
     </div>
   )
-}
+      }
