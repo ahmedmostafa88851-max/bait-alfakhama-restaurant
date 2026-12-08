@@ -223,4 +223,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-          }
+}
