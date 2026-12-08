@@ -3,10 +3,6 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- Block Google Translate: it rewrites React-owned DOM text nodes, which
-         crashes reconciliation (removeChild on replaced nodes) → white screen.
-         Apps are generated in the builder's own language; a crash is strictly
-         worse than no in-place translation. -->
     <meta name="google" content="notranslate" />
     <title>مطاعم بيت الفخامة</title>
     <meta name="theme-color" content="#D4A417" />
@@ -20,16 +16,12 @@
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png" />
-    <!-- خطوط عربية فخمة وسميكة: العمارة للعناوين الكبيرة وكايرو للنصوص والأسعار -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=El+Messiri:wght@600;700&display=swap"
       rel="stylesheet"
     />
-    <!-- The publish mark: the same string the service worker answers with
-         (public/sw.js). Equal marks = the open page is already the current
-         publish = no "press to refresh" pill. Bump both together. -->
     <meta name="wk-publish" content="2026-12-02-1" />
     <style>
       :root {
@@ -44,11 +36,13 @@
         min-height: calc(100% + var(--sat));
         -webkit-tap-highlight-color: transparent;
         -webkit-overflow-scrolling: touch;
+        overflow-anchor: none;
       }
       html, body {
         margin: 0;
         overscroll-behavior-y: auto;
         overscroll-behavior-x: none;
+        overflow-anchor: none;
       }
       body {
         min-height: 100dvh;
@@ -67,8 +61,8 @@
         font-family: inherit;
       }
       input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
-      #app-shell { display: contents; }
-      #app-shell > #root { min-height: 100dvh; width: 100%; }
+      #app-shell { display: contents; overflow-anchor: none; }
+      #app-shell > #root { min-height: 100dvh; width: 100%; overflow-anchor: none; }
     </style>
   </head>
   <body>
