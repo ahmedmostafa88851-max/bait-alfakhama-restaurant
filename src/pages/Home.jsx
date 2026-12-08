@@ -19,18 +19,6 @@ const ICONS = {
   salad: Salad, cake: CakeSlice, cup: CupSoda,
 }
 
-const LOCAL_MENU_KEY = 'fakhama_local_menu_v1'
-
-function readLocalMenu() {
-  try {
-    const raw = localStorage.getItem(LOCAL_MENU_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed.filter(Boolean) : []
-  } catch {
-    return []
-  }
-}
-
 function normalizeAssetPath(val) {
   if (!val || typeof val !== 'string') return ''
   return val.trim()
@@ -39,7 +27,7 @@ function normalizeAssetPath(val) {
 export default function Home() {
   const navigate = useNavigate()
   const { settings } = useSettings()
-  const { menu: remoteMenu, loading } = useMenu()
+  const { menu, loading } = useMenu()
   const { banners } = useBanners()
   const open = settings?.isOpen !== false
 
@@ -57,43 +45,6 @@ export default function Home() {
       if (typeof unsub === 'function') unsub()
     }
   }, [])
-
-  const [localMenu, setLocalMenu] = useState(() => readLocalMenu())
-
-  useEffect(() => {
-    const syncLocal = () => setLocalMenu(readLocalMenu())
-    const onStorage = (e) => {
-      if (!e || !e.key || e.key === LOCAL_MENU_KEY) syncLocal()
-    }
-    window.addEventListener('storage', onStorage)
-    window.addEventListener('focus', syncLocal)
-    return () => {
-      window.removeEventListener('storage', onStorage)
-      window.removeEventListener('focus', syncLocal)
-    }
-  }, [])
-
-  const menu = useMemo(() => {
-    const baseList = Array.isArray(remoteMenu) ? remoteMenu.filter(Boolean) : []
-    const currentLocal = localMenu.length ? localMenu : readLocalMenu()
-    const map = new Map()
-
-    for (const item of baseList) {
-      if (item?.id != null) {
-        map.set(String(item.id), item)
-      }
-    }
-    for (const loc of currentLocal) {
-      if (loc?.id != null) {
-        const key = String(loc.id)
-        const prev = map.get(key)
-        const resolvedImg = normalizeAssetPath(loc.image) || normalizeAssetPath(prev?.image)
-        map.set(key, prev ? { ...prev, ...loc, image: resolvedImg } : loc)
-      }
-    }
-
-    return Array.from(map.values())
-  }, [remoteMenu, localMenu])
 
   const [query, setQuery] = useState('')
   const cleanQuery = query.trim().toLowerCase()
@@ -122,44 +73,19 @@ export default function Home() {
   const stickyRef = useRef(null)
   const [showTop, setShowTop] = useState(false)
 
-  const lastSafeYRef = useRef(0)
-  const intentionalScrollRef = useRef(false)
-
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY || document.documentElement.scrollTop || 0
-      setShowTop(y > 320)
-
-      if (intentionalScrollRef.current) {
-        lastSafeYRef.current = y
-        return
-      }
-
-      // منع القفز المفاجئ غير المقصود إلى الأعلى بعد نزول المستخدم للأسفل
-      if (lastSafeYRef.current > 220 && y < 40) {
-        window.scrollTo({ top: lastSafeYRef.current, behavior: 'auto' })
-        return
-      }
-
-      if (y > lastSafeYRef.current) {
-        lastSafeYRef.current = y
-      } else if (y > 60) {
-        lastSafeYRef.current = y
-      }
+      const next = y > 320
+      setShowTop((prev) => (prev === next ? prev : next))
     }
-
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const scrollToTop = () => {
-    intentionalScrollRef.current = true
-    lastSafeYRef.current = 0
-    window.scrollTo({ top: 0, behavior: 'auto' })
-    setTimeout(() => {
-      intentionalScrollRef.current = false
-    }, 250)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const scrollToCat = (key) => {
@@ -171,12 +97,7 @@ export default function Home() {
       const rect = el.getBoundingClientRect()
       const currentY = window.scrollY || document.documentElement.scrollTop || 0
       const targetY = Math.max(0, Math.round(currentY + rect.top - barH))
-      intentionalScrollRef.current = true
-      lastSafeYRef.current = targetY
-      window.scrollTo({ top: targetY, behavior: 'auto' })
-      setTimeout(() => {
-        intentionalScrollRef.current = false
-      }, 250)
+      window.scrollTo({ top: targetY, behavior: 'smooth' })
     }
     if (cleanQuery) {
       setQuery('')
@@ -227,7 +148,7 @@ export default function Home() {
   return (
     <div
       ref={rootRef}
-      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-32 md:pb-12 touch-pan-y"
+      className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-32 md:pb-12"
     >
 
       {/* البطاقة الرئيسية */}
@@ -316,10 +237,10 @@ export default function Home() {
         <PromoSlider banners={banners} />
       </div>
 
-      {/* شريط الأقسام — ثابت أثناء التمرير، ويُبرز القسم النشط */}
+      {/* شريط الأقسام */}
       <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
         <div className="relative">
-          <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5 touch-pan-x">
+          <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5">
             {CATEGORIES.map((c) => {
               const Icon = ICONS[c.icon] || Drumstick
               const isActive = !cleanQuery && active === c.key
@@ -542,4 +463,4 @@ export default function Home() {
       </footer>
     </div>
   )
-    }
+        }
