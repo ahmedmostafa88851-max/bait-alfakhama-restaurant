@@ -7,7 +7,6 @@ function buildCandidates(src) {
   const trimmed = src.trim();
   if (!trimmed) return [];
 
-  // الروابط الخارجية أو base64 تبقى كما هي
   if (
     trimmed.startsWith("http://") ||
     trimmed.startsWith("https://") ||
@@ -21,7 +20,6 @@ function buildCandidates(src) {
   const lastDot = cleanPath.lastIndexOf(".");
   const lastSlash = cleanPath.lastIndexOf("/");
 
-  // إذا كان للمسار امتداد بعد آخر سلاش
   if (lastDot > lastSlash) {
     const baseWithoutExt = cleanPath.slice(0, lastDot);
     const currentExt = cleanPath.slice(lastDot);
@@ -36,7 +34,6 @@ function buildCandidates(src) {
     return list;
   }
 
-  // إذا لم يكن للمسار امتداد أصلاً، نجرب كل الامتدادات
   return EXTENSIONS.map((ext) => `${cleanPath}${ext}`);
 }
 
@@ -46,6 +43,7 @@ export default function SmartImage({
   fallbackSrc = "",
   className = "",
   onAllFailed,
+  onError: externalOnError,
   ...rest
 }) {
   const candidates = buildCandidates(src);
@@ -65,7 +63,8 @@ export default function SmartImage({
     }
   }, [candidates.length, fallbackSrc, onAllFailed]);
 
-  const handleError = () => {
+  const handleError = (e) => {
+    externalOnError?.(e);
     setIndex((prev) => {
       if (prev + 1 < candidates.length) {
         return prev + 1;
@@ -96,7 +95,8 @@ export default function SmartImage({
         src={fallbackSrc}
         alt={alt}
         className={className}
-        onError={() => {
+        onError={(e) => {
+          externalOnError?.(e);
           if (!notifiedRef.current) {
             notifiedRef.current = true;
             onAllFailed?.();
