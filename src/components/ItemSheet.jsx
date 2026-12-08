@@ -78,6 +78,18 @@ function normalizeText(val) {
   return typeof val === 'string' ? val.trim() : ''
 }
 
+function canonicalName(val = '') {
+  return String(val || '')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[إأآا]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[–—-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
 function sanitizePathOrUrl(raw) {
   let clean = normalizeText(raw)
   if (!clean) return ''
@@ -119,11 +131,11 @@ function extractFromAnySource(val) {
   }
   if (typeof val === 'object') {
     const fields = [
-      val.url,
-      val.src,
       val.image,
       val.imageUrl,
       val.image_url,
+      val.url,
+      val.src,
       val.img,
       val.photo,
       val.photoUrl,
@@ -134,10 +146,10 @@ function extractFromAnySource(val) {
       val.picture,
       val.media,
       val.path,
-      val.data?.url,
       val.data?.image,
       val.data?.imageUrl,
       val.data?.image_url,
+      val.data?.url,
     ]
     for (const f of fields) {
       const found = extractFromAnySource(f)
@@ -275,11 +287,13 @@ const DEFAULT_SIDE_EXTRAS = [
 ]
 
 function ExtraCardImage({ src, fallbackSrc, alt }) {
-  const initialSrc = resolveImageUrl(src) || fallbackSrc
+  const resolved = resolveImageUrl(src)
+  const initialSrc = resolved || fallbackSrc
   const [currentSrc, setCurrentSrc] = useState(initialSrc)
 
   useEffect(() => {
-    setCurrentSrc(resolveImageUrl(src) || fallbackSrc)
+    const nextResolved = resolveImageUrl(src)
+    setCurrentSrc(nextResolved || fallbackSrc)
   }, [src, fallbackSrc])
 
   const handleError = () => {
@@ -292,7 +306,7 @@ function ExtraCardImage({ src, fallbackSrc, alt }) {
     <div className="relative h-24 w-full overflow-hidden rounded-xl bg-[#111116] mb-2.5 border border-white/8">
       <SmartImage
         src={currentSrc}
-        fallback={fallbackSrc}
+        fallbackSrc={fallbackSrc}
         onError={handleError}
         alt={alt}
         className="h-full w-full object-cover"
@@ -422,31 +436,48 @@ export default function ItemSheet({ item, image, onClose }) {
       : DEFAULT_SIDE_EXTRAS
 
     const map = new Map()
-    for (const row of sourceList) {
-      if (!row || (row.id == null && !row.label && !row.name)) continue
-      const key = String(row.id || row.label || row.name)
-      if (deletedSet.has(key)) continue
-      if (row.available === false) continue
+    const nameIndex = new Map()
 
-      const prev = map.get(key)
-      const label = normalizeText(row.label || row.name || prev?.label || '')
-      if (!label) continue
+    for (const rawRow of sourceList) {
+      if (!rawRow || typeof rawRow !== 'object') continue
+      const row =
+        rawRow.data && typeof rawRow.data === 'object' ? { ...rawRow.data, ...rawRow } : rawRow
+      const label = normalizeText(row.label || row.name || '')
+      const canon = canonicalName(label)
+      const idKey = row.id != null ? String(row.id).trim() : canon
+      const existingKey =
+        map.has(idKey) ? idKey : canon && nameIndex.has(canon) ? nameIndex.get(canon) : idKey
+
+      if (deletedSet.has(idKey) || deletedSet.has(existingKey)) continue
+      if (row.available === false) continue
+      if (!label && !existingKey) continue
+
+      const prev = map.get(existingKey)
+      const finalLabel = label || prev?.label || 'إضافة'
       const price = toNumber(row.price ?? row.amount, prev ? prev.price : 0)
-      const fallbackImg = resolveExtraFallbackImage(key, label)
+      const fallbackImg = resolveExtraFallbackImage(existingKey, finalLabel)
       const img = resolveImageUrl(row, prev?.image) || fallbackImg
       const sort = toNumber(row.sort, prev ? prev.sort : 99)
-      const defaultPromo = DEFAULT_SIDE_EXTRAS.find((d) => d.label === label)?.promoTag || ''
-      const promoTag = normalizeText(row.promoTag ?? prev?.promoTag ?? defaultPromo)
+      const defaultPromo =
+        DEFAULT_SIDE_EXTRAS.find((d) => canonicalName(d.label) === canonicalName(finalLabel))
+          ?.promoTag || ''
+      const promoTag =
+        row.promoTag !== undefined
+          ? normalizeText(row.promoTag)
+          : prev?.promoTag ?? defaultPromo
 
-      map.set(key, {
-        id: key,
-        label,
+      const entry = {
+        id: existingKey,
+        label: finalLabel,
         price,
         promoTag,
         image: img,
         fallbackImage: fallbackImg,
         sort,
-      })
+      }
+
+      map.set(existingKey, entry)
+      if (canon) nameIndex.set(canon, existingKey)
     }
 
     if (isGrillOrMeat) {
@@ -471,13 +502,14 @@ export default function ItemSheet({ item, image, onClose }) {
         },
       ]
       for (const pair of pairingDefaults) {
-        const alreadyExists = Array.from(map.values()).some(
-          (x) => x.id === pair.id || x.label === pair.label,
-        )
+        const canonPair = canonicalName(pair.label)
+        const alreadyExists =
+          map.has(pair.id) || (canonPair && nameIndex.has(canonPair))
         const removedById = deletedSet.has(pair.id)
-        const removedByLabel = Array.from(map.values()).length === 0 && hasCustomData
+        const removedByLabel = map.size === 0 && hasCustomData
         if (!alreadyExists && !removedById && !removedByLabel) {
           map.set(pair.id, pair)
+          if (canonPair) nameIndex.set(canonPair, pair.id)
         }
       }
     }
@@ -593,41 +625,52 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [itemOptions, item?.riceOptions, isGrillOrMeat, isChicken])
 
   const sideExtras = useMemo(() => {
+    const findManagedMatch = (id, label) => {
+      const canon = canonicalName(label)
+      return managedSideExtras.find(
+        (m) =>
+          (id && String(m.id) === String(id)) ||
+          (canon && canonicalName(m.label) === canon),
+      )
+    }
+
     const optionExtras = itemOptions.filter((o) => o.group === 'extra')
     if (optionExtras.length > 0) {
       return optionExtras.map((o, idx) => {
-        const matched = managedSideExtras.find(
-          (m) => String(m.id) === String(o.id) || m.label.trim() === o.label.trim(),
-        )
         const label = o.label.trim()
+        const matched = findManagedMatch(o.id, label)
         const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(o.id, label)
+        const resolvedImg =
+          resolveImageUrl(matched?.image, o, o.image, o.imageUrl) || fallbackImg
         return {
-          id: o.id || `extra-${idx}`,
-          label,
-          price: toNumber(o.price, matched ? matched.price : 0),
-          promoTag: matched?.promoTag || '',
-          image: resolveImageUrl(o, o.image, o.imageUrl, matched?.image) || fallbackImg,
+          id: matched?.id || o.id || `extra-${idx}`,
+          label: matched?.label || label,
+          price: matched ? matched.price : toNumber(o.price, 0),
+          promoTag: matched ? matched.promoTag : '',
+          image: resolvedImg,
           fallbackImage: fallbackImg,
         }
       })
     }
+
     if (Array.isArray(item?.extras) && item.extras.length) {
       return item.extras.map((ex, idx) => {
         const label = ex?.label || ex?.name || 'إضافة'
-        const matched = managedSideExtras.find(
-          (m) => String(m.id) === String(ex.id) || m.label.trim() === label.trim(),
-        )
+        const matched = findManagedMatch(ex?.id, label)
         const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(ex?.id, label)
+        const resolvedImg =
+          resolveImageUrl(matched?.image, ex, ex?.image, ex?.imageUrl) || fallbackImg
         return {
-          id: ex?.id || label || `extra-${idx}`,
-          label,
-          price: toNumber(ex?.price ?? ex?.amount, matched ? matched.price : 0),
-          promoTag: normalizeText(ex?.promoTag) || matched?.promoTag || '',
-          image: resolveImageUrl(ex, ex?.image, ex?.imageUrl, matched?.image) || fallbackImg,
+          id: matched?.id || ex?.id || label || `extra-${idx}`,
+          label: matched?.label || label,
+          price: matched ? matched.price : toNumber(ex?.price ?? ex?.amount, 0),
+          promoTag: matched ? matched.promoTag : normalizeText(ex?.promoTag),
+          image: resolvedImg,
           fallbackImage: fallbackImg,
         }
       })
     }
+
     return managedSideExtras
   }, [itemOptions, item?.extras, managedSideExtras])
 
