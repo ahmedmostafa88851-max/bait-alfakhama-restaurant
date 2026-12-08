@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate } from 'react-router-dom'
 import {
   Lock, ShieldCheck, ArrowRight, LogOut, LayoutGrid, Inbox,
   UtensilsCrossed, Settings, Tag, PieChart, Image as ImageIcon, Video, RefreshCw,
@@ -13,9 +13,9 @@ import SummaryTab from '../components/admin/SummaryTab'
 import ImagesTab from '../components/admin/ImagesTab'
 import VideosTab from '../components/admin/VideosTab'
 import { useSettings } from '../hooks/useSite'
+import { auth } from '../lib/auth'
 
-// غيّر القيمة دي إلى كلمة المرور الخاصة بك
-const ADMIN_PASSCODE = '1234'
+const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE || 'Iloveheba4ever@1996'
 const SESSION_KEY = 'fakhama_admin_unlocked_v1'
 
 const TABS = [
@@ -28,6 +28,25 @@ const TABS = [
   { key: 'offers', label: 'العروض والخصومات', icon: Tag },
   { key: 'summary', label: 'الملخص اليومي', icon: PieChart },
 ]
+
+function useIsAppOwner() {
+  const [isOwner, setIsOwner] = useState(() => {
+    try { return Boolean(auth.isAppOwner?.()) } catch { return false }
+  })
+
+  useEffect(() => {
+    const sync = () => {
+      try { setIsOwner(Boolean(auth.isAppOwner?.())) } catch { setIsOwner(false) }
+    }
+    sync()
+    const unsub = auth.onAuthChange?.(() => sync())
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [])
+
+  return isOwner
+}
 
 function Gate({ onUnlock }) {
   const [code, setCode] = useState('')
@@ -61,14 +80,14 @@ function Gate({ onUnlock }) {
 
         <form onSubmit={submit} className="mt-4 space-y-2">
           <input
-            className="field text-center tracking-[0.35em] font-extrabold w-full"
+            className="field text-center tracking-[0.2em] font-extrabold w-full"
             type="password"
             value={code}
             onChange={(e) => {
               setCode(e.target.value)
               if (err) setErr('')
             }}
-            placeholder="••••"
+            placeholder="••••••••••••"
             autoFocus
           />
           {err && <p className="text-[11.5px] text-rose-300">{err}</p>}
@@ -87,6 +106,7 @@ function Gate({ onUnlock }) {
 
 export default function Admin() {
   const { settings } = useSettings()
+  const isOwner = useIsAppOwner()
   const [unlocked, setUnlocked] = useState(() => {
     try { return sessionStorage.getItem(SESSION_KEY) === '1' } catch { return false }
   })
@@ -103,6 +123,7 @@ export default function Admin() {
     setUnlocked(false)
   }
 
+  if (!isOwner) return <Navigate to="/" replace />
   if (!unlocked) return <Gate onUnlock={unlock} />
 
   return (
