@@ -8,6 +8,7 @@ import { money, BRAND } from './constants'
 import Header from './components/Header'
 import BottomNav from './components/BottomNav'
 import HomePage from './pages/Home'
+import OffersPage from './pages/Offers'
 import CartPage from './pages/Cart'
 import CheckoutPage from './pages/Checkout'
 import OrderTrackingPage from './pages/OrderTracking'
@@ -51,6 +52,7 @@ function SideNav({ isOwner }) {
 
   const links = [
     { to: '/', label: 'الرئيسية والمنيو', icon: Home, end: true },
+    { to: '/offers', label: 'العروض', icon: Sparkles },
     { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
     { to: '/orders', label: 'حسابي', icon: User },
     { to: '/booking', label: 'البوفيهات والسفر الملكية', icon: Sparkles },
@@ -154,6 +156,7 @@ function Shell() {
           <ScrollReset scrollRef={scrollRef} />
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/offers" element={<OffersPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/order/:id" element={<OrderTrackingPage />} />
