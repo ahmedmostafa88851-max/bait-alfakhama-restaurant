@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { BRAND, CATEGORIES, CATEGORY_IMAGES, IMAGE_CREDITS, customLogo, CHICKEN_BASE_SIZES } from '../constants'
 import { useSettings, useMenu, useBanners } from '../hooks/useSite'
+import { auth } from '../lib/auth'
 import PromoSlider from '../components/PromoSlider'
 import VideoShowcase from '../components/VideoShowcase'
 import ItemCard from '../components/ItemCard'
@@ -41,6 +42,21 @@ export default function Home() {
   const { menu: remoteMenu, loading } = useMenu()
   const { banners } = useBanners()
   const open = settings?.isOpen !== false
+
+  const [isOwner, setIsOwner] = useState(() => {
+    try { return Boolean(auth.isAppOwner?.()) } catch { return false }
+  })
+
+  useEffect(() => {
+    const refreshOwner = () => {
+      try { setIsOwner(Boolean(auth.isAppOwner?.())) } catch { setIsOwner(false) }
+    }
+    refreshOwner()
+    const unsub = auth.onAuthChange?.(() => refreshOwner())
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [])
 
   const [localMenu, setLocalMenu] = useState(() => readLocalMenu())
 
@@ -522,13 +538,15 @@ export default function Home() {
             <div className="text-[10.5px] leading-relaxed text-white/40">
               الصور: {IMAGE_CREDITS.join(' • ')} — Unsplash
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/admin')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/12 px-3 py-1.5 text-[11.5px] text-white/65 transition-colors hover:border-primary/45 hover:text-primary"
-            >
-              <ShieldCheck size={13} /> لوحة تحكم المطعم
-            </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => navigate('/admin')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/12 px-3 py-1.5 text-[11.5px] text-white/65 transition-colors hover:border-primary/45 hover:text-primary"
+              >
+                <ShieldCheck size={13} /> لوحة تحكم المطعم
+              </button>
+            )}
           </div>
         </div>
       </footer>
