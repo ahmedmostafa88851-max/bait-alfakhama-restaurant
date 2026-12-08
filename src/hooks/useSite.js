@@ -254,25 +254,13 @@ export function sortMenu(rows) {
 export function useMenu() {
   const { data, loading, refetch } = useLiveShared('menu')
   const liveRows = useMemo(() => normalizeList(data), [data])
-  const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', true)
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', !loading && !liveRows.length)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localMenu, KEYS.deletedMenu)
 
   const combinedRemote = useMemo(() => {
-    const map = new Map()
-    for (const item of fallbackItems) {
-      if (item?.id != null) map.set(String(item.id), item)
-    }
-    for (const row of liveRows) {
-      if (row?.id != null) {
-        const key = String(row.id)
-        const prev = map.get(key)
-        const resolvedImg =
-          String(row.image || '').trim() || String(prev?.image || '').trim() || ''
-        map.set(key, prev ? { ...prev, ...row, image: resolvedImg } : row)
-      }
-    }
-    return Array.from(map.values())
-  }, [fallbackItems, liveRows])
+    if (liveRows.length) return liveRows
+    return fallbackItems
+  }, [liveRows, fallbackItems])
 
   const merged = useMemo(
     () => mergeById(combinedRemote, normalizeList(localItems), deletedIds),
@@ -290,23 +278,13 @@ export function useMenu() {
 export function useBanners() {
   const { data, loading, refetch } = useLiveShared('banners')
   const liveRows = useMemo(() => normalizeList(data), [data])
-  const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', true)
+  const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', !loading && !liveRows.length)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localBanners, KEYS.deletedBanners)
 
   const combinedRemote = useMemo(() => {
-    const map = new Map()
-    for (const item of fallbackItems) {
-      if (item?.id != null) map.set(String(item.id), item)
-    }
-    for (const row of liveRows) {
-      if (row?.id != null) {
-        const key = String(row.id)
-        const prev = map.get(key)
-        map.set(key, prev ? { ...prev, ...row } : row)
-      }
-    }
-    return Array.from(map.values())
-  }, [fallbackItems, liveRows])
+    if (liveRows.length) return liveRows
+    return fallbackItems
+  }, [liveRows, fallbackItems])
 
   const merged = useMemo(
     () => mergeById(combinedRemote, normalizeList(localItems), deletedIds),
@@ -380,4 +358,4 @@ export function findCoupon(coupons, code) {
       (c) => c && c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
     ) || null
   )
-            }
+                }
