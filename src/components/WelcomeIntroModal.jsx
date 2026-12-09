@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Sparkles, ArrowLeft, UtensilsCrossed, Crown } from 'lucide-react'
 
 const INTRO_SEEN_KEY = 'fakhama_intro_seen_session_v1'
-const FLEET_SCENE_IMAGE = 'https://i.ibb.co/Q7cSsFHC/33dba570-f3bc-11f1-807b-9be9dcbace9b-1.png'
 
 export default function WelcomeIntroModal({
   forceShow = false,
@@ -43,72 +42,73 @@ export default function WelcomeIntroModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
     >
       <style>{`
-        @keyframes carDriveAcross {
+        @keyframes vanMoveToHouse {
           0% {
-            transform: translateX(130px);
+            transform: translateX(135px);
             opacity: 0;
           }
-          12% {
+          10% {
             opacity: 1;
           }
-          88% {
+          78% {
+            transform: translateX(-82px);
             opacity: 1;
           }
           100% {
-            transform: translateX(-130px);
-            opacity: 0;
+            transform: translateX(-82px);
+            opacity: 1;
           }
         }
-        @keyframes wheelTurn {
+        @keyframes wheelRoll {
           0% {
             transform: rotate(0deg);
           }
+          78% {
+            transform: rotate(-720deg);
+          }
           100% {
-            transform: rotate(-360deg);
+            transform: rotate(-720deg);
           }
         }
-        @keyframes helloStage {
-          0% {
-            opacity: 0;
-            transform: scale(0.6);
-          }
-          12%, 28% {
-            opacity: 1;
-            transform: scale(1.06);
-          }
-          36%, 100% {
-            opacity: 0;
-            transform: scale(0.92);
-          }
+        @keyframes wordOtlob {
+          0%, 8% { opacity: 0; transform: translateX(40px) scale(0.8); }
+          14%, 26% { opacity: 1; transform: translateX(0px) scale(1.05); }
+          34%, 100% { opacity: 0; transform: translateX(-90px) scale(0.95); }
         }
-        @keyframes sloganGrowStage {
-          0%, 32% {
-            opacity: 0;
-            transform: scale(0.35);
-          }
-          46%, 62% {
-            opacity: 1;
-            transform: scale(1.08);
-          }
-          70%, 100% {
-            opacity: 1;
-            transform: scale(1);
-          }
+        @keyframes wordWanosalak {
+          0%, 28% { opacity: 0; transform: translateX(60px) scale(0.8); }
+          36%, 48% { opacity: 1; transform: translateX(0px) scale(1.05); }
+          56%, 100% { opacity: 0; transform: translateX(-90px) scale(0.95); }
         }
-        .car-drive-anim {
-          animation: carDriveAcross 6.2s linear infinite;
+        @keyframes wordLeen {
+          0%, 50% { opacity: 0; transform: translateX(60px) scale(0.8); }
+          58%, 70% { opacity: 1; transform: translateX(0px) scale(1.05); }
+          76%, 100% { opacity: 0; transform: translateX(-70px) scale(0.95); }
+        }
+        @keyframes wordBabak {
+          0%, 72% { opacity: 0; transform: translateX(45px) scale(0.75); }
+          82%, 100% { opacity: 1; transform: translateX(0px) scale(1.08); }
+        }
+        .van-journey-sequence {
+          animation: vanMoveToHouse 9.5s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
           will-change: transform;
         }
-        .wheel-turn-anim {
+        .wheel-roll-sequence {
           transform-box: fill-box;
           transform-origin: center;
-          animation: wheelTurn 0.65s linear infinite;
+          animation: wheelRoll 9.5s linear infinite;
         }
-        .hello-phrase-anim {
-          animation: helloStage 6.2s ease-in-out infinite;
+        .w-otlob {
+          animation: wordOtlob 9.5s ease-in-out infinite;
         }
-        .slogan-grow-anim {
-          animation: sloganGrowStage 6.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        .w-wanosalak {
+          animation: wordWanosalak 9.5s ease-in-out infinite;
+        }
+        .w-leen {
+          animation: wordLeen 9.5s ease-in-out infinite;
+        }
+        .w-babak {
+          animation: wordBabak 9.5s ease-out infinite;
         }
       `}</style>
 
@@ -121,79 +121,115 @@ export default function WelcomeIntroModal({
             <span>مطاعم ومطابخ بيت الفخامة • تشغيل وتطبيقات وتسويق</span>
           </div>
 
-          {/* خلفية ثابتة للمطعم والسيارات + سيارة متحركة في المسار + العبارة */}
-          <div className="relative h-48 w-full overflow-hidden rounded-2xl border border-amber-400/30 bg-[#09090c]">
-            {/* الصورة ثابتة بدون تحريك */}
-            <img
-              src={FLEET_SCENE_IMAGE}
-              alt="سيارات التوصيل أمام مطاعم ومطابخ بيت الفخامة"
-              className="h-full w-full object-cover"
-            />
-
-            {/* طبقة تدرج خفيفة */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/30" />
-
-            {/* العبارة في الأعلى */}
-            <div className="relative z-10 flex flex-col items-center pt-3 px-3 text-center">
-              <div className="relative flex min-h-[38px] w-full items-center justify-center">
-                <span className="hello-phrase-anim absolute text-xl font-black text-amber-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                  مرحبا
-                </span>
-                <span className="slogan-grow-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-base sm:text-lg font-black text-transparent drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]">
-                  اطلب ونوصلك وين ما كنت
-                </span>
-              </div>
+          {/* مشهد الرحلة بنفس التسلسل: اطلب -> ونوصلك -> لين -> بابك */}
+          <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-b from-[#2b1414] via-[#180d0e] to-[#0d090a] px-3 pt-4 pb-2">
+            <div className="relative mb-1 flex min-h-[46px] w-full items-center justify-center overflow-hidden">
+              <span className="w-otlob absolute text-2xl sm:text-3xl font-black text-amber-100">
+                اطلب
+              </span>
+              <span className="w-wanosalak absolute text-2xl sm:text-3xl font-black text-amber-200">
+                ونوصلك
+              </span>
+              <span className="w-leen absolute text-2xl sm:text-3xl font-black text-amber-300">
+                لين
+              </span>
+              <span className="w-babak absolute bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-2xl sm:text-3xl font-black text-transparent">
+                بابك
+              </span>
             </div>
 
-            {/* السيارة المتحركة في الأسفل على مسار واضح */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex items-center justify-center">
-              <svg viewBox="0 0 360 54" className="h-12 w-full">
-                <g className="car-drive-anim">
-                  <ellipse cx="180" cy="46" rx="34" ry="3.5" fill="rgba(0,0,0,0.65)" />
-                  <path
-                    d="M 146 40 L 146 20 Q 146 15 152 15 L 194 15 Q 200 15 203 21 L 214 29 Q 217 32 217 36 L 217 40 Z"
-                    fill="#18130a"
-                    stroke="#fbbf24"
-                    strokeWidth="1.6"
-                  />
-                  <path
-                    d="M 195 19 L 201 19 L 209 28 L 195 28 Z"
-                    fill="#fef3c7"
-                    opacity="0.85"
-                  />
-                  <rect
-                    x="152"
-                    y="22"
-                    width="36"
-                    height="11"
-                    rx="2.5"
-                    fill="#0d0b07"
-                    stroke="#fbbf24"
-                    strokeWidth="0.9"
-                  />
-                  <text
-                    x="170"
-                    y="29.8"
-                    textAnchor="middle"
-                    fill="#fbbf24"
-                    fontSize="5.4"
-                    fontWeight="bold"
-                  >
-                    بيت الفخامة
-                  </text>
-                  <g className="wheel-turn-anim">
-                    <circle cx="201" cy="41" r="6" fill="#09090b" stroke="#fbbf24" strokeWidth="1.6" />
-                    <line x1="201" y1="36.5" x2="201" y2="45.5" stroke="#fbbf24" strokeWidth="1" />
-                    <line x1="196.5" y1="41" x2="205.5" y2="41" stroke="#fbbf24" strokeWidth="1" />
-                  </g>
-                  <g className="wheel-turn-anim">
-                    <circle cx="160" cy="41" r="6" fill="#09090b" stroke="#fbbf24" strokeWidth="1.6" />
-                    <line x1="160" y1="36.5" x2="160" y2="45.5" stroke="#fbbf24" strokeWidth="1" />
-                    <line x1="155.5" y1="41" x2="164.5" y2="41" stroke="#fbbf24" strokeWidth="1" />
-                  </g>
+            <svg viewBox="0 0 380 140" className="h-36 w-full">
+              {/* مبنى المطعم برسم خطي ذهبي/أبيض في اليمين */}
+              <g stroke="rgba(255,248,225,0.65)" strokeWidth="1.3" fill="none">
+                <rect x="275" y="18" width="84" height="78" rx="3" />
+                <rect x="288" y="28" width="22" height="14" rx="1.5" />
+                <rect x="320" y="28" width="24" height="14" rx="1.5" />
+                <rect x="288" y="48" width="22" height="12" rx="1.5" />
+                <rect x="320" y="48" width="24" height="12" rx="1.5" />
+                <rect x="303" y="68" width="26" height="28" rx="1.5" />
+                <line x1="275" y1="64" x2="359" y2="64" />
+              </g>
+
+              {/* بيت ونخلة برسم خطي في اليسار */}
+              <g stroke="rgba(255,248,225,0.72)" strokeWidth="1.4" fill="none">
+                <rect x="52" y="38" width="68" height="58" rx="3" />
+                <rect x="64" y="48" width="14" height="12" rx="1.5" />
+                <rect x="92" y="48" width="14" height="12" rx="1.5" />
+                <path d="M 78 96 L 78 72 Q 78 66 86 66 Q 94 66 94 72 L 94 96 Z" />
+                {/* جذع وسعف النخلة */}
+                <path d="M 32 96 Q 28 66 30 42" />
+                <path d="M 30 42 Q 14 34 8 44" />
+                <path d="M 30 42 Q 18 26 26 20" />
+                <path d="M 30 42 Q 40 24 48 34" />
+                <path d="M 30 42 Q 44 38 48 48" />
+              </g>
+
+              {/* مسار الطريق */}
+              <rect x="0" y="96" width="380" height="8" rx="2" fill="#d97706" />
+
+              {/* فان التوصيل المتحرك */}
+              <g className="van-journey-sequence">
+                <ellipse cx="190" cy="99" rx="44" ry="3.2" fill="rgba(0,0,0,0.5)" />
+                {/* جسم الفان */}
+                <path
+                  d="M 142 90 L 142 63 Q 142 57 148 57 L 214 57 Q 221 57 225 64 L 236 74 Q 239 77 239 82 L 239 90 Z"
+                  fill="#9d174d"
+                  stroke="#fbbf24"
+                  strokeWidth="1.5"
+                />
+                {/* الزجاج الأمامي */}
+                <path
+                  d="M 215 61 L 222 61 L 231 73 L 215 73 Z"
+                  fill="#fef3c7"
+                  opacity="0.88"
+                />
+                {/* نافذة جانبية */}
+                <rect
+                  x="194"
+                  y="62"
+                  width="15"
+                  height="10"
+                  rx="2"
+                  fill="#fef3c7"
+                  opacity="0.45"
+                />
+                {/* شعار/اسم المطعم على الفان */}
+                <rect
+                  x="150"
+                  y="67"
+                  width="39"
+                  height="12"
+                  rx="2.5"
+                  fill="#140f08"
+                  stroke="#fbbf24"
+                  strokeWidth="0.9"
+                />
+                <text
+                  x="169.5"
+                  y="75.5"
+                  textAnchor="middle"
+                  fill="#fbbf24"
+                  fontSize="5.5"
+                  fontWeight="bold"
+                >
+                  بيت الفخامة
+                </text>
+
+                {/* العجلة الأمامية */}
+                <g className="wheel-roll-sequence">
+                  <circle cx="222" cy="91" r="6.8" fill="#111114" stroke="#fbbf24" strokeWidth="1.6" />
+                  <line x1="222" y1="86" x2="222" y2="96" stroke="#fbbf24" strokeWidth="1" />
+                  <line x1="217" y1="91" x2="227" y2="91" stroke="#fbbf24" strokeWidth="1" />
                 </g>
-              </svg>
-            </div>
+
+                {/* العجلة الخلفية */}
+                <g className="wheel-roll-sequence">
+                  <circle cx="161" cy="91" r="6.8" fill="#111114" stroke="#fbbf24" strokeWidth="1.6" />
+                  <line x1="161" y1="86" x2="161" y2="96" stroke="#fbbf24" strokeWidth="1" />
+                  <line x1="156" y1="91" x2="166" y2="91" stroke="#fbbf24" strokeWidth="1" />
+                </g>
+              </g>
+            </svg>
           </div>
 
           <p className="text-xs leading-relaxed text-white/75">
