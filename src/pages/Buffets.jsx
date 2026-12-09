@@ -1,4 +1,4 @@
-
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Phone,
@@ -10,21 +10,15 @@ import {
   ArrowRight,
   MapPin,
 } from 'lucide-react'
-import { BRAND, customLogo } from '../constants'
-import { useSettings } from '../hooks/useSite'
+import { BRAND } from '../constants'
 import VideoShowcase from '../components/VideoShowcase'
-import SmartImage from '../components/SmartImage'
 
 const OWNER_PHONE = '0558507929'
 const WHATSAPP_INTL = '966558507929'
 
 export default function Buffets() {
   const navigate = useNavigate()
-  const { settings } = useSettings()
-
-  const logoSrc =
-    '/log.jpg' ||
-    (typeof customLogo === 'function' ? customLogo(settings) : settings?.logo)
+  const [logoOk, setLogoOk] = useState(true)
 
   const whatsappMessage = encodeURIComponent(
     'السلام عليكم، أرغب في الاستفسار وحجز بوفيه / سفرة ملكية من مطاعم ومطابخ بيت الفخامة.'
@@ -65,12 +59,19 @@ export default function Buffets() {
 
       <section className="relative overflow-hidden rounded-3xl border border-primary/35 bg-gradient-to-b from-[#171309] via-[#0c0c0f] to-[#08080a] p-5 md:p-8 shadow-[0_24px_60px_-25px_rgba(212,164,23,0.35)]">
         <div className="flex flex-col items-center text-center">
-          <div className="h-20 w-20 md:h-24 md:w-24 rounded-full overflow-hidden border-2 border-primary/60 bg-[#0d0d10] shadow-[0_0_30px_rgba(212,164,23,0.4)]">
-            <SmartImage
-              src={logoSrc}
-              alt={settings?.restaurantName || BRAND.name}
-              className="h-full w-full object-cover"
-            />
+          <div className="h-20 w-20 md:h-24 md:w-24 rounded-full overflow-hidden border-2 border-primary/60 bg-[#0d0d10] shadow-[0_0_30px_rgba(212,164,23,0.4)] flex items-center justify-center">
+            {logoOk ? (
+              <img
+                src="/log.jpg"
+                alt={BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}
+                onError={() => setLogoOk(false)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="font-display text-2xl font-black text-amber-300">
+                {BRAND?.name?.slice(0, 1) || 'ب'}
+              </span>
+            )}
           </div>
 
           <h1 className="font-display gold-text mt-3 text-2xl md:text-4xl">
@@ -109,10 +110,10 @@ export default function Buffets() {
             </button>
           </div>
 
-          {settings?.address && (
+          {BRAND?.address && (
             <p className="mt-4 inline-flex items-center gap-1.5 text-[11.5px] text-white/55">
               <MapPin size={13} className="text-primary shrink-0" />
-              <span>{settings.address}</span>
+              <span>{BRAND.address}</span>
             </p>
           )}
         </div>
@@ -145,7 +146,7 @@ export default function Buffets() {
         })}
       </section>
 
-      <section className="mt-7">
+      <section id="buffet-videos" className="mt-7">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="font-display text-xl md:text-2xl gold-text">
