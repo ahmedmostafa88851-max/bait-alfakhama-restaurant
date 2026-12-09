@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { auth } from './lib/auth'
 import { CartProvider } from './hooks/useCart'
-import { ToastProvider } from './hooks/useToast'
 import Header from './components/Header'
 import BottomNav from './components/BottomNav'
 import RoyalSplash from './components/RoyalSplash'
@@ -160,12 +159,10 @@ function AppShell() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <CartProvider>
-        <BrowserRouter>
-          <AppShell />
-        </BrowserRouter>
-      </CartProvider>
-    </ToastProvider>
+    <CartProvider>
+      <BrowserRouter>
+        <AppShell />
+      </BrowserRouter>
+    </CartProvider>
   )
 }
