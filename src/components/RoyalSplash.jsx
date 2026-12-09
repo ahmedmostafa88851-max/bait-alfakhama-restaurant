@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BRAND, customLogo } from '../constants'
 import { useSettings } from '../hooks/useSite'
 
-const STORAGE_KEY = 'fakhama_royal_splash_seen_v3'
+const STORAGE_KEY = 'fakhama_royal_splash_seen_v4'
 
 const FALLBACK_CANDIDATES = [
   '/logo.png',
@@ -17,6 +17,7 @@ export default function RoyalSplash({ onFinish }) {
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
   const [candidateIndex, setCandidateIndex] = useState(0)
+  const [loaded, setLoaded] = useState(false)
 
   const candidates = useMemo(() => {
     const rawList = [
@@ -31,6 +32,11 @@ export default function RoyalSplash({ onFinish }) {
       .filter(Boolean)
     return Array.from(new Set(cleaned))
   }, [settings])
+
+  useEffect(() => {
+    setCandidateIndex(0)
+    setLoaded(false)
+  }, [candidates])
 
   const currentLogoSrc = candidates[candidateIndex] || ''
 
@@ -50,12 +56,12 @@ export default function RoyalSplash({ onFinish }) {
 
     const fadeTimer = setTimeout(() => {
       setClosing(true)
-    }, 1800)
+    }, 1700)
 
     const endTimer = setTimeout(() => {
       setVisible(false)
       onFinish?.()
-    }, 2300)
+    }, 2150)
 
     return () => {
       clearTimeout(fadeTimer)
@@ -64,7 +70,12 @@ export default function RoyalSplash({ onFinish }) {
   }, [onFinish])
 
   const handleImageError = () => {
+    setLoaded(false)
     setCandidateIndex((prev) => prev + 1)
+  }
+
+  const handleImageLoad = () => {
+    setLoaded(true)
   }
 
   const handleSkip = () => {
@@ -72,7 +83,7 @@ export default function RoyalSplash({ onFinish }) {
     setTimeout(() => {
       setVisible(false)
       onFinish?.()
-    }, 220)
+    }, 200)
   }
 
   if (!visible) return null
@@ -81,7 +92,7 @@ export default function RoyalSplash({ onFinish }) {
     <div
       role="dialog"
       aria-label={settings?.restaurantName || BRAND.name}
-      className={`fixed inset-0 z-[999] flex flex-col items-center justify-center bg-[#060608] px-6 text-center transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[999] flex flex-col items-center justify-center bg-[#060608] px-6 text-center transition-opacity duration-400 ${
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -109,14 +120,14 @@ export default function RoyalSplash({ onFinish }) {
           }
         }
         .royal-heartbeat {
-          animation: royalHeartbeat 1.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+          animation: royalHeartbeat 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
           will-change: transform, filter;
         }
       `}</style>
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-64 w-64 rounded-full bg-amber-500/10 blur-3xl"
+        className="pointer-events-none absolute h-64 w-64 rounded-full bg-amber-500/12 blur-3xl"
       />
 
       <button
@@ -128,18 +139,25 @@ export default function RoyalSplash({ onFinish }) {
       </button>
 
       <div className="relative flex flex-col items-center">
-        <div className="royal-heartbeat flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border border-primary/50 bg-[#0d0d10] p-1.5 overflow-hidden">
+        <div className="royal-heartbeat relative flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border border-primary/50 bg-gradient-to-br from-[#2a2109] via-[#141108] to-[#09090b] p-1.5 overflow-hidden">
           {currentLogoSrc ? (
             <img
               src={currentLogoSrc}
               alt={settings?.restaurantName || BRAND.name}
+              loading="eager"
+              decoding="sync"
+              onLoad={handleImageLoad}
               onError={handleImageError}
-              className="h-full w-full rounded-full object-cover"
+              className={`h-full w-full rounded-full object-cover transition-opacity duration-200 ${
+                loaded ? 'opacity-100' : 'opacity-0'
+              }`}
             />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#2a2109] via-[#141108] to-[#09090b] font-display text-3xl font-black text-amber-300">
+          ) : null}
+
+          {!loaded && (
+            <span className="font-display text-3xl font-black text-amber-300">
               {BRAND.name?.slice(0, 1) || 'ب'}
-            </div>
+            </span>
           )}
         </div>
 
@@ -149,4 +167,4 @@ export default function RoyalSplash({ onFinish }) {
       </div>
     </div>
   )
-}
+      }
