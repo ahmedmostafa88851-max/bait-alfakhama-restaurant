@@ -1,19 +1,38 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BRAND, customLogo } from '../constants'
 import { useSettings } from '../hooks/useSite'
 
-const STORAGE_KEY = 'fakhama_royal_splash_seen_v2'
+const STORAGE_KEY = 'fakhama_royal_splash_seen_v3'
+
+const FALLBACK_CANDIDATES = [
+  '/logo.png',
+  '/logo.jpg',
+  '/logo.jpeg',
+  '/logo.webp',
+  '/hero-facade.png',
+]
 
 export default function RoyalSplash({ onFinish }) {
   const { settings } = useSettings()
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
-  const [imgFailed, setImgFailed] = useState(false)
+  const [candidateIndex, setCandidateIndex] = useState(0)
 
-  const logoUrl =
-    (typeof customLogo === 'function'
-      ? customLogo(settings)
-      : settings?.logo) || '/logo.png'
+  const candidates = useMemo(() => {
+    const rawList = [
+      typeof customLogo === 'function' ? customLogo(settings) : customLogo,
+      settings?.logo,
+      settings?.logoUrl,
+      settings?.image,
+      ...FALLBACK_CANDIDATES,
+    ]
+    const cleaned = rawList
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter(Boolean)
+    return Array.from(new Set(cleaned))
+  }, [settings])
+
+  const currentLogoSrc = candidates[candidateIndex] || ''
 
   useEffect(() => {
     try {
@@ -44,6 +63,10 @@ export default function RoyalSplash({ onFinish }) {
     }
   }, [onFinish])
 
+  const handleImageError = () => {
+    setCandidateIndex((prev) => prev + 1)
+  }
+
   const handleSkip = () => {
     setClosing(true)
     setTimeout(() => {
@@ -62,7 +85,6 @@ export default function RoyalSplash({ onFinish }) {
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* حركة نبض القلب الهادئة للوجو */}
       <style>{`
         @keyframes royalHeartbeat {
           0%, 100% {
@@ -92,13 +114,11 @@ export default function RoyalSplash({ onFinish }) {
         }
       `}</style>
 
-      {/* توهج ذهبي خافت في الخلفية */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute h-64 w-64 rounded-full bg-amber-500/10 blur-3xl"
       />
 
-      {/* زر تخطي */}
       <button
         type="button"
         onClick={handleSkip}
@@ -107,19 +127,18 @@ export default function RoyalSplash({ onFinish }) {
         تخطي
       </button>
 
-      {/* اللوجو الثابت بنبض القلب */}
       <div className="relative flex flex-col items-center">
-        <div className="royal-heartbeat flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border border-primary/50 bg-[#0d0d10] p-1.5">
-          {!imgFailed && logoUrl ? (
+        <div className="royal-heartbeat flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border border-primary/50 bg-[#0d0d10] p-1.5 overflow-hidden">
+          {currentLogoSrc ? (
             <img
-              src={logoUrl}
+              src={currentLogoSrc}
               alt={settings?.restaurantName || BRAND.name}
-              onError={() => setImgFailed(true)}
+              onError={handleImageError}
               className="h-full w-full rounded-full object-cover"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#2a2109] via-[#141108] to-[#09090b] font-display text-4xl font-black text-amber-300">
-              ★
+            <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#2a2109] via-[#141108] to-[#09090b] font-display text-3xl font-black text-amber-300">
+              {BRAND.name?.slice(0, 1) || 'ب'}
             </div>
           )}
         </div>
@@ -130,4 +149,4 @@ export default function RoyalSplash({ onFinish }) {
       </div>
     </div>
   )
-      }
+}
