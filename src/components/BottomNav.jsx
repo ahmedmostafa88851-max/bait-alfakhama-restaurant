@@ -1,11 +1,13 @@
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { UtensilsCrossed, Flame, ShoppingBag, User, Sparkles } from 'lucide-react'
-import { useCart } from '../hooks/useSite'
+import { useCart } from '../hooks/useCart'
 
 export default function BottomNav() {
   const { count } = useCart()
   const location = useLocation()
   const navigate = useNavigate()
+
+  const itemsCount = Number(count) || 0
 
   const isBuffetActive =
     location.pathname.startsWith('/buffets') ||
@@ -58,9 +60,9 @@ export default function BottomNav() {
         <NavLink to="/cart" className={linkClass}>
           <span className="relative inline-flex">
             <ShoppingBag size={18} />
-            {count > 0 && (
-              <span className=" -top-1.5 -left-2 absolute min-w-[16px] h-4 px-1 rounded-full bg-primary text-[#151108] text-[10px] font-black grid place-items-center">
-                {count}
+            {itemsCount > 0 && (
+              <span className="-top-1.5 -left-2 absolute min-w-[16px] h-4 px-1 rounded-full bg-primary text-[#151108] text-[10px] font-black grid place-items-center">
+                {itemsCount}
               </span>
             )}
           </span>
