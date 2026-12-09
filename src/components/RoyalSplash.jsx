@@ -1,49 +1,46 @@
-
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
 import { BRAND, customLogo } from '../constants'
 import { useSettings } from '../hooks/useSite'
-import LogoMark from './LogoMark'
-import SmartImage from './SmartImage'
 
-const STORAGE_KEY = 'fakhama_royal_splash_seen_v1'
+const STORAGE_KEY = 'fakhama_royal_splash_seen_v2'
 
 export default function RoyalSplash({ onFinish }) {
   const { settings } = useSettings()
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
+  const [imgFailed, setImgFailed] = useState(false)
 
   const logoUrl =
-    typeof customLogo === 'function'
-      ? customLogo(settings) || settings?.logo || ''
-      : settings?.logo || ''
+    (typeof customLogo === 'function'
+      ? customLogo(settings)
+      : settings?.logo) || '/logo.png'
 
   useEffect(() => {
     try {
-      const alreadySeen = sessionStorage.getItem(STORAGE_KEY)
-      if (alreadySeen) {
+      const seen = sessionStorage.getItem(STORAGE_KEY)
+      if (seen) {
         onFinish?.()
         return
       }
       sessionStorage.setItem(STORAGE_KEY, '1')
     } catch {
-      // لو sessionStorage غير متاح نكمل عرضها بأمان
+      // استمرار آمن لو sessionStorage غير متاح
     }
 
     setVisible(true)
 
     const fadeTimer = setTimeout(() => {
       setClosing(true)
-    }, 1850)
+    }, 1800)
 
-    const doneTimer = setTimeout(() => {
+    const endTimer = setTimeout(() => {
       setVisible(false)
       onFinish?.()
-    }, 2350)
+    }, 2300)
 
     return () => {
       clearTimeout(fadeTimer)
-      clearTimeout(doneTimer)
+      clearTimeout(endTimer)
     }
   }, [onFinish])
 
@@ -60,67 +57,77 @@ export default function RoyalSplash({ onFinish }) {
   return (
     <div
       role="dialog"
-      aria-label="ترحيب بيت الفخامة"
-      className={`fixed inset-0 z-[999] flex flex-col items-center justify-center overflow-hidden bg-[#070709] px-6 text-center transition-opacity duration-500 ${
+      aria-label={settings?.restaurantName || BRAND.name}
+      className={`fixed inset-0 z-[999] flex flex-col items-center justify-center bg-[#060608] px-6 text-center transition-opacity duration-500 ${
         closing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* وهج ذهبي هادئ في الخلفية */}
+      {/* حركة نبض القلب الهادئة للوجو */}
+      <style>{`
+        @keyframes royalHeartbeat {
+          0%, 100% {
+            transform: scale(1);
+            filter: drop-shadow(0 0 18px rgba(212, 164, 23, 0.35));
+          }
+          18% {
+            transform: scale(1.08);
+            filter: drop-shadow(0 0 34px rgba(246, 227, 166, 0.72));
+          }
+          32% {
+            transform: scale(0.99);
+            filter: drop-shadow(0 0 16px rgba(212, 164, 23, 0.30));
+          }
+          48% {
+            transform: scale(1.06);
+            filter: drop-shadow(0 0 28px rgba(212, 164, 23, 0.60));
+          }
+          68% {
+            transform: scale(1);
+            filter: drop-shadow(0 0 18px rgba(212, 164, 23, 0.35));
+          }
+        }
+        .royal-heartbeat {
+          animation: royalHeartbeat 1.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+          will-change: transform, filter;
+        }
+      `}</style>
+
+      {/* توهج ذهبي خافت في الخلفية */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute h-72 w-72 rounded-full bg-amber-500/15 blur-3xl animate-pulse"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at center, rgba(212,164,23,0.12) 0%, rgba(7,7,9,0.92) 70%, rgba(7,7,9,1) 100%)',
-        }}
+        className="pointer-events-none absolute h-64 w-64 rounded-full bg-amber-500/10 blur-3xl"
       />
 
-      {/* زر تخطي سريع */}
+      {/* زر تخطي */}
       <button
         type="button"
         onClick={handleSkip}
-        className="absolute top-5 left-5 z-10 rounded-full border border-primary/35 bg-white/[0.05] px-3.5 py-1.5 text-[11.5px] font-bold text-amber-200/90 backdrop-blur-sm transition hover:border-primary/70 hover:text-amber-300 active:scale-95"
+        className="absolute top-5 left-5 rounded-full border border-primary/35 bg-white/[0.04] px-3.5 py-1.5 text-[11px] font-bold text-amber-200/85 backdrop-blur-sm transition hover:border-primary/70 hover:text-amber-300 active:scale-95"
       >
         تخطي
       </button>
 
-      {/* المحتوى الملكي في المنتصف */}
-      <div className="relative z-10 flex flex-col items-center max-w-sm">
-        <div className="relative flex items-center justify-center">
-          <div className="absolute -inset-2 rounded-full border border-primary/30 animate-ping [animation-duration:2.2s]" />
-          {logoUrl ? (
-            <SmartImage
+      {/* اللوجو الثابت بنبض القلب */}
+      <div className="relative flex flex-col items-center">
+        <div className="royal-heartbeat flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border border-primary/50 bg-[#0d0d10] p-1.5">
+          {!imgFailed && logoUrl ? (
+            <img
               src={logoUrl}
               alt={settings?.restaurantName || BRAND.name}
-              className="h-24 w-24 rounded-full object-cover ring-2 ring-primary/60 shadow-[0_0_50px_-8px_rgba(212,164,23,0.9)]"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full rounded-full object-cover"
             />
           ) : (
-            <LogoMark className="h-24 w-24" />
+            <div className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#2a2109] via-[#141108] to-[#09090b] font-display text-4xl font-black text-amber-300">
+              ★
+            </div>
           )}
         </div>
 
-        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[10.5px] font-bold text-amber-300">
-          <Sparkles size={12} />
-          كرم الضيافة • ولائم • بوفيهات مفتوحة
-        </span>
-
-        <h1 className="font-display gold-text mt-3 text-3xl sm:text-4xl leading-tight">
+        <h1 className="font-display gold-text mt-5 text-2xl sm:text-3xl tracking-wide">
           {settings?.restaurantName || BRAND.name}
         </h1>
-
-        <p className="mt-1.5 text-xs sm:text-sm text-white/75 leading-relaxed">
-          {settings?.tagline || BRAND.tagline}
-        </p>
-
-        {/* خط ذهبي رفيع للتحميل */}
-        <div className="mt-6 h-[2px] w-36 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full w-full origin-right rounded-full bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] animate-[pulse_1.4s_ease-in-out_infinite]" />
-        </div>
       </div>
     </div>
   )
-}
+      }
