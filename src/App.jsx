@@ -7,6 +7,7 @@ import { auth } from './lib/auth'
 import { money, BRAND } from './constants'
 import Header from './components/Header'
 import BottomNav from './components/BottomNav'
+import WelcomeIntroModal from './components/WelcomeIntroModal'
 import HomePage from './pages/Home'
 import OffersPage from './pages/Offers'
 import BuffetsPage from './pages/Buffets'
@@ -16,6 +17,8 @@ import OrderTrackingPage from './pages/OrderTracking'
 import MyOrdersPage from './pages/MyOrders'
 import BookingPage from './pages/Booking'
 import AdminPage from './pages/Admin'
+
+const WHATSAPP_MARKETING_PHONE = '966558507929'
 
 function useIsAppOwner() {
   const [isOwner, setIsOwner] = useState(() => {
@@ -213,6 +216,7 @@ function SecretAdminTrigger() {
 
 function Shell() {
   const scrollRef = useRef(null)
+  const navigate = useNavigate()
   const { settings } = useSettings()
   const isOwner = useIsAppOwner()
 
@@ -222,9 +226,29 @@ function Shell() {
     document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
   }, [settings?.restaurantName])
 
+  const handleStartMenu = () => {
+    navigate('/')
+  }
+
+  const handleSelectCatering = () => {
+    navigate('/buffets')
+  }
+
+  const handleContactMarketing = () => {
+    const text = encodeURIComponent(
+      'السلام عليكم، أرغب بالاستفسار عن بناء وتطوير منصة طلبات وتسويق رقمي لمشروعي بعد مشاهدة تطبيق بيت الفخامة.'
+    )
+    window.open(`https://wa.me/${WHATSAPP_MARKETING_PHONE}?text=${text}`, '_blank', 'noopener,noreferrer')
+  }
+
   return (
     <div id="app-shell" className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]">
       <SecretAdminTrigger />
+      <WelcomeIntroModal
+        onStartMenu={handleStartMenu}
+        onSelectCatering={handleSelectCatering}
+        onContactMarketing={handleContactMarketing}
+      />
       <Header />
       <div className="flex-1 flex">
         <SideNav isOwner={isOwner} />
@@ -257,4 +281,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-}
+      }
