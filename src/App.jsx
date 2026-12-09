@@ -52,7 +52,6 @@ function ScrollReset({ scrollRef }) {
     if (prevPathRef.current === pathname) return
     prevPathRef.current = pathname
 
-    // لو فيه هاش لقسم معين في الصفحة ما نرجعش لأعلى نقطة بعنف
     if (hash && hash.length > 1) return
 
     requestAnimationFrame(() => {
