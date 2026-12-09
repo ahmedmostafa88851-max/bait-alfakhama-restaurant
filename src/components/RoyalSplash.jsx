@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { BRAND, customLogo } from '../constants'
 import { useSettings } from '../hooks/useSite'
 
-const STORAGE_KEY = 'fakhama_royal_splash_seen_v4'
+const STORAGE_KEY = 'fakhama_royal_splash_seen_v5'
 
 const FALLBACK_CANDIDATES = [
+  '/log.jpg',
+  '/fakhama_emblem.png',
   '/logo.png',
   '/logo.jpg',
-  '/logo.jpeg',
-  '/logo.webp',
   '/hero-facade.png',
 ]
 
@@ -21,10 +21,10 @@ export default function RoyalSplash({ onFinish }) {
 
   const candidates = useMemo(() => {
     const rawList = [
+      '/log.jpg',
       typeof customLogo === 'function' ? customLogo(settings) : customLogo,
       settings?.logo,
       settings?.logoUrl,
-      settings?.image,
       ...FALLBACK_CANDIDATES,
     ]
     const cleaned = rawList
@@ -167,4 +167,4 @@ export default function RoyalSplash({ onFinish }) {
       </div>
     </div>
   )
-      }
+    }
