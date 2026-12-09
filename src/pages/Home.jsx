@@ -13,6 +13,7 @@ import VideoShowcase from '../components/VideoShowcase'
 import ItemCard from '../components/ItemCard'
 import LogoMark from '../components/LogoMark'
 import SmartImage from '../components/SmartImage'
+import RoyalSplash from '../components/RoyalSplash'
 
 const ICONS = {
   drumstick: Drumstick, beef: Beef, flame: Flame, soup: Soup,
@@ -52,7 +53,6 @@ export default function Home() {
   const cleanQuery = query.trim().toLowerCase()
 
   const heroImageSrc = HERO_FACADE_IMAGE
-  const buffetBannerUrl = normalizeAssetPath(settings?.buffetBannerImage) || HERO_FACADE_IMAGE
   const logoUrl = normalizeAssetPath(customLogo(settings) || settings?.logo)
 
   const [active, setActive] = useState(CATEGORIES[0].key)
@@ -138,6 +138,9 @@ export default function Home() {
       ref={rootRef}
       className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-2 md:pt-4 pb-32 md:pb-12"
     >
+      {/* الشاشة الافتتاحية الملكية */}
+      <RoyalSplash />
+
       {/* البطاقة الرئيسية */}
       <section className="relative isolate overflow-hidden rounded-3xl border border-primary/30 bg-[#08080a] rise shadow-[0_24px_65px_-30px_rgba(212,164,23,0.32)]">
         {/* صورة الواجهة الفخمة — إرجاعها للخلف وإظهار اللوحة والبيبان والنخيل بوضوح */}
@@ -248,46 +251,6 @@ export default function Home() {
       <div className="mt-2.5 md:mt-4">
         <PromoSlider banners={banners} />
       </div>
-
-      {/* قسم البوفيهات والمناسبات */}
-      <section className="mt-3 md:mt-5 relative overflow-hidden rounded-3xl border border-primary/25 bg-[#101014] shadow-[0_18px_45px_-28px_rgba(212,164,23,0.3)]">
-        <div className="relative min-h-[168px] md:min-h-[190px] w-full flex items-center">
-          <SmartImage
-            src={buffetBannerUrl}
-            alt="بوفيهات ومناسبات بيت الفخامة"
-            className="absolute inset-0 h-full w-full object-cover object-center opacity-45"
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(10,10,14,0.88) 0%, rgba(10,10,14,0.78) 55%, rgba(10,10,14,0.95) 100%)',
-            }}
-          />
-          <div className="relative z-10 w-full px-4 py-4 md:px-7 md:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1 max-w-xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/12 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
-                <Sparkles size={12} /> ولائم • أعراس • ضيافة شركات
-              </span>
-              <h2 className="font-display gold-text text-xl md:text-2xl leading-snug">
-                بوفيهات ومناسبات بيت الفخامة
-              </h2>
-              <p className="text-[12.5px] md:text-[13.5px] text-white/75 leading-relaxed">
-                بوفيهات مفتوحة وسفر ملكية متكاملة بإعداد طازج وتقديم راقٍ يشرّف ضيوفك.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => navigate('/booking?type=buffet')}
-              className="btn-gold shrink-0 px-5 py-3 text-[13px] md:text-[14px] font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-[0.98]"
-            >
-              <Sparkles size={15} />
-              احجز بوفيهك الآن
-            </button>
-          </div>
-        </div>
-      </section>
 
       {/* شريط الأقسام */}
       <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
@@ -515,4 +478,4 @@ export default function Home() {
       </footer>
     </div>
   )
-                }
+          }
