@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Sparkles, ArrowLeft, UtensilsCrossed, Crown } from 'lucide-react'
+import { Sparkles, ArrowLeft, UtensilsCrossed, Crown, Navigation } from 'lucide-react'
 
 const INTRO_SEEN_KEY = 'fakhama_intro_seen_session_v1'
 
@@ -42,49 +42,51 @@ export default function WelcomeIntroModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
     >
       <style>{`
-        @keyframes vanForwardOnly {
+        @keyframes welcomeWordAnim {
           0% {
-            transform: translateX(-165px);
             opacity: 0;
+            transform: scale(0.65);
           }
-          12% {
+          12%, 28% {
             opacity: 1;
+            transform: scale(1.06);
           }
-          88% {
+          36%, 100% {
+            opacity: 0;
+            transform: scale(0.92);
+          }
+        }
+        @keyframes deliverySloganAnim {
+          0%, 30% {
+            opacity: 0;
+            transform: scale(0.35);
+          }
+          45%, 60% {
             opacity: 1;
+            transform: scale(1.08);
+          }
+          68%, 100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+        @keyframes routeLineFlow {
+          0% {
+            stroke-dashoffset: 0;
           }
           100% {
-            transform: translateX(165px);
-            opacity: 0;
+            stroke-dashoffset: -44;
           }
         }
-        @keyframes wheelForward {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
+        .welcome-word-anim {
+          animation: welcomeWordAnim 5.5s ease-in-out infinite;
         }
-        @keyframes helloStage {
-          0% { opacity: 0; transform: scale(0.55); }
-          12%, 28% { opacity: 1; transform: scale(1.06); }
-          35%, 100% { opacity: 0; transform: scale(0.9); }
+        .delivery-slogan-anim {
+          animation: deliverySloganAnim 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
         }
-        @keyframes mainPhraseStage {
-          0%, 30% { opacity: 0; transform: scale(0.35); }
-          44%, 58% { opacity: 1; transform: scale(1.08); }
-          66%, 100% { opacity: 1; transform: scale(1); }
-        }
-        .van-forward-anim {
-          animation: vanForwardOnly 6.8s linear infinite;
-        }
-        .wheel-forward-anim {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: wheelForward 0.65s linear infinite;
-        }
-        .hello-phrase-anim {
-          animation: helloStage 6.8s ease-in-out infinite;
-        }
-        .main-phrase-anim {
-          animation: mainPhraseStage 6.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        .route-line-flow {
+          stroke-dasharray: 8 10;
+          animation: routeLineFlow 1.5s linear infinite;
         }
       `}</style>
 
@@ -97,115 +99,37 @@ export default function WelcomeIntroModal({
             <span>مطاعم ومطابخ بيت الفخامة • تشغيل وتطبيقات وتسويق</span>
           </div>
 
-          {/* مشهد السيارة الأطول المتحركة للأمام + مرحبا ثم "اطلب ونوصلك وين ما كنت" */}
-          <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-b from-[#1a140a] via-[#110f0c] to-[#09090c] px-3 pt-4 pb-2">
-            <div className="relative mb-2 flex min-h-[46px] items-center justify-center">
-              <span className="hello-phrase-anim absolute text-xl sm:text-2xl font-black text-amber-200">
+          <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-b from-[#19140a] via-[#100e0b] to-[#09090c] px-4 py-5">
+            <svg
+              viewBox="0 0 360 44"
+              className="pointer-events-none mx-auto mb-2 h-6 w-full opacity-75"
+            >
+              <line
+                x1="16"
+                y1="22"
+                x2="344"
+                y2="22"
+                stroke="#f59e0b"
+                strokeWidth="2"
+                className="route-line-flow"
+              />
+              <circle cx="16" cy="22" r="4" fill="#fbbf24" />
+              <circle cx="344" cy="22" r="4" fill="#fde68a" />
+            </svg>
+
+            <div className="relative flex min-h-[52px] items-center justify-center">
+              <span className="welcome-word-anim absolute text-2xl sm:text-3xl font-black text-amber-200">
                 مرحبا
               </span>
-              <span className="main-phrase-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-lg sm:text-xl font-black text-transparent drop-shadow-[0_4px_16px_rgba(251,191,36,0.3)]">
+              <span className="delivery-slogan-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-xl sm:text-2xl font-black text-transparent drop-shadow-[0_4px_18px_rgba(251,191,36,0.35)]">
                 اطلب ونوصلك وين ما كنت
               </span>
             </div>
 
-            <svg viewBox="0 0 380 135" className="w-full h-32">
-              {/* مبنى في اليمين برسم خطي ذهبي */}
-              <g stroke="rgba(251,191,36,0.45)" strokeWidth="1.4" fill="none">
-                <rect x="282" y="24" width="76" height="70" rx="3" />
-                <rect x="295" y="36" width="20" height="15" rx="1.5" />
-                <rect x="325" y="36" width="20" height="15" rx="1.5" />
-                <rect x="306" y="62" width="26" height="32" rx="1.5" />
-                <line x1="282" y1="54" x2="358" y2="54" />
-              </g>
-
-              {/* بيت ونخلة في اليسار برسم خطي ذهبي */}
-              <g stroke="rgba(251,191,36,0.45)" strokeWidth="1.4" fill="none">
-                <rect x="46" y="42" width="64" height="52" rx="3" />
-                <rect x="55" y="52" width="14" height="12" rx="1.5" />
-                <rect x="84" y="52" width="14" height="12" rx="1.5" />
-                <rect x="69" y="69" width="18" height="25" rx="1.5" />
-                <path d="M 28 94 Q 24 66 26 44" />
-                <path d="M 26 44 Q 12 36 6 44" />
-                <path d="M 26 44 Q 16 28 24 22" />
-                <path d="M 26 44 Q 36 28 44 36" />
-                <path d="M 26 44 Q 40 40 44 50" />
-              </g>
-
-              {/* مسار الطريق */}
-              <rect x="0" y="94" width="380" height="7" rx="2" fill="#d97706" opacity="0.85" />
-              <line
-                x1="8"
-                y1="97.5"
-                x2="372"
-                y2="97.5"
-                stroke="#fef3c7"
-                strokeWidth="1.2"
-                strokeDasharray="8 10"
-              />
-
-              {/* سيارة الفان الأطول المتجهة للأمام (نحو اليمين) */}
-              <g className="van-forward-anim">
-                <ellipse cx="190" cy="96" rx="44" ry="3.2" fill="rgba(0,0,0,0.55)" />
-                {/* جسم الفان الطويل */}
-                <path
-                  d="M 142 88 L 142 62 Q 142 57 148 57 L 214 57 Q 221 57 225 64 L 236 73 Q 239 76 239 81 L 239 88 Z"
-                  fill="#9d174d"
-                  stroke="#fbbf24"
-                  strokeWidth="1.5"
-                />
-                {/* الزجاج الأمامي */}
-                <path
-                  d="M 215 61 L 222 61 L 231 72 L 215 72 Z"
-                  fill="#fef3c7"
-                  opacity="0.88"
-                />
-                {/* نافذة جانبية */}
-                <rect
-                  x="194"
-                  y="62"
-                  width="15"
-                  height="10"
-                  rx="2"
-                  fill="#fef3c7"
-                  opacity="0.45"
-                />
-                {/* شارة اسم المطعم على السيارة */}
-                <rect
-                  x="150"
-                  y="66"
-                  width="39"
-                  height="12"
-                  rx="2.5"
-                  fill="#120e08"
-                  stroke="#fbbf24"
-                  strokeWidth="0.9"
-                />
-                <text
-                  x="169.5"
-                  y="74.5"
-                  textAnchor="middle"
-                  fill="#fbbf24"
-                  fontSize="5.6"
-                  fontWeight="bold"
-                >
-                  بيت الفخامة
-                </text>
-
-                {/* العجلة الأمامية */}
-                <g className="wheel-forward-anim">
-                  <circle cx="222" cy="89" r="6.8" fill="#111114" stroke="#fbbf24" strokeWidth="1.6" />
-                  <line x1="222" y1="84" x2="222" y2="94" stroke="#fbbf24" strokeWidth="1" />
-                  <line x1="217" y1="89" x2="227" y2="89" stroke="#fbbf24" strokeWidth="1" />
-                </g>
-
-                {/* العجلة الخلفية */}
-                <g className="wheel-forward-anim">
-                  <circle cx="161" cy="89" r="6.8" fill="#111114" stroke="#fbbf24" strokeWidth="1.6" />
-                  <line x1="161" y1="84" x2="161" y2="94" stroke="#fbbf24" strokeWidth="1" />
-                  <line x1="156" y1="89" x2="166" y2="89" stroke="#fbbf24" strokeWidth="1" />
-                </g>
-              </g>
-            </svg>
+            <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-200/80">
+              <Navigation size={12} className="text-amber-400" />
+              <span>توصيل سريع ومنظم لبوفيهاتك وطلباتك في تبوك</span>
+            </div>
           </div>
 
           <p className="text-xs leading-relaxed text-white/75">
@@ -262,4 +186,4 @@ export default function WelcomeIntroModal({
       </div>
     </div>
   )
-                                                                           }
+}
