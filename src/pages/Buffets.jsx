@@ -11,13 +11,15 @@ import {
   MapPin,
 } from 'lucide-react'
 import { BRAND } from '../constants'
+import { useSettings } from '../hooks/useSite'
 import VideoShowcase from '../components/VideoShowcase'
 
-const OWNER_PHONE = '0558507929'
-const WHATSAPP_INTL = '966558507929'
+const DIRECT_PHONE = '0558507929'
+const DIRECT_WHATSAPP = '966558507929'
 
 export default function Buffets() {
   const navigate = useNavigate()
+  const { settings } = useSettings()
   const [logoOk, setLogoOk] = useState(true)
 
   const whatsappMessage = encodeURIComponent(
@@ -63,13 +65,13 @@ export default function Buffets() {
             {logoOk ? (
               <img
                 src="/log.jpg"
-                alt={BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}
+                alt={settings?.restaurantName || BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}
                 onError={() => setLogoOk(false)}
                 className="h-full w-full object-cover"
               />
             ) : (
               <span className="font-display text-2xl font-black text-amber-300">
-                {BRAND?.name?.slice(0, 1) || 'ب'}
+                {(settings?.restaurantName || BRAND?.name || 'ب').slice(0, 1)}
               </span>
             )}
           </div>
@@ -78,26 +80,30 @@ export default function Buffets() {
             بوفيهات وسفر ملكية
           </h1>
           <p className="mt-1.5 max-w-xl text-[12.5px] md:text-sm text-white/75 leading-relaxed">
-            نرتّب مناسباتك وولائمك بأعلى مستوى من الفخامة والجودة — شاهد لقطات البوفيهات وتواصل مباشرة لإتمام الحجز.
+            نرتّب مناسباتك وولائمك بأعلى مستوى من الفخامة والجودة — شاهد لقطات البوفيهات وتواصل لإتمام الحجز.
           </p>
 
-          <div className="mt-5 grid w-full max-w-lg grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3 w-full max-w-lg">
             <a
-              href={`tel:${OWNER_PHONE}`}
-              className="btn-gold inline-flex items-center justify-center gap-2 py-2.5 px-4 text-[13px] font-extrabold active:scale-95"
+              href={`tel:${DIRECT_PHONE}`}
+              aria-label="اتصال"
+              title="اتصال"
+              className="btn-gold inline-flex items-center justify-center gap-2 py-2.5 px-5 text-[13px] font-extrabold active:scale-95"
             >
-              <Phone size={16} />
-              <span dir="ltr">{OWNER_PHONE}</span>
+              <Phone size={17} />
+              <span>اتصال</span>
             </a>
 
             <a
-              href={`https://wa.me/${WHATSAPP_INTL}?text=${whatsappMessage}`}
+              href={`https://wa.me/${DIRECT_WHATSAPP}?text=${whatsappMessage}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2.5 px-4 text-[13px] font-extrabold text-emerald-300 hover:bg-emerald-500/25 active:scale-95"
+              aria-label="واتساب"
+              title="واتساب"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2.5 px-5 text-[13px] font-extrabold text-emerald-300 hover:bg-emerald-500/25 active:scale-95"
             >
-              <MessageCircle size={16} />
-              <span>واتساب مباشر</span>
+              <MessageCircle size={17} />
+              <span>واتساب</span>
             </a>
 
             <button
@@ -110,10 +116,10 @@ export default function Buffets() {
             </button>
           </div>
 
-          {BRAND?.address && (
+          {(settings?.address || BRAND?.address) && (
             <p className="mt-4 inline-flex items-center gap-1.5 text-[11.5px] text-white/55">
               <MapPin size={13} className="text-primary shrink-0" />
-              <span>{BRAND.address}</span>
+              <span>{settings?.address || BRAND.address}</span>
             </p>
           )}
         </div>
