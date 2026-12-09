@@ -43,15 +43,28 @@ export default function WelcomeIntroModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
     >
       <style>{`
-        @keyframes fleetPanMotion {
+        @keyframes carDriveAcross {
           0% {
-            transform: scale(1.08) translate3d(-14px, 4px, 0);
+            transform: translateX(130px);
+            opacity: 0;
           }
-          50% {
-            transform: scale(1.14) translate3d(14px, -4px, 0);
+          12% {
+            opacity: 1;
+          }
+          88% {
+            opacity: 1;
           }
           100% {
-            transform: scale(1.08) translate3d(-14px, 4px, 0);
+            transform: translateX(-130px);
+            opacity: 0;
+          }
+        }
+        @keyframes wheelTurn {
+          0% {
+            transform: rotate(0deg);
+          }
+          100% {
+            transform: rotate(-360deg);
           }
         }
         @keyframes helloStage {
@@ -82,15 +95,20 @@ export default function WelcomeIntroModal({
             transform: scale(1);
           }
         }
-        .fleet-pan-anim {
-          animation: fleetPanMotion 9s ease-in-out infinite;
+        .car-drive-anim {
+          animation: carDriveAcross 6.2s linear infinite;
           will-change: transform;
         }
+        .wheel-turn-anim {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: wheelTurn 0.65s linear infinite;
+        }
         .hello-phrase-anim {
-          animation: helloStage 6.5s ease-in-out infinite;
+          animation: helloStage 6.2s ease-in-out infinite;
         }
         .slogan-grow-anim {
-          animation: sloganGrowStage 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+          animation: sloganGrowStage 6.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
         }
       `}</style>
 
@@ -103,29 +121,78 @@ export default function WelcomeIntroModal({
             <span>مطاعم ومطابخ بيت الفخامة • تشغيل وتطبيقات وتسويق</span>
           </div>
 
-          {/* مشهد السيارات الحقيقي المتحرك + مرحبا ثم "اطلب ونوصلك وين ما كنت" */}
-          <div className="relative h-44 w-full overflow-hidden rounded-2xl border border-amber-400/30 bg-[#09090c]">
+          {/* خلفية ثابتة للمطعم والسيارات + سيارة متحركة في المسار + العبارة */}
+          <div className="relative h-48 w-full overflow-hidden rounded-2xl border border-amber-400/30 bg-[#09090c]">
+            {/* الصورة ثابتة بدون تحريك */}
             <img
               src={FLEET_SCENE_IMAGE}
               alt="سيارات التوصيل أمام مطاعم ومطابخ بيت الفخامة"
-              className="fleet-pan-anim h-full w-full object-cover"
+              className="h-full w-full object-cover"
             />
 
-            {/* طبقة تظليل ذهبية-سوداء لوضوح النص وحفظ فخامة الصورة */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/35" />
+            {/* طبقة تدرج خفيفة */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/30" />
 
-            <div className="relative z-10 flex h-full flex-col items-center justify-end px-3 pb-3.5 text-center">
-              <div className="relative flex min-h-[44px] w-full items-center justify-center">
-                <span className="hello-phrase-anim absolute text-2xl font-black text-amber-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            {/* العبارة في الأعلى */}
+            <div className="relative z-10 flex flex-col items-center pt-3 px-3 text-center">
+              <div className="relative flex min-h-[38px] w-full items-center justify-center">
+                <span className="hello-phrase-anim absolute text-xl font-black text-amber-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                   مرحبا
                 </span>
-                <span className="slogan-grow-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-lg sm:text-xl font-black text-transparent drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)]">
+                <span className="slogan-grow-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-base sm:text-lg font-black text-transparent drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)]">
                   اطلب ونوصلك وين ما كنت
                 </span>
               </div>
-              <span className="mt-1 rounded-full border border-amber-400/25 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold text-amber-200/90">
-                توصيل سريع ومنظم أمام وخلف الكواليس
-              </span>
+            </div>
+
+            {/* السيارة المتحركة في الأسفل على مسار واضح */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex items-center justify-center">
+              <svg viewBox="0 0 360 54" className="h-12 w-full">
+                <g className="car-drive-anim">
+                  <ellipse cx="180" cy="46" rx="34" ry="3.5" fill="rgba(0,0,0,0.65)" />
+                  <path
+                    d="M 146 40 L 146 20 Q 146 15 152 15 L 194 15 Q 200 15 203 21 L 214 29 Q 217 32 217 36 L 217 40 Z"
+                    fill="#18130a"
+                    stroke="#fbbf24"
+                    strokeWidth="1.6"
+                  />
+                  <path
+                    d="M 195 19 L 201 19 L 209 28 L 195 28 Z"
+                    fill="#fef3c7"
+                    opacity="0.85"
+                  />
+                  <rect
+                    x="152"
+                    y="22"
+                    width="36"
+                    height="11"
+                    rx="2.5"
+                    fill="#0d0b07"
+                    stroke="#fbbf24"
+                    strokeWidth="0.9"
+                  />
+                  <text
+                    x="170"
+                    y="29.8"
+                    textAnchor="middle"
+                    fill="#fbbf24"
+                    fontSize="5.4"
+                    fontWeight="bold"
+                  >
+                    بيت الفخامة
+                  </text>
+                  <g className="wheel-turn-anim">
+                    <circle cx="201" cy="41" r="6" fill="#09090b" stroke="#fbbf24" strokeWidth="1.6" />
+                    <line x1="201" y1="36.5" x2="201" y2="45.5" stroke="#fbbf24" strokeWidth="1" />
+                    <line x1="196.5" y1="41" x2="205.5" y2="41" stroke="#fbbf24" strokeWidth="1" />
+                  </g>
+                  <g className="wheel-turn-anim">
+                    <circle cx="160" cy="41" r="6" fill="#09090b" stroke="#fbbf24" strokeWidth="1.6" />
+                    <line x1="160" y1="36.5" x2="160" y2="45.5" stroke="#fbbf24" strokeWidth="1" />
+                    <line x1="155.5" y1="41" x2="164.5" y2="41" stroke="#fbbf24" strokeWidth="1" />
+                  </g>
+                </g>
+              </svg>
             </div>
           </div>
 
