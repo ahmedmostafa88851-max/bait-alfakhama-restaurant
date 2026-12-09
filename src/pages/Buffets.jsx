@@ -156,10 +156,10 @@ export default function Buffets() {
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="font-display text-xl md:text-2xl gold-text">
-              فيديوهات البوفيهات المفتوحة
+              مقاطع فيديو للمناسبات والسفر الملكية
             </h2>
             <p className="text-[11.5px] text-white/50">
-              جولة سريعة على تجهيزات البوفيهات والأطباق
+              تغطيات ولقطات حقيقية لتجهيز المناسبات والولائم والسفر الملكية
             </p>
           </div>
         </div>
@@ -167,4 +167,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-}
+            }
