@@ -126,7 +126,7 @@ export default function OffersTab() {
     return Array.from(map.values())
   }, [baseCoupons, localCoupons, deletedCouponIds])
 
-  const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 2500) }
+  const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 3000) }
 
   const save = async () => {
     if (!draft) return
@@ -135,13 +135,18 @@ export default function OffersTab() {
     try {
       if (kind === 'banner') {
         const bannerId = draft.id || `banner_${Date.now().toString(36)}`
+        const cleanImg = String(draft.image || '').trim()
+        if (cleanImg.startsWith('blob:')) {
+          throw new Error('الرابط مؤقت (blob:) — انتظر اكتمال رفع الصورة أو استخدم رابطاً دائماً')
+        }
+
         const payload = {
           id: bannerId,
           title: String(draft.title || '').trim(),
           subtitle: String(draft.subtitle || '').trim(),
           cta: String(draft.cta || '').trim(),
           type: draft.type || 'buffet',
-          image: String(draft.image || '').trim(),
+          image: cleanImg,
           overlay: Number(draft.overlay ?? 42),
           sort: Number(draft.sort) || 0,
           active: draft.active !== false,
@@ -162,8 +167,8 @@ export default function OffersTab() {
         try {
           if (draft.id) await db.updateShared('banners', draft.id, payload)
           else await db.insertShared('banners', payload, bannerId, { visibleTo: 'public' })
-        } catch {
-          // تم الحفظ محلياً
+        } catch (dbErr) {
+          throw new Error(`تم الحفظ على جهازك فقط، لكن تعذر التحديث للعملاء: ${dbErr?.message || 'تحقق من الاتصال أو الصلاحيات'}`)
         }
       } else {
         const couponId = draft.id || `coupon_${Date.now().toString(36)}`
@@ -191,12 +196,12 @@ export default function OffersTab() {
         try {
           if (draft.id) await db.updateShared('coupons', draft.id, payload)
           else await db.insertShared('coupons', payload, couponId, { visibleTo: 'public' })
-        } catch {
-          // تم الحفظ محلياً
+        } catch (dbErr) {
+          throw new Error(`تم الحفظ على جهازك فقط، لكن تعذر التحديث للعملاء: ${dbErr?.message || 'تحقق من الاتصال أو الصلاحيات'}`)
         }
       }
       setDraft(null)
-      flash('تم الحفظ')
+      flash('تم الحفظ ونشر التحديث للعملاء')
     } catch (e) {
       setErr(e?.message || 'تعذر الحفظ')
     } finally {
@@ -228,8 +233,9 @@ export default function OffersTab() {
 
     try {
       await db.deleteShared(coll, row.id)
-    } catch {
-      // تم الحذف محلياً
+      flash('تم الحذف من التطبيق للعملاء')
+    } catch (dbErr) {
+      setErr(`تم الحذف من جهازك فقط، لكن تعذر الحذف من السيرفر: ${dbErr?.message || 'تحقق من الصلاحيات'}`)
     }
   }
 
@@ -395,4 +401,4 @@ export default function OffersTab() {
       )}
     </div>
   )
-}
+      }
