@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { Toaster } from 'react-hot-toast'
 import { auth } from './lib/auth'
 import { CartProvider } from './hooks/useCart'
 import { ToastProvider } from './hooks/useToast'
@@ -165,19 +164,8 @@ export default function App() {
       <CartProvider>
         <BrowserRouter>
           <AppShell />
-          <Toaster
-            position="top-center"
-            toastOptions={{
-              style: {
-                background: '#141418',
-                color: '#fff',
-                border: '1px solid rgba(212, 164, 23, 0.35)',
-                fontSize: '13px',
-              },
-            }}
-          />
         </BrowserRouter>
       </CartProvider>
     </ToastProvider>
   )
-      }
+}
