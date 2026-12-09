@@ -2,31 +2,31 @@
   {
     "id": "buffet",
     "createdAt": "2026-11-23T13:00:46.9018+00:00",
-    "updatedAt": "2026-12-09T16:00:00.000000+00:00",
+    "updatedAt": "2026-12-09T19:33:00.000000+00:00",
     "visibility": "public",
     "data": {
       "id": "buffet",
       "cta": "اطلب استفسارًا أو احجز الآن",
       "sort": 1,
       "type": "buffet",
-      "image": "ضع_رابط_صورة_البوفيهات_الجديد_هنا",
+      "image": "https://i.ibb.co/DHrYTPPm/d5929d00-f3bd-11f1-807b-9be9dcbace9b.png",
       "title": "البوفيهات المفتوحة",
       "active": true,
       "overlay": 35,
-      "subtitle": "بوفيهات فاخرة لجميع المناسبات — جودة • تنوع • مذاق لا يُنسى"
+      "subtitle": "بوفيه مفتوح كامل لمناسباتك وولائمك — تشكيلة دجاج ولحوم وإيدامات وحلويات"
     }
   },
   {
     "id": "banner_mwwsf710",
     "createdAt": "2026-11-26T00:01:42.80571+00:00",
-    "updatedAt": "2026-12-09T16:00:00.000000+00:00",
+    "updatedAt": "2026-12-09T19:33:00.000000+00:00",
     "visibility": "public",
     "data": {
       "id": "banner_mwwsf710",
       "cta": "احجز الآن",
       "sort": 2,
       "type": "menu",
-      "image": "ضع_رابط_صورة_التوصيل_الجديد_هنا",
+      "image": "https://i.ibb.co/dy4s2Nx/33dba570-f3bc-11f1-807b-9be9dcbace9b-1.png",
       "title": "توصيل",
       "active": true,
       "overlay": 0,
