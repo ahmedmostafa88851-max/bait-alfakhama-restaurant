@@ -1,226 +1,183 @@
-import { useEffect, useRef, useState } from 'react'
-import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, ShoppingBag, User, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
-import { CartProvider, useCart } from './hooks/useCart'
-import { useSettings } from './hooks/useSite'
+import { useCallback, useEffect, useState } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Toaster } from 'react-hot-toast'
 import { auth } from './lib/auth'
-import { money, BRAND } from './constants'
+import { CartProvider } from './hooks/useCart'
+import { ToastProvider } from './hooks/useToast'
 import Header from './components/Header'
 import BottomNav from './components/BottomNav'
+import RoyalSplash from './components/RoyalSplash'
 import HomePage from './pages/Home'
 import OffersPage from './pages/Offers'
 import CartPage from './pages/Cart'
-import CheckoutPage from './pages/Checkout'
-import OrderTrackingPage from './pages/OrderTracking'
-import MyOrdersPage from './pages/MyOrders'
+import AccountPage from './pages/Account'
 import BookingPage from './pages/Booking'
 import AdminPage from './pages/Admin'
+import LoginPage from './pages/Login'
+import RegisterPage from './pages/Register'
+import ForgotPasswordPage from './pages/ForgotPassword'
+import ResetPasswordPage from './pages/ResetPassword'
 
-function useIsAppOwner() {
+const isAdminPath = (pathname) => pathname === '/admin' || pathname.startsWith('/admin/')
+
+function ProtectedAccountRoute({ children }) {
+  const location = useLocation()
+  const [user, setUser] = useState(() => auth.getCurrentUser())
+  const [ready, setReady] = useState(() => !auth.isLoading?.())
+
+  useEffect(() => {
+    setUser(auth.getCurrentUser())
+    const unsub = auth.onAuthChange?.((nextUser) => {
+      setUser(nextUser ?? auth.getCurrentUser())
+      setReady(true)
+    })
+    const timer = setTimeout(() => setReady(true), 1200)
+    return () => {
+      clearTimeout(timer)
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [location.pathname])
+
+  if (!ready) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4">
+        <div className="panel px-6 py-5 text-center text-xs text-white/65">
+          جاري التحقق من الجلسة...
+        </div>
+      </div>
+    )
+  }
+
+  if (!user) {
+    const next = `${location.pathname}${location.search || ''}`
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />
+  }
+
+  return children
+}
+
+function ProtectedAdminRoute({ children }) {
+  const location = useLocation()
+  const [user, setUser] = useState(() => auth.getCurrentUser())
   const [isOwner, setIsOwner] = useState(() => {
     try { return Boolean(auth.isAppOwner?.()) } catch { return false }
   })
+  const [ready, setReady] = useState(() => !auth.isLoading?.())
 
   useEffect(() => {
-    const sync = () => {
+    const syncAuth = (nextUser) => {
+      const current = nextUser ?? auth.getCurrentUser()
+      setUser(current)
       try { setIsOwner(Boolean(auth.isAppOwner?.())) } catch { setIsOwner(false) }
+      setReady(true)
     }
-    sync()
-    const unsub = auth.onAuthChange?.(() => sync())
+
+    syncAuth()
+    const unsub = auth.onAuthChange?.(syncAuth)
+    const timer = setTimeout(() => setReady(true), 1500)
     return () => {
+      clearTimeout(timer)
       if (typeof unsub === 'function') unsub()
     }
-  }, [])
+  }, [location.pathname])
 
-  return isOwner
-}
-
-function ScrollReset({ scrollRef }) {
-  const { pathname } = useLocation()
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
-    if (typeof window !== 'undefined') window.scrollTo(0, 0)
-  }, [pathname, scrollRef])
-  return null
-}
-
-function SideNav({ isOwner }) {
-  const { count, subtotal } = useCart()
-  const { settings } = useSettings()
-  const { pathname } = useLocation()
-  const navigate = useNavigate()
-
-  const links = [
-    { to: '/', label: 'الرئيسية والمنيو', icon: Home, end: true },
-    { to: '/offers', label: 'العروض', icon: Sparkles },
-    { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
-    { to: '/orders', label: 'حسابي', icon: User },
-    { to: '/booking', label: 'البوفيهات والسفر الملكية', icon: Sparkles },
-    ...(isOwner ? [{ to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck }] : []),
-  ]
-
-  const addressText = settings?.address || BRAND?.address || ''
-
-  const goVideos = () => {
-    const jump = () => {
-      const el = document.getElementById('buffet-videos')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-    if (pathname === '/') {
-      jump()
-    } else {
-      navigate('/')
-      setTimeout(jump, 140)
-    }
+  if (!ready) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4">
+        <div className="panel px-6 py-5 text-center text-xs text-white/65">
+          جاري التحقق من صلاحيات الإدارة...
+        </div>
+      </div>
+    )
   }
 
-  return (
-    <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 border-l border-primary/15 bg-[#0a0a0d] px-3 py-5 overflow-y-auto">
-      <div className="px-2 mb-2">
-        <div className="font-display gold-text text-lg leading-tight">{settings?.restaurantName || BRAND.name}</div>
-        <div className="text-[10.5px] text-white/35">{settings?.tagline || BRAND.tagline}</div>
-      </div>
+  if (!user) {
+    const next = `${location.pathname}${location.search || ''}`
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />
+  }
 
-      {links.map(({ to, label, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          className={({ isActive }) =>
-            `flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors ${
-              isActive
-                ? 'bg-primary/12 text-primary border border-primary/30'
-                : 'text-white/50 border border-transparent hover:text-white/80 hover:bg-white/[0.04]'
-            }`
-          }
-        >
-          <Icon size={16} />
-          <span className="flex-1">{label}</span>
-          {to === '/cart' && count > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-[10px] font-extrabold text-[#1a1407]">{count}</span>
-          )}
-        </NavLink>
-      ))}
+  if (!isOwner) {
+    return <Navigate to="/account" replace />
+  }
 
-      <button
-        type="button"
-        onClick={goVideos}
-        className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-bold text-white/50 border border-transparent hover:text-primary hover:bg-primary/8 transition-colors text-right"
-      >
-        <Video size={16} />
-        <span className="flex-1">فيديو البوفيهات</span>
-      </button>
-
-      {count > 0 && (
-        <div className="mt-2 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2 text-[11.5px] font-bold text-primary">
-          إجمالي السلة: {money(subtotal)}
-        </div>
-      )}
-
-      <div className="mt-auto pt-4 border-t border-white/8">
-        <div className="text-[10.5px] font-bold text-white/40 mb-1.5">أرقام التواصل</div>
-        <div className="space-y-1">
-          {(settings?.phones || []).map((p) => (
-            <a key={p} href={`tel:${p}`} className="flex items-center gap-1.5 text-[11.5px] text-white/55 hover:text-primary" dir="ltr">
-              <Phone size={11} /> {p}
-            </a>
-          ))}
-        </div>
-        {addressText && (
-          <p className="text-[10px] text-white/25 mt-3 leading-relaxed">
-            {addressText}
-          </p>
-        )}
-      </div>
-    </aside>
-  )
+  return children
 }
 
-function SecretAdminTrigger() {
-  const navigate = useNavigate()
-  const tapsRef = useRef({ count: 0, timer: null })
+function AppShell() {
+  const location = useLocation()
+  const [splashDone, setSplashDone] = useState(false)
+  const adminRoute = isAdminPath(location.pathname)
+
+  const handleSplashFinish = useCallback(() => {
+    setSplashDone(true)
+  }, [])
 
   useEffect(() => {
-    const handleClick = (e) => {
-      const target = e.target
-      if (!target || typeof target.closest !== 'function') return
-
-      const el = target.closest('a[href="#/orders"], nav a, aside a, button')
-      if (!el) return
-
-      const href = el.getAttribute('href') || ''
-      const text = (el.textContent || '').trim()
-      const hitAccount = href === '#/orders' || text.includes('حسابي')
-      if (!hitAccount) return
-
-      const state = tapsRef.current
-      state.count += 1
-      if (state.timer) clearTimeout(state.timer)
-
-      if (state.count >= 5) {
-        state.count = 0
-        navigate('/admin')
-        return
-      }
-
-      state.timer = setTimeout(() => {
-        state.count = 0
-      }, 2000)
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'instant' })
     }
-
-    document.addEventListener('click', handleClick)
-    return () => {
-      document.removeEventListener('click', handleClick)
-      if (tapsRef.current.timer) clearTimeout(tapsRef.current.timer)
-    }
-  }, [navigate])
-
-  return null
-}
-
-function Shell() {
-  const scrollRef = useRef(null)
-  const { settings } = useSettings()
-  const isOwner = useIsAppOwner()
-
-  useEffect(() => {
-    document.documentElement.lang = 'ar'
-    document.documentElement.dir = 'rtl'
-    document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
-  }, [settings?.restaurantName])
+  }, [location.pathname])
 
   return (
-    <div id="app-shell" className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]">
-      <SecretAdminTrigger />
-      <Header />
-      <div className="flex-1 flex">
-        <SideNav isOwner={isOwner} />
-        <main ref={scrollRef} className="flex-1 min-w-0 touch-pan-y">
-          <ScrollReset scrollRef={scrollRef} />
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/offers" element={<OffersPage />} />
-            <Route path="/cart" element={<CartPage />} />
-            <Route path="/checkout" element={<CheckoutPage />} />
-            <Route path="/order/:id" element={<OrderTrackingPage />} />
-            <Route path="/orders" element={<MyOrdersPage />} />
-            <Route path="/booking" element={<BookingPage />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="*" element={<HomePage />} />
-          </Routes>
-        </main>
-      </div>
-      <BottomNav />
+    <div className="min-h-screen flex flex-col bg-bg text-ink selection:bg-primary/30 selection:text-primary">
+      {!splashDone && <RoyalSplash onFinish={handleSplashFinish} />}
+
+      {!adminRoute && <Header />}
+
+      <main className="flex-1">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/offers" element={<OffersPage />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/booking" element={<BookingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route
+            path="/account"
+            element={
+              <ProtectedAccountRoute>
+                <AccountPage />
+              </ProtectedAccountRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedAdminRoute>
+                <AdminPage />
+              </ProtectedAdminRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+
+      {!adminRoute && <BottomNav />}
     </div>
   )
 }
 
 export default function App() {
   return (
-    <HashRouter>
+    <ToastProvider>
       <CartProvider>
-        <Shell />
+        <BrowserRouter>
+          <AppShell />
+          <Toaster
+            position="top-center"
+            toastOptions={{
+              style: {
+                background: '#141418',
+                color: '#fff',
+                border: '1px solid rgba(212, 164, 23, 0.35)',
+                fontSize: '13px',
+              },
+            }}
+          />
+        </BrowserRouter>
       </CartProvider>
-    </HashRouter>
+    </ToastProvider>
   )
-}
+      }
