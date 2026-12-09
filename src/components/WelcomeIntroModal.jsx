@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Sparkles, ArrowLeft, UtensilsCrossed, Crown, Navigation } from 'lucide-react'
+import { Sparkles, ArrowLeft, UtensilsCrossed, Crown } from 'lucide-react'
 
 const INTRO_SEEN_KEY = 'fakhama_intro_seen_session_v1'
+const FLEET_SCENE_IMAGE = 'https://i.ibb.co/Q7cSsFHC/33dba570-f3bc-11f1-807b-9be9dcbace9b-1.png'
 
 export default function WelcomeIntroModal({
   forceShow = false,
@@ -42,10 +43,21 @@ export default function WelcomeIntroModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
     >
       <style>{`
-        @keyframes welcomeWordAnim {
+        @keyframes fleetPanMotion {
+          0% {
+            transform: scale(1.08) translate3d(-14px, 4px, 0);
+          }
+          50% {
+            transform: scale(1.14) translate3d(14px, -4px, 0);
+          }
+          100% {
+            transform: scale(1.08) translate3d(-14px, 4px, 0);
+          }
+        }
+        @keyframes helloStage {
           0% {
             opacity: 0;
-            transform: scale(0.65);
+            transform: scale(0.6);
           }
           12%, 28% {
             opacity: 1;
@@ -56,37 +68,29 @@ export default function WelcomeIntroModal({
             transform: scale(0.92);
           }
         }
-        @keyframes deliverySloganAnim {
-          0%, 30% {
+        @keyframes sloganGrowStage {
+          0%, 32% {
             opacity: 0;
             transform: scale(0.35);
           }
-          45%, 60% {
+          46%, 62% {
             opacity: 1;
             transform: scale(1.08);
           }
-          68%, 100% {
+          70%, 100% {
             opacity: 1;
             transform: scale(1);
           }
         }
-        @keyframes routeLineFlow {
-          0% {
-            stroke-dashoffset: 0;
-          }
-          100% {
-            stroke-dashoffset: -44;
-          }
+        .fleet-pan-anim {
+          animation: fleetPanMotion 9s ease-in-out infinite;
+          will-change: transform;
         }
-        .welcome-word-anim {
-          animation: welcomeWordAnim 5.5s ease-in-out infinite;
+        .hello-phrase-anim {
+          animation: helloStage 6.5s ease-in-out infinite;
         }
-        .delivery-slogan-anim {
-          animation: deliverySloganAnim 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-        }
-        .route-line-flow {
-          stroke-dasharray: 8 10;
-          animation: routeLineFlow 1.5s linear infinite;
+        .slogan-grow-anim {
+          animation: sloganGrowStage 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
         }
       `}</style>
 
@@ -99,36 +103,29 @@ export default function WelcomeIntroModal({
             <span>مطاعم ومطابخ بيت الفخامة • تشغيل وتطبيقات وتسويق</span>
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-amber-400/25 bg-gradient-to-b from-[#19140a] via-[#100e0b] to-[#09090c] px-4 py-5">
-            <svg
-              viewBox="0 0 360 44"
-              className="pointer-events-none mx-auto mb-2 h-6 w-full opacity-75"
-            >
-              <line
-                x1="16"
-                y1="22"
-                x2="344"
-                y2="22"
-                stroke="#f59e0b"
-                strokeWidth="2"
-                className="route-line-flow"
-              />
-              <circle cx="16" cy="22" r="4" fill="#fbbf24" />
-              <circle cx="344" cy="22" r="4" fill="#fde68a" />
-            </svg>
+          {/* مشهد السيارات الحقيقي المتحرك + مرحبا ثم "اطلب ونوصلك وين ما كنت" */}
+          <div className="relative h-44 w-full overflow-hidden rounded-2xl border border-amber-400/30 bg-[#09090c]">
+            <img
+              src={FLEET_SCENE_IMAGE}
+              alt="سيارات التوصيل أمام مطاعم ومطابخ بيت الفخامة"
+              className="fleet-pan-anim h-full w-full object-cover"
+            />
 
-            <div className="relative flex min-h-[52px] items-center justify-center">
-              <span className="welcome-word-anim absolute text-2xl sm:text-3xl font-black text-amber-200">
-                مرحبا
-              </span>
-              <span className="delivery-slogan-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-xl sm:text-2xl font-black text-transparent drop-shadow-[0_4px_18px_rgba(251,191,36,0.35)]">
-                اطلب ونوصلك وين ما كنت
-              </span>
-            </div>
+            {/* طبقة تظليل ذهبية-سوداء لوضوح النص وحفظ فخامة الصورة */}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/35" />
 
-            <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-200/80">
-              <Navigation size={12} className="text-amber-400" />
-              <span>توصيل سريع ومنظم لبوفيهاتك وطلباتك في تبوك</span>
+            <div className="relative z-10 flex h-full flex-col items-center justify-end px-3 pb-3.5 text-center">
+              <div className="relative flex min-h-[44px] w-full items-center justify-center">
+                <span className="hello-phrase-anim absolute text-2xl font-black text-amber-200 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+                  مرحبا
+                </span>
+                <span className="slogan-grow-anim bg-gradient-to-l from-amber-200 via-amber-400 to-yellow-200 bg-clip-text text-lg sm:text-xl font-black text-transparent drop-shadow-[0_4px_16px_rgba(0,0,0,0.95)]">
+                  اطلب ونوصلك وين ما كنت
+                </span>
+              </div>
+              <span className="mt-1 rounded-full border border-amber-400/25 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold text-amber-200/90">
+                توصيل سريع ومنظم أمام وخلف الكواليس
+              </span>
             </div>
           </div>
 
