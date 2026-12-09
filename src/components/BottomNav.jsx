@@ -59,7 +59,7 @@ export default function BottomNav() {
           <span className="relative inline-flex">
             <ShoppingBag size={18} />
             {count > 0 && (
-              <span className="-top-1.5 -left-2 absolute min-w-[16px] h-4 px-1 rounded-full bg-primary text-[#151108] text-[10px] font-black grid place-items-center">
+              <span className=" -top-1.5 -left-2 absolute min-w-[16px] h-4 px-1 rounded-full bg-primary text-[#151108] text-[10px] font-black grid place-items-center">
                 {count}
               </span>
             )}
