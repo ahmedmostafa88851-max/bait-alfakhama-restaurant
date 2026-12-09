@@ -9,6 +9,7 @@ import Header from './components/Header'
 import BottomNav from './components/BottomNav'
 import HomePage from './pages/Home'
 import OffersPage from './pages/Offers'
+import BuffetsPage from './pages/Buffets'
 import CartPage from './pages/Cart'
 import CheckoutPage from './pages/Checkout'
 import OrderTrackingPage from './pages/OrderTracking'
@@ -18,12 +19,20 @@ import AdminPage from './pages/Admin'
 
 function useIsAppOwner() {
   const [isOwner, setIsOwner] = useState(() => {
-    try { return Boolean(auth.isAppOwner?.()) } catch { return false }
+    try {
+      return Boolean(auth.isAppOwner?.())
+    } catch {
+      return false
+    }
   })
 
   useEffect(() => {
     const sync = () => {
-      try { setIsOwner(Boolean(auth.isAppOwner?.())) } catch { setIsOwner(false) }
+      try {
+        setIsOwner(Boolean(auth.isAppOwner?.()))
+      } catch {
+        setIsOwner(false)
+      }
     }
     sync()
     const unsub = auth.onAuthChange?.(() => sync())
@@ -36,11 +45,26 @@ function useIsAppOwner() {
 }
 
 function ScrollReset({ scrollRef }) {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
+  const prevPathRef = useRef(pathname)
+
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
-    if (typeof window !== 'undefined') window.scrollTo(0, 0)
-  }, [pathname, scrollRef])
+    if (prevPathRef.current === pathname) return
+    prevPathRef.current = pathname
+
+    // لو فيه هاش لقسم معين في الصفحة ما نرجعش لأعلى نقطة بعنف
+    if (hash && hash.length > 1) return
+
+    requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTo({ top: 0, behavior: 'instant' })
+      }
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+      }
+    })
+  }, [pathname, hash, scrollRef])
+
   return null
 }
 
@@ -53,32 +77,35 @@ function SideNav({ isOwner }) {
   const links = [
     { to: '/', label: 'الرئيسية والمنيو', icon: Home, end: true },
     { to: '/offers', label: 'العروض', icon: Sparkles },
+    { to: '/buffets', label: 'بوفيهات وسفر ملكية', icon: Sparkles },
     { to: '/cart', label: 'سلة الطلبات', icon: ShoppingBag },
     { to: '/orders', label: 'حسابي', icon: User },
-    { to: '/booking', label: 'البوفيهات والسفر الملكية', icon: Sparkles },
+    { to: '/booking', label: 'حجز المناسبات', icon: Sparkles },
     ...(isOwner ? [{ to: '/admin', label: 'لوحة التحكم', icon: ShieldCheck }] : []),
   ]
 
   const addressText = settings?.address || BRAND?.address || ''
 
   const goVideos = () => {
-    const jump = () => {
-      const el = document.getElementById('buffet-videos')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
     if (pathname === '/') {
-      jump()
-    } else {
-      navigate('/')
-      setTimeout(jump, 140)
+      const el = document.getElementById('buffet-videos')
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return
+      }
     }
+    navigate('/buffets')
   }
 
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 border-l border-primary/15 bg-[#0a0a0d] px-3 py-5 overflow-y-auto">
       <div className="px-2 mb-2">
-        <div className="font-display gold-text text-lg leading-tight">{settings?.restaurantName || BRAND.name}</div>
-        <div className="text-[10.5px] text-white/35">{settings?.tagline || BRAND.tagline}</div>
+        <div className="font-display gold-text text-lg leading-tight">
+          {settings?.restaurantName || BRAND.name}
+        </div>
+        <div className="text-[10.5px] text-white/35">
+          {settings?.tagline || BRAND.tagline}
+        </div>
       </div>
 
       {links.map(({ to, label, icon: Icon, end }) => (
@@ -97,7 +124,9 @@ function SideNav({ isOwner }) {
           <Icon size={16} />
           <span className="flex-1">{label}</span>
           {to === '/cart' && count > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-[10px] font-extrabold text-[#1a1407]">{count}</span>
+            <span className="rounded-full bg-primary px-1.5 text-[10px] font-extrabold text-[#1a1407]">
+              {count}
+            </span>
           )}
         </NavLink>
       ))}
@@ -121,7 +150,12 @@ function SideNav({ isOwner }) {
         <div className="text-[10.5px] font-bold text-white/40 mb-1.5">أرقام التواصل</div>
         <div className="space-y-1">
           {(settings?.phones || []).map((p) => (
-            <a key={p} href={`tel:${p}`} className="flex items-center gap-1.5 text-[11.5px] text-white/55 hover:text-primary" dir="ltr">
+            <a
+              key={p}
+              href={`tel:${p}`}
+              className="flex items-center gap-1.5 text-[11.5px] text-white/55 hover:text-primary"
+              dir="ltr"
+            >
               <Phone size={11} /> {p}
             </a>
           ))}
@@ -168,7 +202,7 @@ function SecretAdminTrigger() {
       }, 2000)
     }
 
-    document.addEventListener('click', handleClick)
+    document.addEventListener('click', handleClick, { passive: true })
     return () => {
       document.removeEventListener('click', handleClick)
       if (tapsRef.current.timer) clearTimeout(tapsRef.current.timer)
@@ -200,6 +234,7 @@ function Shell() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/offers" element={<OffersPage />} />
+            <Route path="/buffets" element={<BuffetsPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/order/:id" element={<OrderTrackingPage />} />
