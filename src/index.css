@@ -1,3 +1,4 @@
+/* index.css */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,7 +8,8 @@ body,
 #root {
   min-height: 100%;
   width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-anchor: none;
   overscroll-behavior-y: auto;
   overscroll-behavior-x: none;
   -webkit-overflow-scrolling: touch;
@@ -35,6 +37,7 @@ html { scrollbar-width: none; }
     background-color: rgb(var(--color-bg));
     color: #f3ecdd;
     -webkit-font-smoothing: antialiased;
+    overflow-anchor: none;
   }
 
   h1, h2, h3, h4 {
@@ -70,12 +73,14 @@ html { scrollbar-width: none; }
   background-color: rgba(20, 20, 24, 0.72);
   border: 1px solid rgba(212, 164, 23, 0.20);
   border-radius: 1.25rem;
+  overflow-anchor: none;
 }
 
 .panel-solid {
   background-color: #131317;
   border: 1px solid rgba(212, 164, 23, 0.18);
   border-radius: 1.25rem;
+  overflow-anchor: none;
 }
 
 .field {
@@ -131,11 +136,11 @@ select.field option { background-color: #131317; color: #f3ecdd; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 @keyframes riseIn {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-.rise { animation: riseIn .5s cubic-bezier(.22,.9,.28,1) both; }
+.rise { animation: riseIn .35s cubic-bezier(.22,.9,.28,1) both; }
 
 @keyframes shimmerPulse {
   0%, 100% { opacity: .45; }
