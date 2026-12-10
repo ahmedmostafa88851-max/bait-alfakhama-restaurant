@@ -1,3 +1,4 @@
+// App.jsx
 import { useEffect, useRef, useState } from 'react'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Home, ShoppingBag, User, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
@@ -59,10 +60,10 @@ function ScrollReset({ scrollRef }) {
 
     requestAnimationFrame(() => {
       if (scrollRef.current) {
-        scrollRef.current.scrollTo({ top: 0, behavior: 'instant' })
+        scrollRef.current.scrollTo({ top: 0, behavior: 'auto' })
       }
       if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
       }
     })
   }, [pathname, hash, scrollRef])
@@ -92,7 +93,7 @@ function SideNav({ isOwner }) {
     if (pathname === '/') {
       const el = document.getElementById('buffet-videos')
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        el.scrollIntoView({ behavior: 'auto', block: 'start' })
         return
       }
     }
@@ -223,6 +224,10 @@ function Shell() {
   useEffect(() => {
     document.documentElement.lang = 'ar'
     document.documentElement.dir = 'rtl'
+    document.documentElement.style.overflowAnchor = 'none'
+    document.documentElement.style.overscrollBehaviorY = 'none'
+    document.body.style.overflowAnchor = 'none'
+    document.body.style.overscrollBehaviorY = 'none'
     document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
   }, [settings?.restaurantName])
 
@@ -242,7 +247,11 @@ function Shell() {
   }
 
   return (
-    <div id="app-shell" className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]">
+    <div
+      id="app-shell"
+      style={{ overflowAnchor: 'none', overscrollBehaviorY: 'none' }}
+      className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]"
+    >
       <SecretAdminTrigger />
       <WelcomeIntroModal
         onStartMenu={handleStartMenu}
@@ -252,7 +261,11 @@ function Shell() {
       <Header />
       <div className="flex-1 flex">
         <SideNav isOwner={isOwner} />
-        <main ref={scrollRef} className="flex-1 min-w-0 touch-pan-y">
+        <main
+          ref={scrollRef}
+          style={{ overflowAnchor: 'none', overscrollBehaviorY: 'none' }}
+          className="flex-1 min-w-0 touch-pan-y"
+        >
           <ScrollReset scrollRef={scrollRef} />
           <Routes>
             <Route path="/" element={<HomePage />} />
@@ -281,4 +294,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-      }
+}
