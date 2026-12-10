@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
-// غيّر المسار ده حسب مكان حفظ الفيديو النهائي عندك في مجلد public مثلاً: "/videos/bait-alfakhama-intro.mp4"
-const INTRO_VIDEO_SRC = "/videos/bait-alfakhama-intro.mp4";
+const INTRO_VIDEO_SRC = "/videos/baitalfakhamaintro.mp4";
 
 export default function WelcomeIntroModal({
   isOpen = true,
@@ -16,9 +15,7 @@ export default function WelcomeIntroModal({
     if (!isOpen || !videoRef.current) return;
     setVideoError(false);
     videoRef.current.currentTime = 0;
-    videoRef.current.play().catch(() => {
-      // في حال منع التشغيل التلقائي يظل جاهزاً بدون كسر الواجهة
-    });
+    videoRef.current.play().catch(() => {});
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -48,7 +45,6 @@ export default function WelcomeIntroModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-6 backdrop-blur-sm"
     >
       <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-amber-500/40 bg-neutral-950 shadow-2xl shadow-amber-950/40">
-        {/* شريط علوي هادئ: اسم البراند + زر الصوت + زر تخطي */}
         <div className="absolute top-0 right-0 left-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-3">
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
@@ -78,7 +74,6 @@ export default function WelcomeIntroModal({
           </div>
         </div>
 
-        {/* منطقة الفيديو */}
         <div className="relative aspect-[9/16] max-h-[72vh] w-full bg-black">
           {!videoError ? (
             <video
@@ -102,7 +97,6 @@ export default function WelcomeIntroModal({
             </div>
           )}
 
-          {/* تدرج سفلي ناعم وأزرار الدخول */}
           <div className="pointer-events-none absolute right-0 bottom-0 left-0 h-32 bg-gradient-to-t from-black/90 via-black/45 to-transparent" />
 
           <div className="relative z-20 -mt-20 flex flex-col gap-2 px-4 pb-4">
