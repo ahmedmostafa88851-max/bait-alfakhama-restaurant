@@ -225,7 +225,7 @@
     "available": true,
     "priceOnRequest": false,
     "options": [
-      { "id": "omwvwuhuy", "label": "نص", "note": "", "price": 750, "group": "size" }
+      { "id": "half", "label": "نص", "note": "", "price": 750, "group": "size" }
     ]
   },
   {
@@ -590,13 +590,13 @@
     ]
   },
   {
-    "id": "salad-colslaw",
+    "id": "salad-coleslaw",
     "name": "سلطة كولوسرو (ملفوف)",
     "desc": "مزيج الملفوف والجزر المقرمش بصوص كريمي متوازن ولمسة حمضية منعشة من البرتقال والنعناع.",
     "category": "salads",
     "price": 12,
     "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/5e2a25b6-ee11-40f8-b605-bbeb2ac0dfe0.jpg",
-    "imageSize": "normal",
+    "imageSize": "large",
     "badge": "",
     "bestSeller": false,
     "sort": 6,
@@ -774,7 +774,7 @@
     "imageSize": "large",
     "badge": "",
     "bestSeller": false,
-    "sort": 99,
+    "sort": 7,
     "available": true,
     "priceOnRequest": false,
     "options": [
@@ -788,7 +788,7 @@
     "category": "drinks",
     "price": 0,
     "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/9136eaec-c333-4181-a5a4-a0b413dcc66a.jpg",
-    "imageSize": "normal",
+    "imageSize": "large",
     "badge": "",
     "bestSeller": false,
     "sort": 1,
@@ -822,7 +822,7 @@
     "category": "drinks",
     "price": 0,
     "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/e07bf4c4-7ee0-4905-a6dc-7ab60b0c0834.jpg",
-    "imageSize": "normal",
+    "imageSize": "large",
     "badge": "",
     "bestSeller": false,
     "sort": 3,
@@ -839,7 +839,7 @@
     "category": "drinks",
     "price": 0,
     "image": "/app-images/ff81edd2-69c5-497a-b004-fe58cfd2f931/7aa01773-d64a-429a-9cb4-e17548053c0e.jpg",
-    "imageSize": "normal",
+    "imageSize": "large",
     "badge": "",
     "bestSeller": false,
     "sort": 4,
@@ -929,4 +929,4 @@
       { "id": "230", "label": "حجم 230 مل", "note": "", "price": 2, "group": "size" }
     ]
   }
-]
+    ]
