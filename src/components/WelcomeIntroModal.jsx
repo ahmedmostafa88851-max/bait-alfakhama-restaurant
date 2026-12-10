@@ -42,13 +42,39 @@ export default function WelcomeIntroModal({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-50 flex h-dvh w-screen flex-col justify-between overflow-hidden bg-black"
+      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-black"
     >
-      {/* شريط علوي شفاف خفيف */}
-      <div className="relative z-20 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/35 to-transparent px-4 py-3">
+      {/* الفيديو بطول الشاشة بالكامل */}
+      {!videoError ? (
+        <video
+          ref={videoRef}
+          src={INTRO_VIDEO_SRC}
+          muted={isMuted}
+          playsInline
+          autoPlay
+          onEnded={handleContinue}
+          onError={() => setVideoError(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-neutral-950 px-6 text-center">
+          <p className="text-lg font-bold text-amber-300">
+            أهلاً بك في مطاعم ومطابخ بيت الفخامة
+          </p>
+          <p className="text-sm text-neutral-300">
+            نوصلك وين ما كنت بأشهى الأطباق والولائم.
+          </p>
+        </div>
+      )}
+
+      {/* طبقة تدرج خفيفة جداً من الأعلى لوضوح الأزرار العلوية */}
+      <div className="pointer-events-none fixed top-0 right-0 left-0 z-10 h-28 bg-gradient-to-b from-black/70 via-black/30 to-transparent" />
+
+      {/* الشريط العلوي: اسم البراند + زر الصوت + زر تخطي */}
+      <div className="fixed top-0 right-0 left-0 z-20 flex items-center justify-between px-4 py-4">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-          <span className="text-sm font-bold tracking-wide text-amber-300">
+          <span className="text-sm font-bold tracking-wide text-amber-300 drop-shadow">
             مطاعم ومطابخ بيت الفخامة
           </span>
         </div>
@@ -58,7 +84,7 @@ export default function WelcomeIntroModal({
             <button
               type="button"
               onClick={handleToggleMute}
-              className="rounded-full border border-amber-400/40 bg-black/60 px-3 py-1 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20"
+              className="rounded-full border border-amber-400/45 bg-black/55 px-3.5 py-1.5 text-xs font-medium text-amber-200 backdrop-blur-sm transition hover:bg-amber-500/20"
             >
               {isMuted ? "تشغيل الصوت 🔇" : "كتم الصوت 🔊"}
             </button>
@@ -67,44 +93,21 @@ export default function WelcomeIntroModal({
           <button
             type="button"
             onClick={handleContinue}
-            className="rounded-full border border-white/20 bg-black/60 px-3 py-1 text-xs font-medium text-neutral-200 transition hover:bg-white/10"
+            className="rounded-full border border-white/20 bg-black/55 px-3.5 py-1.5 text-xs font-medium text-neutral-100 backdrop-blur-sm transition hover:bg-white/15"
           >
             تخطي
           </button>
         </div>
       </div>
 
-      {/* الفيديو بكامل المساحة وعلى طبيعته بدون زووم */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
-        {!videoError ? (
-          <video
-            ref={videoRef}
-            src={INTRO_VIDEO_SRC}
-            muted={isMuted}
-            playsInline
-            autoPlay
-            onEnded={handleContinue}
-            onError={() => setVideoError(true)}
-            className="h-full w-full object-contain"
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-3 px-6 text-center">
-            <p className="text-base font-bold text-amber-300">
-              أهلاً بك في مطاعم ومطابخ بيت الفخامة
-            </p>
-            <p className="text-sm text-neutral-300">
-              نوصلك وين ما كنت بأشهى الأطباق والولائم.
-            </p>
-          </div>
-        )}
-      </div>
+      {/* طبقة تدرج سفلية ناعمة وزر الدخول في أسفل الشاشة */}
+      <div className="pointer-events-none fixed right-0 bottom-0 left-0 z-10 h-36 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
 
-      {/* زر الدخول في الأسفل */}
-      <div className="relative z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pt-4 pb-5">
+      <div className="fixed right-0 bottom-0 left-0 z-20 px-4 pb-6">
         <button
           type="button"
           onClick={handleContinue}
-          className="mx-auto block w-full max-w-md rounded-2xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 py-3 text-sm font-extrabold text-neutral-950 shadow-lg shadow-amber-500/20 transition hover:brightness-105 active:scale-[0.99]"
+          className="mx-auto block w-full max-w-md rounded-2xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 py-3.5 text-sm font-extrabold text-neutral-950 shadow-xl shadow-black/50 transition hover:brightness-105 active:scale-[0.99]"
         >
           اطلب الآن وتصفح المنيو
         </button>
