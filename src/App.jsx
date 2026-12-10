@@ -225,9 +225,7 @@ function Shell() {
     document.documentElement.lang = 'ar'
     document.documentElement.dir = 'rtl'
     document.documentElement.style.overflowAnchor = 'none'
-    document.documentElement.style.overscrollBehaviorY = 'none'
     document.body.style.overflowAnchor = 'none'
-    document.body.style.overscrollBehaviorY = 'none'
     document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
   }, [settings?.restaurantName])
 
@@ -249,7 +247,7 @@ function Shell() {
   return (
     <div
       id="app-shell"
-      style={{ overflowAnchor: 'none', overscrollBehaviorY: 'none' }}
+      style={{ overflowAnchor: 'none' }}
       className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]"
     >
       <SecretAdminTrigger />
@@ -263,7 +261,7 @@ function Shell() {
         <SideNav isOwner={isOwner} />
         <main
           ref={scrollRef}
-          style={{ overflowAnchor: 'none', overscrollBehaviorY: 'none' }}
+          style={{ overflowAnchor: 'none' }}
           className="flex-1 min-w-0 touch-pan-y"
         >
           <ScrollReset scrollRef={scrollRef} />
@@ -294,4 +292,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-}
+      }
