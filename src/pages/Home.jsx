@@ -1,3 +1,4 @@
+// Home.jsx
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
@@ -62,18 +63,26 @@ export default function Home() {
   const [showTop, setShowTop] = useState(false)
 
   useEffect(() => {
+    let rafId = null
     const onScroll = () => {
-      const y = window.scrollY || document.documentElement.scrollTop || 0
-      const next = y > 320
-      setShowTop((prev) => (prev === next ? prev : next))
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        const y = window.scrollY || document.documentElement.scrollTop || 0
+        const next = y > 320
+        setShowTop((prev) => (prev === next ? prev : next))
+      })
     }
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('scroll', onScroll)
+    }
   }, [])
 
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   const scrollToCat = (key) => {
@@ -85,7 +94,7 @@ export default function Home() {
       const rect = el.getBoundingClientRect()
       const currentY = window.scrollY || document.documentElement.scrollTop || 0
       const targetY = Math.max(0, Math.round(currentY + rect.top - barH))
-      window.scrollTo({ top: targetY, behavior: 'smooth' })
+      window.scrollTo({ top: targetY, behavior: 'auto' })
     }
     if (cleanQuery) {
       setQuery('')
@@ -110,20 +119,28 @@ export default function Home() {
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
   }, [cleanQuery])
 
-  const matchesSearch = (m) => {
-    if (!cleanQuery) return true
-    const name = String(m?.name || '').toLowerCase()
-    const desc = String(m?.desc || '').toLowerCase()
-    const badge = String(m?.badge || '').toLowerCase()
-    return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
-  }
+  const matchesSearch = useMemo(() => {
+    return (m) => {
+      if (!cleanQuery) return true
+      const name = String(m?.name || '').toLowerCase()
+      const desc = String(m?.desc || '').toLowerCase()
+      const badge = String(m?.badge || '').toLowerCase()
+      return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
+    }
+  }, [cleanQuery])
 
-  const byCat = (key) => menu.filter((m) => m.category === key && matchesSearch(m))
+  const groupedCategories = useMemo(() => {
+    const list = Array.isArray(menu) ? menu : []
+    return CATEGORIES.map((c) => ({
+      ...c,
+      items: list.filter((m) => m.category === c.key && matchesSearch(m)),
+    }))
+  }, [menu, matchesSearch])
 
   const searchResultsCount = useMemo(() => {
     if (!cleanQuery) return null
-    return menu.filter((m) => matchesSearch(m)).length
-  }, [menu, cleanQuery])
+    return groupedCategories.reduce((sum, c) => sum + c.items.length, 0)
+  }, [groupedCategories, cleanQuery])
 
   const catImage = (key, idx = 0) => {
     const custom = settings?.categoryImages?.[key]
@@ -136,6 +153,7 @@ export default function Home() {
   return (
     <div
       ref={rootRef}
+      style={{ overflowAnchor: 'none', overscrollBehaviorY: 'auto' }}
       className="max-w-6xl mx-auto w-full px-3 md:px-8 pt-2 md:pt-4 pb-32 md:pb-12"
     >
       {/* الشاشة الافتتاحية الملكية */}
@@ -143,7 +161,6 @@ export default function Home() {
 
       {/* البطاقة الرئيسية */}
       <section className="relative isolate overflow-hidden rounded-3xl border border-primary/30 bg-[#08080a] rise shadow-[0_24px_65px_-30px_rgba(212,164,23,0.32)]">
-        {/* صورة الواجهة الفخمة — إرجاعها للخلف وإظهار اللوحة والبيبان والنخيل بوضوح */}
         <div
           aria-hidden="true"
           className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat brightness-[1.06] saturate-[1.08]"
@@ -161,7 +178,6 @@ export default function Home() {
           className="sr-only"
         />
 
-        {/* طبقة تدرج تبدأ من منتصف اللوجو وتشتد للأسفل */}
         <div
           className="absolute inset-0 z-[1] pointer-events-none"
           style={{
@@ -170,7 +186,6 @@ export default function Home() {
           }}
         />
 
-        {/* شارة حجز البوفيهات في الأعلى */}
         <div className="relative z-[2] flex items-center justify-start px-3 pt-2.5 md:px-6 md:pt-4">
           <button
             type="button"
@@ -182,7 +197,6 @@ export default function Home() {
           </button>
         </div>
 
-        {/* رفع اللوجو والمحتوى للأعلى ليظهر البنر أسفله من أول فتح الصفحة */}
         <div className="relative z-[2] pt-14 sm:pt-16 md:pt-20 px-3 pb-3.5 md:px-8 md:pb-5">
           <div className="mx-auto w-full max-w-xl rounded-3xl px-3 pt-0.5 pb-1.5 md:px-6 md:pb-3">
             <div className="flex flex-col items-center text-center">
@@ -253,9 +267,17 @@ export default function Home() {
       </div>
 
       {/* شريط الأقسام */}
-      <div ref={stickyRef} className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]">
+      <div
+        ref={stickyRef}
+        style={{ overflowAnchor: 'none' }}
+        className="sticky top-0 z-30 mt-3 md:mt-5 border-y border-primary/25 bg-[#08080a] shadow-[0_16px_32px_-26px_rgba(0,0,0,1)]"
+      >
         <div className="relative">
-          <div ref={barRef} className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5">
+          <div
+            ref={barRef}
+            style={{ overscrollBehaviorX: 'contain', touchAction: 'pan-x pan-y' }}
+            className="flex gap-2 overflow-x-auto no-scrollbar px-3 md:px-6 py-2.5"
+          >
             {CATEGORIES.map((c) => {
               const Icon = ICONS[c.icon] || Drumstick
               const isActive = !cleanQuery && active === c.key
@@ -335,13 +357,18 @@ export default function Home() {
       )}
 
       {/* الأقسام */}
-      {CATEGORIES.map((c, idxCat) => {
-        const items = byCat(c.key)
+      {groupedCategories.map((c, idxCat) => {
+        const items = c.items
         if (!items.length) return null
         const Icon = ICONS[c.icon] || Drumstick
         const prevCat = idxCat > 0 ? CATEGORIES[idxCat - 1] : null
         return (
-          <section key={c.key} id={`cat-${c.key}`} className="mt-10 md:mt-14 scroll-mt-[72px]">
+          <section
+            key={c.key}
+            id={`cat-${c.key}`}
+            style={{ overflowAnchor: 'none' }}
+            className="mt-10 md:mt-14 scroll-mt-[72px]"
+          >
             <div className="flex items-center gap-2 mb-3">
               <span className="h-9 w-9 grid place-items-center rounded-xl bg-primary/12 border border-primary/30 text-primary">
                 <Icon size={17} />
@@ -397,7 +424,7 @@ export default function Home() {
           type="button"
           onClick={scrollToTop}
           aria-label="العودة إلى الأعلى"
-          className="fixed left-4 md:left-6 bottom-[calc(env(safe-area-inset-bottom,0px)+5.4rem)] md:bottom-8 z-50 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10] text-primary shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] active:scale-95 hover:border-primary/70"
+          className="fixed left-4 md:left-6 bottom-24 md:bottom-8 z-50 grid h-12 w-12 place-items-center rounded-full border border-primary/45 bg-[#0d0d10] text-primary shadow-[0_14px_34px_-14px_rgba(0,0,0,0.95)] active:scale-95 hover:border-primary/70"
         >
           <ArrowUp size={20} strokeWidth={2.6} />
         </button>,
