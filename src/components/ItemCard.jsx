@@ -1,10 +1,10 @@
+// ItemCard.jsx
 import { useEffect, useState } from 'react'
 import { Plus, UtensilsCrossed } from 'lucide-react'
 import { itemPriceLabel } from '../constants'
 import ItemSheet from './ItemSheet'
 import SmartImage from './SmartImage'
 
-// أحجام صورة الصنف — لكل صنف حجمه المستقل المحفوظ من لوحة التحكم
 const SIZES = {
   normal: { box: 'h-28 sm:h-32', span: '' },
   large: { box: 'h-40 sm:h-48', span: '' },
@@ -27,18 +27,17 @@ function hasBestSellerBadge(item) {
 export default function ItemCard({ item, image }) {
   const [open, setOpen] = useState(false)
   const [exhausted, setExhausted] = useState(false)
-  const [loaded, setLoaded] = useState(false)
 
   const cleanImage = typeof image === 'string' ? image.trim() : ''
 
   useEffect(() => {
     setExhausted(false)
-    setLoaded(false)
   }, [cleanImage, item?.id])
 
   if (!item) return null
 
   const isUnavailable = item.available === false
+  const isMeatCard = item.category === 'meat'
   const showImage = Boolean(cleanImage) && !exhausted
   const sizeKey = SIZES[item?.imageSize] ? item.imageSize : 'normal'
   const size = SIZES[sizeKey]
@@ -59,6 +58,7 @@ export default function ItemCard({ item, image }) {
             ? `${item.name}${isUnavailable ? ' - غير متاح حالياً' : ''}`
             : 'عرض تفاصيل الصنف'
         }
+        style={{ overflowAnchor: 'none' }}
         className={`group panel !bg-black border overflow-hidden text-right flex touch-pan-y ${size.span} ${
           isWide ? 'flex-row items-stretch' : 'flex-col'
         } ${
@@ -72,28 +72,20 @@ export default function ItemCard({ item, image }) {
             isWide ? 'w-2/5 min-h-[7rem] h-auto' : `w-full ${size.box}`
           }`}
         >
-          {showImage && (
-            <>
-              {!loaded && (
-                <div className="absolute inset-0 bg-black" />
-              )}
-              <SmartImage
-                src={cleanImage}
-                alt={item.name || ''}
-                loading="eager"
-                onLoad={() => setLoaded(true)}
-                onError={() => setExhausted(true)}
-                onAllFailed={() => setExhausted(true)}
-                className={`h-full w-full ${FIT[sizeKey]} object-center opacity-100 ${
-                  isUnavailable
-                    ? 'grayscale-[35%] brightness-[0.68]'
-                    : 'brightness-[1.08] saturate-[1.08]'
-                }`}
-              />
-            </>
-          )}
-
-          {!showImage && (
+          {showImage ? (
+            <SmartImage
+              src={cleanImage}
+              alt={item.name || ''}
+              loading="eager"
+              onError={() => setExhausted(true)}
+              onAllFailed={() => setExhausted(true)}
+              className={`h-full w-full ${FIT[sizeKey]} object-center opacity-100 ${
+                isUnavailable
+                  ? 'grayscale-[35%] brightness-[0.68]'
+                  : 'brightness-[1.08] saturate-[1.08]'
+              }`}
+            />
+          ) : (
             <div className="absolute inset-0 bg-black grid place-items-center text-primary/30">
               <UtensilsCrossed size={30} />
             </div>
@@ -140,7 +132,11 @@ export default function ItemCard({ item, image }) {
           )}
           <div className={`flex items-end justify-between gap-1.5 ${isWide ? 'mt-2' : 'mt-auto pt-2'}`}>
             <span className="text-[11px] font-extrabold text-primary leading-tight">
-              {isUnavailable ? 'غير متاح حالياً' : itemPriceLabel(item)}
+              {isUnavailable
+                ? 'غير متاح حالياً'
+                : isMeatCard
+                  ? 'اختر الحجم والنوع'
+                  : itemPriceLabel(item)}
             </span>
             <span
               className={`shrink-0 h-7 w-7 grid place-items-center rounded-lg border ${
