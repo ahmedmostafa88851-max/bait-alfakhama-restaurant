@@ -94,26 +94,35 @@ function mapDeliveryStatusToArabic(rawStatus) {
   return String(rawStatus).trim()
 }
 
-function getDeliveryStageIndex(status) {
-  const mapped = mapDeliveryStatusToArabic(status)
-  const raw = normalizeText(status)
-  if (mapped === 'مكتمل' || raw === 'delivered') return 2
+function getDeliveryStageIndex(mainStatus, deliveryStatus) {
+  const mainMapped = mapDeliveryStatusToArabic(mainStatus)
+  const mainNorm = normalizeText(mainStatus)
+
+  if (mainMapped === 'مكتمل' || mainNorm === 'delivered' || mainNorm.includes('مكتمل')) return 2
   if (
-    mapped === 'مع المندوب' ||
-    raw === 'picked' ||
-    raw === 'picked_up' ||
-    raw === 'on_the_way' ||
-    raw === 'out_for_delivery' ||
-    raw === 'with_courier'
+    mainMapped === 'مع المندوب' ||
+    mainNorm.includes('مندوب') ||
+    mainNorm.includes('طريق') ||
+    ['picked', 'picked_up', 'on_the_way', 'out_for_delivery', 'with_courier'].includes(mainNorm)
+  ) {
+    return 1
+  }
+
+  const delMapped = mapDeliveryStatusToArabic(deliveryStatus)
+  const delNorm = normalizeText(deliveryStatus)
+  if (delMapped === 'مكتمل' || delNorm === 'delivered') return 2
+  if (
+    delMapped === 'مع المندوب' ||
+    ['picked', 'picked_up', 'on_the_way', 'out_for_delivery', 'with_courier'].includes(delNorm)
   ) {
     return 1
   }
   if (
-    mapped === 'قيد التحضير' ||
-    mapped === 'مقبول' ||
-    raw === 'preparing' ||
-    raw === 'accepted' ||
-    raw === 'assigned'
+    mainMapped === 'قيد التحضير' ||
+    mainMapped === 'مقبول' ||
+    delMapped === 'قيد التحضير' ||
+    delMapped === 'مقبول' ||
+    ['preparing', 'accepted', 'assigned'].includes(delNorm)
   ) {
     return 0
   }
@@ -336,7 +345,7 @@ export default function OrderTracking() {
         ? 20
         : 0
 
-  const deliveryStageIndex = getDeliveryStageIndex(order.deliveryStatus || order.status)
+  const deliveryStageIndex = getDeliveryStageIndex(order.status, order.deliveryStatus)
   const deliveryStages = [
     {
       emoji: '📦',
@@ -638,4 +647,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-      }
+       }
