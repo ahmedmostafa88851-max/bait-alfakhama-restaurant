@@ -187,14 +187,35 @@ export const db = {
 
   async get(tableName, id) {
     const rows = await _fetchCollectionRows(tableName)
-    return rows.find((r) => String(r.id) === String(id)) || null
+    const targetStr = String(id ?? '').trim()
+    const cleanTarget = targetStr.replace(/^#?BF-?/i, '').trim()
+    return (
+      rows.find((r) => {
+        if (!r || !targetStr) return false
+        const candidates = [r.id, r.orderNo, r.orderNumber, r.code]
+          .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+          .map((v) => String(v).trim())
+        return candidates.includes(targetStr) || (cleanTarget && candidates.includes(cleanTarget))
+      }) || null
+    )
   },
 
   async update(tableName, id, patch = {}) {
     const rows = await _fetchCollectionRows(tableName)
+    const targetStr = String(id ?? '').trim()
+    const cleanTarget = targetStr.replace(/^#?BF-?/i, '').trim()
+
+    const matchesItem = (r) => {
+      if (!r || !targetStr) return false
+      const candidates = [r.id, r.orderNo, r.orderNumber, r.code]
+        .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+        .map((v) => String(v).trim())
+      return candidates.includes(targetStr) || (cleanTarget && candidates.includes(cleanTarget))
+    }
+
     let updated = null
     const next = rows.map((r) => {
-      if (String(r.id) !== String(id)) return r
+      if (!matchesItem(r)) return r
       updated = {
         ...r,
         ...(patch && typeof patch === 'object' ? patch : {}),
@@ -330,4 +351,4 @@ export const db = {
   subscribeShared(tableName, callback) {
     return this.subscribe(tableName, callback)
   },
-}
+  }
