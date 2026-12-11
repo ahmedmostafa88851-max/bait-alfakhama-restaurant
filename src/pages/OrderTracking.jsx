@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
-import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy, Truck } from 'lucide-react'
+import { MessageCircle, MapPin, Check, Loader2, XCircle, Phone, Copy, Truck, UserCheck } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
 import { share } from '../lib/share'
 import {
@@ -25,6 +25,15 @@ function readLocalOrders() {
   } catch {
     return []
   }
+}
+
+function toIntlPhone(phone) {
+  const d = String(phone || '').replace(/\D/g, '')
+  if (!d) return ''
+  if (d.startsWith('966')) return d
+  if (d.startsWith('0')) return `966${d.slice(1)}`
+  if (d.length === 9) return `966${d}`
+  return d
 }
 
 function normalizeText(val) {
@@ -259,6 +268,18 @@ export default function OrderTracking() {
       base?.courierName ||
       ''
 
+    const courierPhone =
+      deliveryRow?.courier_phone ||
+      deliveryRow?.courierPhone ||
+      deliveryRow?.driver_phone ||
+      deliveryRow?.driverPhone ||
+      deliveryRow?.courier_mobile ||
+      deliveryRow?.driver_mobile ||
+      remoteOrder?.courierPhone ||
+      remoteOrder?.courier_phone ||
+      base?.courierPhone ||
+      ''
+
     return {
       ...(base || {}),
       ...(remoteOrder || {}),
@@ -273,6 +294,7 @@ export default function OrderTracking() {
       status: finalStatus,
       deliveryStatus: deliveryRow?.status || remoteOrder?.deliveryStatus || base?.deliveryStatus || '',
       courierName,
+      courierPhone,
       customerName:
         remoteOrder?.customerName ||
         remoteOrder?.customer?.name ||
@@ -368,6 +390,15 @@ export default function OrderTracking() {
   ]
   const message = buildOrderMessage(order, settings)
   const numbers = Array.isArray(settings?.whatsapp) ? settings.whatsapp : []
+  const courierIntlPhone = toIntlPhone(order.courierPhone)
+  const courierWhatsappMessage = [
+    `مرحباً كابتن ${order.courierName || ''}، بخصوص الطلب رقم #${orderNo} من مطاعم بيت الفخامة.`,
+    district || street ? `العنوان: ${[district, street].filter(Boolean).join(' — ')}` : '',
+    order.location?.link ? `رابط الموقع: ${order.location.link}` : '',
+    'أود تأكيد وصف الباب أو تحديث الموقع لحضرتك:',
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   const copyOrderNo = async () => {
     try {
@@ -546,6 +577,55 @@ export default function OrderTracking() {
         </div>
       )}
 
+      {/* بيانات المندوب والتواصل */}
+      {isDeliveryOrder && (order.courierName || order.courierPhone) && (
+        <div className="panel p-3.5 mt-3 border border-primary/25">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5 text-[12px] font-bold text-primary">
+              <UserCheck size={14} /> بيانات المندوب والتواصل
+            </div>
+            <span className="text-[10.5px] text-white/40">لتأكيد وصف الباب أو الموقع</span>
+          </div>
+
+          <div className="space-y-1 text-[12.5px]">
+            {order.courierName && (
+              <div className="flex justify-between">
+                <span className="text-white/45">اسم المندوب</span>
+                <span className="font-bold text-white/90">{order.courierName}</span>
+              </div>
+            )}
+            {order.courierPhone && (
+              <div className="flex justify-between">
+                <span className="text-white/45">جوال المندوب</span>
+                <span className="font-bold text-primary" dir="ltr">{order.courierPhone}</span>
+              </div>
+            )}
+          </div>
+
+          {courierIntlPhone ? (
+            <div className="grid grid-cols-2 gap-2 mt-2.5">
+              <a
+                href={`tel:${order.courierPhone}`}
+                className="btn-ghost py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <Phone size={13} /> اتصال بالمندوب
+              </a>
+              <button
+                type="button"
+                onClick={() => share.whatsapp(courierIntlPhone, courierWhatsappMessage)}
+                className="btn-gold py-2 text-[12px] flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle size={13} /> واتساب المندوب
+              </button>
+            </div>
+          ) : (
+            <div className="mt-2 rounded-lg bg-white/[0.03] border border-white/10 px-2.5 py-1.5 text-[11px] text-white/50">
+              رقم جوال المندوب غير مسجل في النظام حالياً؛ يمكنك التواصل عبر أرقام المطعم بالأسفل لتأكيد وصف الموقع أو الباب.
+            </div>
+          )}
+        </div>
+      )}
+
       {/* تفاصيل الطلب */}
       <div className="panel p-3.5 mt-3">
         <div className="flex items-center justify-between mb-2">
@@ -647,4 +727,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-       }
+}
