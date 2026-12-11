@@ -1,5 +1,5 @@
 // Home.jsx
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -81,11 +81,11 @@ export default function Home() {
     }
   }, [])
 
-  const scrollToTop = () => {
+  const scrollToTop = useCallback(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
-  }
+  }, [])
 
-  const scrollToCat = (key) => {
+  const scrollToCat = useCallback((key) => {
     const run = () => {
       const el = document.getElementById(`cat-${key}`)
       if (!el) return
@@ -102,53 +102,50 @@ export default function Home() {
       return
     }
     run()
-  }
+  }, [cleanQuery])
 
-  const scrollToPrevCat = (currentKey) => {
+  const scrollToPrevCat = useCallback((currentKey) => {
     const idx = CATEGORIES.findIndex((c) => c.key === currentKey)
     if (idx > 0) {
       scrollToCat(CATEGORIES[idx - 1].key)
     } else {
       scrollToTop()
     }
-  }
+  }, [scrollToCat, scrollToTop])
 
   useEffect(() => {
     const onJump = (e) => { if (e?.detail) scrollToCat(e.detail) }
     window.addEventListener('fakhama-jump-cat', onJump)
     return () => window.removeEventListener('fakhama-jump-cat', onJump)
-  }, [cleanQuery])
-
-  const matchesSearch = useMemo(() => {
-    return (m) => {
-      if (!cleanQuery) return true
-      const name = String(m?.name || '').toLowerCase()
-      const desc = String(m?.desc || '').toLowerCase()
-      const badge = String(m?.badge || '').toLowerCase()
-      return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
-    }
-  }, [cleanQuery])
+  }, [scrollToCat])
 
   const groupedCategories = useMemo(() => {
     const list = Array.isArray(menu) ? menu : []
     return CATEGORIES.map((c) => ({
       ...c,
-      items: list.filter((m) => m.category === c.key && matchesSearch(m)),
+      items: list.filter((m) => {
+        if (m.category !== c.key) return false
+        if (!cleanQuery) return true
+        const name = String(m?.name || '').toLowerCase()
+        const desc = String(m?.desc || '').toLowerCase()
+        const badge = String(m?.badge || '').toLowerCase()
+        return name.includes(cleanQuery) || desc.includes(cleanQuery) || badge.includes(cleanQuery)
+      }),
     }))
-  }, [menu, matchesSearch])
+  }, [menu, cleanQuery])
 
   const searchResultsCount = useMemo(() => {
     if (!cleanQuery) return null
     return groupedCategories.reduce((sum, c) => sum + c.items.length, 0)
   }, [groupedCategories, cleanQuery])
 
-  const catImage = (key, idx = 0) => {
+  const catImage = useCallback((key, idx = 0) => {
     const custom = settings?.categoryImages?.[key]
     if (custom) return custom
     const list = CATEGORY_IMAGES[key] || []
     if (list.length) return list[idx % list.length]
     return CATEGORIES.find((c) => c.key === key)?.image
-  }
+  }, [settings?.categoryImages])
 
   return (
     <div
@@ -505,4 +502,4 @@ export default function Home() {
       </footer>
     </div>
   )
-          }
+                }
