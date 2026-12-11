@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import SmartImage from './SmartImage'
@@ -37,6 +37,7 @@ function textScrim(b) {
 export default function PromoSlider({ banners }) {
   const slides = banners && banners.length ? banners : FALLBACK_BANNERS
   const [index, setIndex] = useState(0)
+  const [brokenMap, setBrokenMap] = useState({})
   const navigate = useNavigate()
   const timer = useRef(null)
 
@@ -46,40 +47,64 @@ export default function PromoSlider({ banners }) {
 
   useEffect(() => {
     if (slides.length <= 1) return
-    clearInterval(timer.current)
+    if (timer.current) clearInterval(timer.current)
     timer.current = setInterval(() => {
       setIndex((i) => (i + 1) % slides.length)
     }, 5500)
-    return () => clearInterval(timer.current)
+    return () => {
+      if (timer.current) clearInterval(timer.current)
+    }
   }, [slides.length, index])
 
-  const go = (dir) => setIndex((i) => (i + dir + slides.length) % slides.length)
+  const go = useCallback(
+    (dir) => {
+      setIndex((i) => (i + dir + slides.length) % slides.length)
+    },
+    [slides.length],
+  )
 
-  const onCta = (b) => {
-    if (b.type === 'menu') {
-      window.dispatchEvent(new CustomEvent('fakhama-jump-cat', { detail: 'chicken' }))
-    } else {
-      navigate(`/booking?type=${b.type || 'buffet'}`)
-    }
-  }
+  const onCta = useCallback(
+    (b) => {
+      if (b.type === 'menu') {
+        window.dispatchEvent(new CustomEvent('fakhama-jump-cat', { detail: 'chicken' }))
+      } else {
+        navigate(`/booking?type=${b.type || 'buffet'}`)
+      }
+    },
+    [navigate],
+  )
+
+  const markImageBroken = useCallback((key) => {
+    setBrokenMap((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
+  }, [])
 
   return (
     <div className="relative overflow-hidden rounded-3xl border border-primary/25 bg-[#0e0e12] h-[232px] md:h-[300px] shadow-[0_24px_60px_-38px_rgba(212,164,23,0.7)]">
       {slides.map((b, i) => {
+        const slideKey = String(b?.id || i)
         const cleanImage = typeof b?.image === 'string' ? b.image.trim() : ''
+        const showImage = Boolean(cleanImage) && !brokenMap[slideKey]
         const { style: scrimStyle } = textScrim(b)
+
         return (
           <div
-            key={b.id || i}
-            className={`absolute inset-0 transition-opacity duration-500 ${i === index ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            key={slideKey}
+            className={`absolute inset-0 transition-opacity duration-500 ${
+              i === index ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
           >
             <div className="absolute inset-0 bg-gradient-to-br from-[#23200f] via-[#141319] to-[#0b0b0e]">
-              {cleanImage && (
-                <SmartImage
-                  src={cleanImage}
-                  alt={b.title || ''}
-                  className="h-full w-full object-cover object-center brightness-[1.14] saturate-[1.1] contrast-[1.02]"
-                />
+              {showImage && (
+                <div
+                  className="h-full w-full"
+                  onError={() => markImageBroken(slideKey)}
+                >
+                  <SmartImage
+                    src={cleanImage}
+                    alt={b.title || ''}
+                    className="h-full w-full object-cover object-center brightness-[1.14] saturate-[1.1] contrast-[1.02]"
+                  />
+                </div>
               )}
             </div>
 
@@ -93,7 +118,11 @@ export default function PromoSlider({ banners }) {
                 <p className="text-[11.5px] md:text-[13px] text-white/90 mt-1 mb-2.5 leading-snug [text-shadow:0_1px_7px_rgba(0,0,0,0.95)]">
                   {b.subtitle}
                 </p>
-                <button type="button" onClick={() => onCta(b)} className="btn-gold px-3.5 py-1.5 text-[11.5px] md:text-[12.5px]">
+                <button
+                  type="button"
+                  onClick={() => onCta(b)}
+                  className="btn-gold px-3.5 py-1.5 text-[11.5px] md:text-[12.5px]"
+                >
                   {b.cta || 'اطلب الآن'}
                 </button>
               </div>
@@ -130,7 +159,9 @@ export default function PromoSlider({ banners }) {
                 key={i}
                 onClick={() => setIndex(i)}
                 aria-label={`شريحة ${i + 1}`}
-                className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-primary' : 'w-1.5 bg-white/55'}`}
+                className={`h-1.5 rounded-full transition-all ${
+                  i === index ? 'w-6 bg-primary' : 'w-1.5 bg-white/55'
+                }`}
               />
             ))}
           </div>
@@ -138,4 +169,4 @@ export default function PromoSlider({ banners }) {
       )}
     </div>
   )
-          }
+                       }
