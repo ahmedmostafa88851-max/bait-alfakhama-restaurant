@@ -17,6 +17,9 @@ const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_K
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 })
 
+const COURIER_TABLE_CANDIDATES = ['couriers', 'drivers', 'team', 'staff', 'members', 'employees']
+const COURIER_APP_DATA_KEYS = ['couriers', 'drivers', 'team', 'staff', 'members', 'employees']
+
 function readLocalOrders() {
   try {
     const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
@@ -44,6 +47,68 @@ function normalizeText(val) {
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/\s+/g, ' ')
+}
+
+function extractPhoneFromRecord(rec) {
+  if (!rec || typeof rec !== 'object') return ''
+  const direct =
+    rec.courier_phone ||
+    rec.courierPhone ||
+    rec.driver_phone ||
+    rec.driverPhone ||
+    rec.courier_mobile ||
+    rec.courierMobile ||
+    rec.driver_mobile ||
+    rec.driverMobile ||
+    rec.phone_courier ||
+    rec.phone ||
+    rec.mobile ||
+    rec.tel ||
+    rec.whatsapp ||
+    ''
+  return String(direct || '').trim()
+}
+
+function extractNameFromRecord(rec) {
+  if (!rec || typeof rec !== 'object') return ''
+  const direct =
+    rec.courier_name ||
+    rec.courierName ||
+    rec.driver_name ||
+    rec.driverName ||
+    rec.name ||
+    rec.full_name ||
+    rec.fullName ||
+    rec.display_name ||
+    rec.displayName ||
+    rec.username ||
+    ''
+  return String(direct || '').trim()
+}
+
+function findCourierPhoneInList(list, courierName, courierId) {
+  if (!Array.isArray(list) || !list.length) return ''
+  const targetNameNorm = normalizeText(courierName)
+  const targetIdStr = courierId != null ? String(courierId).trim() : ''
+
+  for (const row of list) {
+    if (!row || typeof row !== 'object') continue
+    const phone = extractPhoneFromRecord(row)
+    if (!phone) continue
+
+    const rowId = String(row.id ?? row.courier_id ?? row.driver_id ?? row.uid ?? '').trim()
+    if (targetIdStr && rowId && rowId === targetIdStr) {
+      return phone
+    }
+
+    if (targetNameNorm) {
+      const rowNameNorm = normalizeText(extractNameFromRecord(row))
+      if (rowNameNorm && (rowNameNorm === targetNameNorm || rowNameNorm.includes(targetNameNorm) || targetNameNorm.includes(rowNameNorm))) {
+        return phone
+      }
+    }
+  }
+  return ''
 }
 
 function isPickupOrder(order) {
@@ -163,7 +228,61 @@ export default function OrderTracking() {
   const { settings } = useSettings()
   const { data, loading, refetch } = useLiveShared('orders', { limit: 200 })
   const [deliveryRow, setDeliveryRow] = useState(null)
+  const [courierDirectory, setCourierDirectory] = useState([])
   const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+
+    const fetchCourierDirectory = async () => {
+      const collected = []
+
+      for (const tbl of COURIER_TABLE_CANDIDATES) {
+        try {
+          const { data: rows, error } = await deliverySupabase.from(tbl).select('*').limit(150)
+          if (!error && Array.isArray(rows) && rows.length) {
+            collected.push(...rows)
+          }
+        } catch {
+          // تجاهل جدول غير موجود
+        }
+      }
+
+      try {
+        const { data: appRows, error } = await deliverySupabase
+          .from('app_data')
+          .select('key, data')
+          .in('key', COURIER_APP_DATA_KEYS)
+
+        if (!error && Array.isArray(appRows)) {
+          for (const item of appRows) {
+            const payload = item?.data
+            if (Array.isArray(payload)) {
+              collected.push(...payload)
+            } else if (Array.isArray(payload?.rows)) {
+              collected.push(...payload.rows)
+            } else if (payload && typeof payload === 'object') {
+              collected.push(...Object.values(payload))
+            }
+          }
+        }
+      } catch {
+        // تجاهل خطأ app_data
+      }
+
+      if (alive && collected.length) {
+        setCourierDirectory(collected)
+      }
+    }
+
+    fetchCourierDirectory()
+    const dirTimer = setInterval(fetchCourierDirectory, 15000)
+
+    return () => {
+      alive = false
+      clearInterval(dirTimer)
+    }
+  }, [])
 
   useEffect(() => {
     if (!id) return undefined
@@ -268,7 +387,17 @@ export default function OrderTracking() {
       base?.courierName ||
       ''
 
-    const courierPhone =
+    const courierId =
+      deliveryRow?.courier_id ||
+      deliveryRow?.courierId ||
+      deliveryRow?.driver_id ||
+      deliveryRow?.driverId ||
+      remoteOrder?.courierId ||
+      remoteOrder?.courier_id ||
+      base?.courierId ||
+      ''
+
+    const directPhone =
       deliveryRow?.courier_phone ||
       deliveryRow?.courierPhone ||
       deliveryRow?.driver_phone ||
@@ -279,6 +408,8 @@ export default function OrderTracking() {
       remoteOrder?.courier_phone ||
       base?.courierPhone ||
       ''
+
+    const matchedPhone = directPhone || findCourierPhoneInList(courierDirectory, courierName, courierId)
 
     return {
       ...(base || {}),
@@ -294,7 +425,7 @@ export default function OrderTracking() {
       status: finalStatus,
       deliveryStatus: deliveryRow?.status || remoteOrder?.deliveryStatus || base?.deliveryStatus || '',
       courierName,
-      courierPhone,
+      courierPhone: matchedPhone,
       customerName:
         remoteOrder?.customerName ||
         remoteOrder?.customer?.name ||
@@ -313,7 +444,7 @@ export default function OrderTracking() {
       total: remoteOrder?.total ?? base?.total ?? base?.totalAmount ?? Number(deliveryRow?.amount) ?? 0,
       createdAt: remoteOrder?.createdAt || base?.createdAt || deliveryRow?.created_at || '',
     }
-  }, [remoteOrder, localOrder, deliveryRow, id])
+  }, [remoteOrder, localOrder, deliveryRow, courierDirectory, id])
 
   const visibleSteps = useMemo(() => {
     const baseSteps = Array.isArray(STATUS_STEPS) ? STATUS_STEPS : []
@@ -727,4 +858,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-}
+    }
