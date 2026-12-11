@@ -14,6 +14,7 @@ import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+const CUSTOMER_PROFILE_KEY = 'fakhama_customer_profile_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 
@@ -29,6 +30,79 @@ function normalizePhone(raw) {
   let d = String(raw || '').replace(/[^\d]/g, '')
   if (d.startsWith('966')) d = `0${d.slice(3)}`
   return d
+}
+
+function readLocalOrders() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
+    const list = raw ? JSON.parse(raw) : []
+    return Array.isArray(list) ? list.filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+function readSavedCustomerProfile() {
+  try {
+    const raw = localStorage.getItem(CUSTOMER_PROFILE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === 'object') {
+      return {
+        name: String(parsed.name || ''),
+        phone: String(parsed.phone || ''),
+        district: String(parsed.district || ''),
+        street: String(parsed.street || ''),
+      }
+    }
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+  return { name: '', phone: '', district: '', street: '' }
+}
+
+function writeSavedCustomerProfile(profile) {
+  try {
+    localStorage.setItem(CUSTOMER_PROFILE_KEY, JSON.stringify(profile))
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
+
+function getInitialCustomerDefaults() {
+  const saved = readSavedCustomerProfile()
+  const latestOrder = readLocalOrders()[0] || null
+  let authUser = null
+  try {
+    authUser = auth.getCurrentUser()
+  } catch {
+    authUser = null
+  }
+
+  return {
+    name:
+      saved.name ||
+      latestOrder?.customer?.name ||
+      latestOrder?.customerName ||
+      authUser?.displayName ||
+      '',
+    phone:
+      saved.phone ||
+      latestOrder?.customer?.phone ||
+      latestOrder?.customerPhone ||
+      '',
+    district:
+      saved.district ||
+      latestOrder?.address?.district ||
+      latestOrder?.district ||
+      latestOrder?.neighborhood ||
+      '',
+    street:
+      saved.street ||
+      latestOrder?.address?.street ||
+      latestOrder?.street ||
+      latestOrder?.addressLine ||
+      '',
+  }
 }
 
 function saveLocalOrder(orderRecord) {
@@ -100,16 +174,16 @@ export default function Checkout() {
   const { settings } = useSettings()
   const isOpen = settings?.isOpen !== false
 
+  const [initialDefaults] = useState(() => getInitialCustomerDefaults())
+
   const [user, setUser] = useState(() => {
     try { return auth.getCurrentUser() } catch { return null }
   })
   const [orderType, setOrderType] = useState('delivery')
-  const [name, setName] = useState(() => {
-    try { return auth.getCurrentUser()?.displayName || '' } catch { return '' }
-  })
-  const [phone, setPhone] = useState('')
-  const [district, setDistrict] = useState('')
-  const [street, setStreet] = useState('')
+  const [name, setName] = useState(initialDefaults.name)
+  const [phone, setPhone] = useState(initialDefaults.phone)
+  const [district, setDistrict] = useState(initialDefaults.district)
+  const [street, setStreet] = useState(initialDefaults.street)
   const [payment, setPayment] = useState('cash')
   const [paymentTouched, setPaymentTouched] = useState(false)
   const [notes, setNotes] = useState('')
@@ -190,6 +264,17 @@ export default function Checkout() {
   }
 
   const saveCustomerProfile = async (activeUser, cleanPhone, addr, orderNo) => {
+    const cleanName = name.trim()
+    const cleanDistrict = addr?.district || district.trim() || ''
+    const cleanStreet = addr?.street || street.trim() || ''
+
+    writeSavedCustomerProfile({
+      name: cleanName,
+      phone: cleanPhone,
+      district: cleanDistrict,
+      street: cleanStreet,
+    })
+
     if (!activeUser?.id) return
     const customerId = `cust_${String(activeUser.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`
     let previousCount = 0
@@ -210,11 +295,11 @@ export default function Checkout() {
       userId: activeUser.id,
       email: activeUser.email || '',
       accountName: activeUser.displayName || '',
-      name: name.trim(),
+      name: cleanName,
       phone: cleanPhone,
-      district: addr?.district || '',
-      street: addr?.street || '',
-      addressLine: addr ? `${addr.district} — ${addr.street}` : '',
+      district: cleanDistrict,
+      street: cleanStreet,
+      addressLine: cleanDistrict || cleanStreet ? `${cleanDistrict} — ${cleanStreet}` : '',
       lastOrderType: orderType,
       lastOrderNo: orderNo,
       lastOrderTotal: grandTotal,
@@ -307,9 +392,9 @@ export default function Checkout() {
         notes: notes.trim(),
         customerName: name.trim(),
         customerPhone: cleanPhone,
-        district: addr?.district || '',
-        street: addr?.street || '',
-        neighborhood: addr?.district || '',
+        district: addr?.district || district.trim() || '',
+        street: addr?.street || street.trim() || '',
+        neighborhood: addr?.district || district.trim() || '',
         addressLine: addr ? `${addr.district} — ${addr.street}` : '',
         paymentMethod: PAYMENT_LABEL[payment],
         totalAmount: grandTotal,
@@ -332,10 +417,7 @@ export default function Checkout() {
       }
 
       saveLocalOrder(finalOrder)
-
-      if (currentAuthUser?.id) {
-        await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
-      }
+      await saveCustomerProfile(currentAuthUser, cleanPhone, addr, orderNo)
 
       clear()
       navigate(`/order/${finalId}`, {
@@ -543,4 +625,4 @@ export default function Checkout() {
       </p>
     </div>
   )
-}
+      }
