@@ -1,3 +1,4 @@
+// OrderTracking.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
@@ -27,12 +28,20 @@ function readLocalOrders() {
   }
 }
 
-function isPickupOrder(order) {
-  const rawType = String(
-    order?.orderType || order?.type || order?.deliveryType || '',
-  )
+function normalizeText(val) {
+  return String(val || '')
     .trim()
     .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+}
+
+function isPickupOrder(order) {
+  const rawType = normalizeText(
+    order?.orderType || order?.type || order?.deliveryType || '',
+  )
 
   return (
     rawType.includes('pickup') ||
@@ -43,7 +52,7 @@ function isPickupOrder(order) {
 }
 
 function isDriverStep(stepLabel) {
-  const s = String(stepLabel || '').trim().toLowerCase()
+  const s = normalizeText(stepLabel)
   return (
     s.includes('مندوب') ||
     s.includes('توصيل') ||
@@ -54,7 +63,7 @@ function isDriverStep(stepLabel) {
 }
 
 function getStepEmoji(stepLabel) {
-  const s = String(stepLabel || '').trim().toLowerCase()
+  const s = normalizeText(stepLabel)
   if (s.includes('جديد')) return '🆕'
   if (s.includes('مقبول')) return '✅'
   if (s.includes('تحضير')) return '👨‍🍳'
@@ -64,33 +73,65 @@ function getStepEmoji(stepLabel) {
 }
 
 function mapDeliveryStatusToArabic(rawStatus) {
-  const s = String(rawStatus || '').trim().toLowerCase()
+  const s = normalizeText(rawStatus)
   if (!s) return ''
-  if (s === 'delivered' || s === 'مكتمل' || s === 'تم التسليم') return 'مكتمل'
-  if (s === 'picked' || s === 'on_the_way' || s === 'مع المندوب' || s === 'في الطريق') return 'مع المندوب'
-  if (s === 'accepted' || s === 'مقبول' || s === 'قيد التحضير') return 'قيد التحضير'
-  if (s === 'assigned' || s === 'جديد') return 'جديد'
-  if (s === 'cancelled' || s === 'canceled' || s === 'ملغي') return 'ملغي'
-  return rawStatus
+  if (s === 'delivered' || s.includes('مكتمل') || s.includes('تم التسليم')) return 'مكتمل'
+  if (
+    s === 'picked' ||
+    s === 'picked_up' ||
+    s === 'on_the_way' ||
+    s === 'out_for_delivery' ||
+    s === 'with_courier' ||
+    s.includes('مع المندوب') ||
+    s.includes('في الطريق')
+  ) {
+    return 'مع المندوب'
+  }
+  if (s === 'preparing' || s === 'accepted' || s.includes('تحضير') || s.includes('مقبول')) {
+    return 'قيد التحضير'
+  }
+  if (s === 'assigned' || s.includes('جديد')) return 'جديد'
+  if (s === 'cancelled' || s === 'canceled' || s.includes('ملغي')) return 'ملغي'
+  return String(rawStatus).trim()
 }
 
 function getDeliveryStageIndex(status) {
   const mapped = mapDeliveryStatusToArabic(status)
-  const raw = String(status || '').trim().toLowerCase()
+  const raw = normalizeText(status)
   if (mapped === 'مكتمل' || raw === 'delivered') return 2
-  if (mapped === 'مع المندوب' || raw === 'picked' || raw === 'on_the_way') return 1
-  if (mapped === 'قيد التحضير' || mapped === 'مقبول' || raw === 'accepted' || raw === 'assigned') return 0
+  if (
+    mapped === 'مع المندوب' ||
+    raw === 'picked' ||
+    raw === 'picked_up' ||
+    raw === 'on_the_way' ||
+    raw === 'out_for_delivery' ||
+    raw === 'with_courier'
+  ) {
+    return 1
+  }
+  if (
+    mapped === 'قيد التحضير' ||
+    mapped === 'مقبول' ||
+    raw === 'preparing' ||
+    raw === 'accepted' ||
+    raw === 'assigned'
+  ) {
+    return 0
+  }
   return -1
 }
 
 function matchesOrderId(row, targetId) {
   if (!row || !targetId) return false
   const cleanTarget = String(targetId).trim()
-  const cleanDigits = cleanTarget.replace(/^#?BF-?/i, '')
+  const cleanDigits = cleanTarget.replace(/^#?BF-?/i, '').trim()
   const candidates = [
     row.id,
     row.orderNo,
     row.orderNumber,
+    row.order_no,
+    row.order_number,
+    row.order_id,
     row.code,
     String(row.code || '').replace(/^#?BF-?/i, ''),
   ]
@@ -111,7 +152,7 @@ export default function OrderTracking() {
     if (!id) return undefined
     let alive = true
     const cleanId = String(id).trim()
-    const cleanDigits = cleanId.replace(/^#?BF-?/i, '')
+    const cleanDigits = cleanId.replace(/^#?BF-?/i, '').trim()
 
     const fetchDeliveryOrder = async () => {
       try {
@@ -119,17 +160,22 @@ export default function OrderTracking() {
           .from('orders')
           .select('*')
           .order('created_at', { ascending: false })
-          .limit(100)
+          .limit(150)
 
         if (!alive || !Array.isArray(rows)) return
-        const found = rows.find((r) => matchesOrderId(r, cleanId) || (cleanDigits && matchesOrderId(r, cleanDigits)))
-        setDeliveryRow(found || null)
+        const found = rows.find(
+          (r) => matchesOrderId(r, cleanId) || (cleanDigits && matchesOrderId(r, cleanDigits)),
+        )
+        if (found) {
+          setDeliveryRow(found)
+        }
       } catch {
         // تجاهل خطأ الشبكة المؤقت
       }
     }
 
     fetchDeliveryOrder()
+    const pollTimer = setInterval(fetchDeliveryOrder, 8000)
 
     const channel = deliverySupabase
       .channel(`order-tracking-${cleanId}-${Date.now()}`)
@@ -151,6 +197,7 @@ export default function OrderTracking() {
 
     return () => {
       alive = false
+      clearInterval(pollTimer)
       try {
         deliverySupabase.removeChannel(channel)
       } catch {
@@ -173,24 +220,53 @@ export default function OrderTracking() {
     const base = remoteOrder || localOrder
     if (!base && !deliveryRow) return null
 
-    const mappedStatus = deliveryRow?.status
-      ? mapDeliveryStatusToArabic(deliveryRow.status)
-      : (base?.status || 'جديد')
+    const deliveryMapped = deliveryRow?.status ? mapDeliveryStatusToArabic(deliveryRow.status) : ''
+    const remoteMapped = remoteOrder?.status ? mapDeliveryStatusToArabic(remoteOrder.status) : ''
+    const baseMapped = base?.status ? mapDeliveryStatusToArabic(base.status) : ''
 
-    const courierName = deliveryRow?.courier_name || deliveryRow?.courierName || base?.courierName || ''
+    const finalStatus = deliveryMapped || remoteMapped || baseMapped || 'جديد'
+
+    const courierName =
+      deliveryRow?.courier_name ||
+      deliveryRow?.courierName ||
+      deliveryRow?.driver_name ||
+      deliveryRow?.driverName ||
+      remoteOrder?.courierName ||
+      remoteOrder?.courier_name ||
+      base?.courierName ||
+      ''
 
     return {
       ...(base || {}),
-      id: base?.id || deliveryRow?.id || id,
-      orderNo: base?.orderNo || base?.orderNumber || String(deliveryRow?.code || '').replace(/^#?BF-?/i, '') || id,
-      status: mappedStatus,
-      deliveryStatus: deliveryRow?.status || base?.deliveryStatus || '',
+      ...(remoteOrder || {}),
+      id: remoteOrder?.id || base?.id || deliveryRow?.id || id,
+      orderNo:
+        remoteOrder?.orderNo ||
+        remoteOrder?.orderNumber ||
+        base?.orderNo ||
+        base?.orderNumber ||
+        String(deliveryRow?.code || deliveryRow?.order_no || deliveryRow?.order_number || '').replace(/^#?BF-?/i, '') ||
+        id,
+      status: finalStatus,
+      deliveryStatus: deliveryRow?.status || remoteOrder?.deliveryStatus || base?.deliveryStatus || '',
       courierName,
-      customerName: base?.customerName || base?.customer?.name || deliveryRow?.customer || '',
-      customerPhone: base?.customerPhone || base?.customer?.phone || deliveryRow?.phone || '',
-      addressLine: base?.addressLine || deliveryRow?.area || '',
-      total: base?.total ?? base?.totalAmount ?? Number(deliveryRow?.amount) ?? 0,
-      createdAt: base?.createdAt || deliveryRow?.created_at || '',
+      customerName:
+        remoteOrder?.customerName ||
+        remoteOrder?.customer?.name ||
+        base?.customerName ||
+        base?.customer?.name ||
+        deliveryRow?.customer ||
+        '',
+      customerPhone:
+        remoteOrder?.customerPhone ||
+        remoteOrder?.customer?.phone ||
+        base?.customerPhone ||
+        base?.customer?.phone ||
+        deliveryRow?.phone ||
+        '',
+      addressLine: remoteOrder?.addressLine || base?.addressLine || deliveryRow?.area || '',
+      total: remoteOrder?.total ?? base?.total ?? base?.totalAmount ?? Number(deliveryRow?.amount) ?? 0,
+      createdAt: remoteOrder?.createdAt || base?.createdAt || deliveryRow?.created_at || '',
     }
   }, [remoteOrder, localOrder, deliveryRow, id])
 
@@ -236,8 +312,9 @@ export default function OrderTracking() {
   const totalVal = Number(order.total ?? order.totalAmount) || Math.max(0, subtotalVal - discountVal + deliveryFeeVal)
 
   const meta = statusMeta(order.status)
-  const cancelled = order.status === 'ملغي'
-  const stepIndex = visibleSteps.indexOf(order.status)
+  const cancelled = normalizeText(order.status).includes('ملغي')
+  const normalizedOrderStatus = normalizeText(order.status)
+  const stepIndex = visibleSteps.findIndex((s) => normalizeText(s) === normalizedOrderStatus)
   const progressPercent =
     visibleSteps.length > 1 && stepIndex >= 0
       ? Math.round((stepIndex / (visibleSteps.length - 1)) * 100)
@@ -547,4 +624,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-}
+      }
