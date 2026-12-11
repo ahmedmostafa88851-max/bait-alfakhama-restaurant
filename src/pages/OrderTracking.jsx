@@ -522,11 +522,17 @@ export default function OrderTracking() {
   const message = buildOrderMessage(order, settings)
   const numbers = Array.isArray(settings?.whatsapp) ? settings.whatsapp : []
   const courierIntlPhone = toIntlPhone(order.courierPhone)
+  const formattedAddress = [district, street].filter(Boolean).join(' — ') || order.addressLine || ''
+  const paymentText = PAYMENT_LABEL[order.payment] || order.paymentLabel || order.paymentMethod || ''
   const courierWhatsappMessage = [
-    `مرحباً كابتن ${order.courierName || ''}، بخصوص الطلب رقم #${orderNo} من مطاعم بيت الفخامة.`,
-    district || street ? `العنوان: ${[district, street].filter(Boolean).join(' — ')}` : '',
-    order.location?.link ? `رابط الموقع: ${order.location.link}` : '',
-    'أود تأكيد وصف الباب أو تحديث الموقع لحضرتك:',
+    `مرحباً كابتن ${order.courierName || ''} ✨`,
+    `بخصوص الطلب رقم *#${orderNo}* من *مطاعم بيت الفخامة*.`,
+    formattedAddress ? `📍 العنوان: ${formattedAddress}` : '',
+    paymentText || totalVal > 0
+      ? `💳 الدفع: ${paymentText || 'عند الاستلام'}${totalVal > 0 ? ` — الإجمالي: *${money(totalVal)}*` : ''}`
+      : '',
+    order.location?.link ? `🗺️ الموقع على الخريطة: ${order.location.link}` : '',
+    'أود تأكيد وصف الباب أو تحديث الموقع لحضرتك بكل سهولة:',
   ]
     .filter(Boolean)
     .join('\n')
