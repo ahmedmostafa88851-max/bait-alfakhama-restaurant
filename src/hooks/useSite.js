@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveShared } from '../lib/useLive'
 import { BRAND, CATEGORIES, PHONE_NUMBERS, WHATSAPP_NUMBERS } from '../constants'
 
@@ -45,9 +45,8 @@ const KEYS = {
   deletedVideos: 'fakhama_deleted_videos_v1',
 }
 
-function readStorageArray(key) {
+function parseStorageArray(raw) {
   try {
-    const raw = localStorage.getItem(key)
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed.filter(Boolean) : []
   } catch {
@@ -55,31 +54,70 @@ function readStorageArray(key) {
   }
 }
 
+function readStorageArray(key) {
+  try {
+    return parseStorageArray(localStorage.getItem(key))
+  } catch {
+    return []
+  }
+}
+
 function useSyncedStorage(localKey, deletedKey) {
-  const [localItems, setLocalItems] = useState(() => readStorageArray(localKey))
-  const [deletedIds, setDeletedIds] = useState(() =>
-    deletedKey ? readStorageArray(deletedKey).map(String) : [],
-  )
+  const rawRef = useRef({
+    local: null,
+    deleted: null,
+  })
+
+  const [state, setState] = useState(() => {
+    let localRaw = '[]'
+    let deletedRaw = '[]'
+    try {
+      localRaw = localStorage.getItem(localKey) ?? '[]'
+      deletedRaw = deletedKey ? (localStorage.getItem(deletedKey) ?? '[]') : '[]'
+    } catch {
+      // تجاهل
+    }
+    rawRef.current = { local: localRaw, deleted: deletedRaw }
+    return {
+      localItems: parseStorageArray(localRaw),
+      deletedIds: deletedKey ? parseStorageArray(deletedRaw).map(String) : [],
+    }
+  })
 
   useEffect(() => {
-    const sync = () => {
-      setLocalItems(readStorageArray(localKey))
-      if (deletedKey) setDeletedIds(readStorageArray(deletedKey).map(String))
-    }
-    const onStorage = (e) => {
-      if (!e || !e.key || e.key === localKey || (deletedKey && e.key === deletedKey)) {
-        sync()
+    const syncIfChanged = () => {
+      try {
+        const nextLocalRaw = localStorage.getItem(localKey) ?? '[]'
+        const nextDeletedRaw = deletedKey ? (localStorage.getItem(deletedKey) ?? '[]') : '[]'
+        if (
+          nextLocalRaw === rawRef.current.local &&
+          nextDeletedRaw === rawRef.current.deleted
+        ) {
+          return
+        }
+        rawRef.current = { local: nextLocalRaw, deleted: nextDeletedRaw }
+        setState({
+          localItems: parseStorageArray(nextLocalRaw),
+          deletedIds: deletedKey ? parseStorageArray(nextDeletedRaw).map(String) : [],
+        })
+      } catch {
+        // تجاهل
       }
     }
+
+    const onStorage = (e) => {
+      if (!e || !e.key || e.key === localKey || (deletedKey && e.key === deletedKey)) {
+        syncIfChanged()
+      }
+    }
+
     window.addEventListener('storage', onStorage)
-    window.addEventListener('focus', sync)
     return () => {
       window.removeEventListener('storage', onStorage)
-      window.removeEventListener('focus', sync)
     }
   }, [localKey, deletedKey])
 
-  return { localItems, deletedIds }
+  return state
 }
 
 function mergeById(remoteList, localList, deletedIds) {
@@ -112,52 +150,24 @@ function normalizeRow(row) {
   if (!row || typeof row !== 'object') return null
   const inner = row.data && typeof row.data === 'object' ? row.data : {}
   const rawCategory = inner.category ?? row.category ?? ''
-  const cleanCategory = String(rawCategory).trim().toLowerCase()
-
   const merged = {
     ...inner,
     ...row,
-    name: inner.name ?? row.name,
-    desc: inner.desc ?? row.desc,
+    id: inner.id ?? row.id,
+    category: String(rawCategory).trim().toLowerCase(),
     image: String(inner.image ?? row.image ?? '').trim(),
-    price: inner.price ?? row.price,
-    options: inner.options ?? row.options,
-    category: cleanCategory,
-    available: inner.available ?? row.available ?? true,
-    sort: inner.sort ?? row.sort ?? 0,
-    badge: inner.badge ?? row.badge ?? '',
-    priceOnRequest: inner.priceOnRequest ?? row.priceOnRequest ?? false,
-    active: inner.active ?? row.active ?? true,
-    code: inner.code ?? row.code,
-    type: inner.type ?? row.type,
-    value: inner.value ?? row.value,
-    videoUrl: inner.videoUrl ?? row.videoUrl,
-    restaurantName: inner.restaurantName ?? row.restaurantName,
-    tagline: inner.tagline ?? row.tagline,
-    isOpen: inner.isOpen ?? row.isOpen,
-    deliveryFee: inner.deliveryFee ?? row.deliveryFee,
-    minOrder: inner.minOrder ?? row.minOrder,
-    deliveryTime: inner.deliveryTime ?? row.deliveryTime,
-    pickupTime: inner.pickupTime ?? row.pickupTime,
-    deliveryNote: inner.deliveryNote ?? row.deliveryNote,
-    whatsapp: inner.whatsapp ?? row.whatsapp,
-    phones: inner.phones ?? row.phones,
-    address: inner.address ?? row.address,
-    closedMessage: inner.closedMessage ?? row.closedMessage,
-    logo: inner.logo ?? row.logo,
-    coverImage: inner.coverImage ?? row.coverImage,
-    coverOpacity: inner.coverOpacity ?? row.coverOpacity,
-    coverPosition: inner.coverPosition ?? row.coverPosition,
-    coverGradient: inner.coverGradient ?? row.coverGradient,
-    categoryImages: inner.categoryImages ?? row.categoryImages,
   }
-  merged.id = inner.id || row.id
-  return merged
+  return merged.id != null ? merged : null
 }
 
 function normalizeList(rows) {
   if (!Array.isArray(rows)) return []
-  return rows.map(normalizeRow).filter(Boolean)
+  const result = []
+  for (let i = 0; i < rows.length; i += 1) {
+    const item = normalizeRow(rows[i])
+    if (item) result.push(item)
+  }
+  return result
 }
 
 function useFallbackJson(url, shouldLoad = true) {
@@ -166,13 +176,12 @@ function useFallbackJson(url, shouldLoad = true) {
 
   useEffect(() => {
     if (!shouldLoad) {
-      setItems([])
       setLoadingFallback(false)
       return
     }
     let active = true
     setLoadingFallback(true)
-    fetch(url, { cache: 'no-store' })
+    fetch(url)
       .then((res) => (res.ok ? res.json() : []))
       .then((json) => {
         if (!active) return
@@ -203,7 +212,10 @@ export function useSettings() {
 
   const needFallback = !loading && !liveFound
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/settings.json', needFallback)
-  const fallbackFound = fallbackItems.find((r) => r && r.id === 'site') || fallbackItems[0] || null
+  const fallbackFound = useMemo(
+    () => fallbackItems.find((r) => r && r.id === 'site') || fallbackItems[0] || null,
+    [fallbackItems],
+  )
 
   const found = liveFound || fallbackFound
 
@@ -256,19 +268,17 @@ export function useMenu() {
   const liveRows = useMemo(() => normalizeList(data), [data])
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/menu.json', !loading && !liveRows.length)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localMenu, KEYS.deletedMenu)
+  const normalizedLocal = useMemo(() => normalizeList(localItems), [localItems])
 
-  const combinedRemote = useMemo(() => {
-    if (liveRows.length) return liveRows
-    return fallbackItems
-  }, [liveRows, fallbackItems])
-
+  const combinedRemote = liveRows.length ? liveRows : fallbackItems
   const merged = useMemo(
-    () => mergeById(combinedRemote, normalizeList(localItems), deletedIds),
-    [combinedRemote, localItems, deletedIds],
+    () => mergeById(combinedRemote, normalizedLocal, deletedIds),
+    [combinedRemote, normalizedLocal, deletedIds],
   )
+  const sortedMenu = useMemo(() => sortMenu(merged), [merged])
 
   return {
-    menu: useMemo(() => sortMenu(merged), [merged]),
+    menu: sortedMenu,
     loading: loading && loadingFallback,
     refetch,
     count: merged.length,
@@ -280,15 +290,12 @@ export function useBanners() {
   const liveRows = useMemo(() => normalizeList(data), [data])
   const { fallbackItems, loadingFallback } = useFallbackJson('/data/banners.json', !loading && !liveRows.length)
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localBanners, KEYS.deletedBanners)
+  const normalizedLocal = useMemo(() => normalizeList(localItems), [localItems])
 
-  const combinedRemote = useMemo(() => {
-    if (liveRows.length) return liveRows
-    return fallbackItems
-  }, [liveRows, fallbackItems])
-
+  const combinedRemote = liveRows.length ? liveRows : fallbackItems
   const merged = useMemo(
-    () => mergeById(combinedRemote, normalizeList(localItems), deletedIds),
-    [combinedRemote, localItems, deletedIds],
+    () => mergeById(combinedRemote, normalizedLocal, deletedIds),
+    [combinedRemote, normalizedLocal, deletedIds],
   )
 
   const rows = useMemo(
@@ -311,10 +318,11 @@ export function useVideos() {
   const { data, loading, refetch } = useLiveShared('videos')
   const liveRows = useMemo(() => normalizeList(data), [data])
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localVideos, KEYS.deletedVideos)
+  const normalizedLocal = useMemo(() => normalizeList(localItems), [localItems])
 
   const merged = useMemo(
-    () => mergeById(liveRows, normalizeList(localItems), deletedIds),
-    [liveRows, localItems, deletedIds],
+    () => mergeById(liveRows, normalizedLocal, deletedIds),
+    [liveRows, normalizedLocal, deletedIds],
   )
 
   const rows = useMemo(
@@ -332,11 +340,12 @@ export function useCoupons() {
   const { data, loading, refetch } = useLiveShared('coupons')
   const liveRows = useMemo(() => normalizeList(data), [data])
   const { localItems, deletedIds } = useSyncedStorage(KEYS.localCoupons, KEYS.deletedCoupons)
+  const normalizedLocal = useMemo(() => normalizeList(localItems), [localItems])
 
   const merged = useMemo(() => {
     const combined = [...DEFAULT_COUPONS, ...liveRows]
-    return mergeById(combined, normalizeList(localItems), deletedIds)
-  }, [liveRows, localItems, deletedIds])
+    return mergeById(combined, normalizedLocal, deletedIds)
+  }, [liveRows, normalizedLocal, deletedIds])
 
   const coupons = useMemo(() => {
     const byCode = new Map()
@@ -358,4 +367,4 @@ export function findCoupon(coupons, code) {
       (c) => c && c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
     ) || null
   )
-                }
+  }
