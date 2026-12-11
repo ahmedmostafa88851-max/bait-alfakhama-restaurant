@@ -1,5 +1,5 @@
 // App.jsx
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Home, ShoppingBag, User, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
 import { CartProvider, useCart } from './hooks/useCart'
@@ -10,14 +10,15 @@ import Header from './components/Header'
 import BottomNav from './components/BottomNav'
 import WelcomeIntroModal from './components/WelcomeIntroModal'
 import HomePage from './pages/Home'
-import OffersPage from './pages/Offers'
-import BuffetsPage from './pages/Buffets'
-import CartPage from './pages/Cart'
-import CheckoutPage from './pages/Checkout'
-import OrderTrackingPage from './pages/OrderTracking'
-import MyOrdersPage from './pages/MyOrders'
-import BookingPage from './pages/Booking'
-import AdminPage from './pages/Admin'
+
+const OffersPage = lazy(() => import('./pages/Offers'))
+const BuffetsPage = lazy(() => import('./pages/Buffets'))
+const CartPage = lazy(() => import('./pages/Cart'))
+const CheckoutPage = lazy(() => import('./pages/Checkout'))
+const OrderTrackingPage = lazy(() => import('./pages/OrderTracking'))
+const MyOrdersPage = lazy(() => import('./pages/MyOrders'))
+const BookingPage = lazy(() => import('./pages/Booking'))
+const AdminPage = lazy(() => import('./pages/Admin'))
 
 const WHATSAPP_MARKETING_PHONE = '966558507929'
 
@@ -48,6 +49,14 @@ function useIsAppOwner() {
   return isOwner
 }
 
+function RouteFallback() {
+  return (
+    <div className="min-h-[45dvh] flex items-center justify-center px-4 text-[12.5px] text-white/45">
+      جاري فتح الصفحة...
+    </div>
+  )
+}
+
 function ScrollReset({ scrollRef }) {
   const { pathname, hash } = useLocation()
   const prevPathRef = useRef(pathname)
@@ -55,17 +64,12 @@ function ScrollReset({ scrollRef }) {
   useEffect(() => {
     if (prevPathRef.current === pathname) return
     prevPathRef.current = pathname
-
     if (hash && hash.length > 1) return
 
-    requestAnimationFrame(() => {
-      if (scrollRef.current) {
-        scrollRef.current.scrollTo({ top: 0, behavior: 'auto' })
-      }
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
-      }
-    })
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0
+    }
+    window.scrollTo(0, 0)
   }, [pathname, hash, scrollRef])
 
   return null
@@ -182,12 +186,11 @@ function SecretAdminTrigger() {
       const target = e.target
       if (!target || typeof target.closest !== 'function') return
 
-      const el = target.closest('a[href="#/orders"], nav a, aside a, button')
+      const el = target.closest('a[href="#/orders"], button')
       if (!el) return
 
       const href = el.getAttribute('href') || ''
-      const text = (el.textContent || '').trim()
-      const hitAccount = href === '#/orders' || text.includes('حسابي')
+      const hitAccount = href === '#/orders' || (el.textContent || '').includes('حسابي')
       if (!hitAccount) return
 
       const state = tapsRef.current
@@ -224,8 +227,6 @@ function Shell() {
   useEffect(() => {
     document.documentElement.lang = 'ar'
     document.documentElement.dir = 'rtl'
-    document.documentElement.style.overflowAnchor = 'none'
-    document.body.style.overflowAnchor = 'none'
     document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
   }, [settings?.restaurantName])
 
@@ -247,7 +248,6 @@ function Shell() {
   return (
     <div
       id="app-shell"
-      style={{ overflowAnchor: 'none' }}
       className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]"
     >
       <SecretAdminTrigger />
@@ -261,22 +261,23 @@ function Shell() {
         <SideNav isOwner={isOwner} />
         <main
           ref={scrollRef}
-          style={{ overflowAnchor: 'none' }}
           className="flex-1 min-w-0 touch-pan-y"
         >
           <ScrollReset scrollRef={scrollRef} />
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/offers" element={<OffersPage />} />
-            <Route path="/buffets" element={<BuffetsPage />} />
-            <Route path="/cart" element={<CartPage />} />
-            <Route path="/checkout" element={<CheckoutPage />} />
-            <Route path="/order/:id" element={<OrderTrackingPage />} />
-            <Route path="/orders" element={<MyOrdersPage />} />
-            <Route path="/booking" element={<BookingPage />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="*" element={<HomePage />} />
-          </Routes>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/offers" element={<OffersPage />} />
+              <Route path="/buffets" element={<BuffetsPage />} />
+              <Route path="/cart" element={<CartPage />} />
+              <Route path="/checkout" element={<CheckoutPage />} />
+              <Route path="/order/:id" element={<OrderTrackingPage />} />
+              <Route path="/orders" element={<MyOrdersPage />} />
+              <Route path="/booking" element={<BookingPage />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="*" element={<HomePage />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
       <BottomNav />
@@ -292,4 +293,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-      }
+    }
