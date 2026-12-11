@@ -1,4 +1,6 @@
+// OrdersTab.jsx
 import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@supabase/supabase-js'
 import { Phone, MessageCircle, MapPin, ChevronDown, RefreshCw, Loader2, Inbox } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { db } from '../../lib/db'
@@ -9,6 +11,74 @@ import {
 } from '../../constants'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
+const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+
+const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+})
+
+function mapArabicStatusToDelivery(status) {
+  const s = String(status || '').trim()
+  const lower = s.toLowerCase()
+  if (s.includes('مكتمل') || lower === 'delivered') return 'delivered'
+  if (s.includes('مندوب') || s.includes('توصيل') || s.includes('طريق') || lower === 'picked' || lower === 'on_the_way') {
+    return 'picked'
+  }
+  if (s.includes('تحضير') || s.includes('تجهيز') || lower === 'preparing') return 'preparing'
+  if (s.includes('مقبول') || lower === 'accepted') return 'accepted'
+  if (s.includes('ملغي') || lower === 'cancelled' || lower === 'canceled') return 'cancelled'
+  return 'assigned'
+}
+
+async function syncDeliveryOrderStatus(orderObj, status) {
+  const candidates = [
+    orderObj?.id,
+    orderObj?.orderNo,
+    orderObj?.orderNumber,
+    orderObj?.code,
+  ]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map((v) => String(v).trim())
+
+  if (!candidates.length) return
+
+  const cleanDigitsList = candidates.map((c) => c.replace(/^#?BF-?/i, '').trim()).filter(Boolean)
+  const allKeys = new Set([...candidates, ...cleanDigitsList])
+  const deliveryStatus = mapArabicStatusToDelivery(status)
+
+  try {
+    const { data: rows } = await deliverySupabase
+      .from('orders')
+      .select('id, code, order_no, order_number, status')
+      .limit(150)
+
+    if (!Array.isArray(rows) || !rows.length) return
+
+    const matchedRows = rows.filter((r) => {
+      const rKeys = [
+        r.id,
+        r.code,
+        r.order_no,
+        r.order_number,
+        String(r.code || '').replace(/^#?BF-?/i, '').trim(),
+      ]
+        .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+        .map((v) => String(v).trim())
+
+      return rKeys.some((k) => allKeys.has(k))
+    })
+
+    for (const row of matchedRows) {
+      await deliverySupabase
+        .from('orders')
+        .update({ status: deliveryStatus })
+        .eq('id', row.id)
+    }
+  } catch {
+    // تجاهل خطأ المزامنة الفرعية إذا لم يكن الطلب منقولاً لقاعدة التوصيل بعد
+  }
+}
 
 function normalizeOrder(raw) {
   if (!raw || typeof raw !== 'object') return null
@@ -238,6 +308,7 @@ export default function OrdersTab({ settings }) {
 
     try {
       await db.updateShared('orders', String(targetId), { status })
+      await syncDeliveryOrderStatus(orderObj, status)
       if (typeof refetch === 'function') {
         await refetch()
       }
@@ -417,4 +488,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-}
+                                                            }
