@@ -82,6 +82,7 @@ export default function SmartImage({
       <img
         src={candidates[index]}
         alt={alt}
+        decoding="async"
         className={className}
         onError={handleError}
         {...rest}
@@ -94,6 +95,7 @@ export default function SmartImage({
       <img
         src={fallbackSrc}
         alt={alt}
+        decoding="async"
         className={className}
         onError={(e) => {
           externalOnError?.(e);
