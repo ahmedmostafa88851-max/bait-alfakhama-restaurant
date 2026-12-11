@@ -1,4 +1,3 @@
-// OrderTracking.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
@@ -144,7 +143,7 @@ function matchesOrderId(row, targetId) {
 export default function OrderTracking() {
   const { id } = useParams()
   const { settings } = useSettings()
-  const { data, loading } = useLiveShared('orders', { limit: 200 })
+  const { data, loading, refetch } = useLiveShared('orders', { limit: 200 })
   const [deliveryRow, setDeliveryRow] = useState(null)
   const [copied, setCopied] = useState(false)
 
@@ -175,7 +174,10 @@ export default function OrderTracking() {
     }
 
     fetchDeliveryOrder()
-    const pollTimer = setInterval(fetchDeliveryOrder, 8000)
+    const pollTimer = setInterval(() => {
+      fetchDeliveryOrder()
+      if (typeof refetch === 'function') refetch()
+    }, 6000)
 
     const channel = deliverySupabase
       .channel(`order-tracking-${cleanId}-${Date.now()}`)
@@ -204,7 +206,7 @@ export default function OrderTracking() {
         // تجاهل
       }
     }
-  }, [id])
+  }, [id, refetch])
 
   const localOrder = useMemo(() => {
     const list = readLocalOrders()
@@ -224,7 +226,19 @@ export default function OrderTracking() {
     const remoteMapped = remoteOrder?.status ? mapDeliveryStatusToArabic(remoteOrder.status) : ''
     const baseMapped = base?.status ? mapDeliveryStatusToArabic(base.status) : ''
 
-    const finalStatus = deliveryMapped || remoteMapped || baseMapped || 'جديد'
+    const hasCourierAssigned = Boolean(
+      deliveryRow?.courier_name || deliveryRow?.courierName || deliveryRow?.driver_name || deliveryRow?.driverName,
+    )
+
+    let finalStatus = remoteMapped || baseMapped || deliveryMapped || 'جديد'
+    if (deliveryMapped === 'مكتمل' || deliveryMapped === 'ملغي') {
+      finalStatus = deliveryMapped
+    } else if (
+      deliveryMapped === 'مع المندوب' &&
+      (hasCourierAssigned || remoteMapped === 'مع المندوب' || remoteMapped === 'قيد التحضير')
+    ) {
+      finalStatus = deliveryMapped
+    }
 
     const courierName =
       deliveryRow?.courier_name ||
