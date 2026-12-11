@@ -1,3 +1,4 @@
+// BottomNav.jsx
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { UtensilsCrossed, Flame, ShoppingBag, User, Sparkles } from 'lucide-react'
 import { useCart } from '../hooks/useCart'
@@ -69,7 +70,7 @@ export default function BottomNav() {
           <span>العربة</span>
         </NavLink>
 
-        <NavLink to="/account" className={linkClass}>
+        <NavLink to="/orders" className={linkClass}>
           <User size={18} />
           <span>حسابي</span>
         </NavLink>
