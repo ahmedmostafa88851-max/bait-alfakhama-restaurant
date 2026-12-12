@@ -105,7 +105,7 @@ function readLocalOrders() {
   }
 }
 
-function updateLocalOrderStatus(orderObj, status) {
+function updateLocalOrderFields(orderObj, patch) {
   try {
     const ids = new Set(
       [orderObj?.id, orderObj?.orderNo, orderObj?.orderNumber]
@@ -119,7 +119,7 @@ function updateLocalOrderStatus(orderObj, status) {
         ids.has(String(o.id ?? '')) ||
         ids.has(String(o.orderNo ?? '')) ||
         ids.has(String(o.orderNumber ?? ''))
-      return match ? { ...o, status } : o
+      return match ? { ...o, ...patch } : o
     })
     localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(next))
   } catch {
@@ -232,6 +232,8 @@ export default function OrdersTab({ settings }) {
   const [expanded, setExpanded] = useState({})
   const [busyId, setBusyId] = useState('')
   const [err, setErr] = useState('')
+  const [courierForm, setCourierForm] = useState({})
+  const [activeCourierRow, setActiveCourierRow] = useState({})
 
   useEffect(() => {
     const sync = () => setLocalVersion((v) => v + 1)
@@ -272,7 +274,8 @@ export default function OrdersTab({ settings }) {
           (o.id != null ? statusOverrides[String(o.id)] : undefined) ??
           (o.orderNo != null ? statusOverrides[String(o.orderNo)] : undefined) ??
           (o.orderNumber != null ? statusOverrides[String(o.orderNumber)] : undefined)
-        return ov ? { ...o, status: ov } : o
+        if (!ov) return o
+        return typeof ov === 'string' ? { ...o, status: ov } : { ...o, ...ov }
       })
       .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
   }, [data, localVersion, statusOverrides])
@@ -288,26 +291,27 @@ export default function OrdersTab({ settings }) {
     }, {})
   }, [allOrders])
 
-  const changeStatus = async (orderObj, status) => {
+  const applyStatusUpdate = async (orderObj, status, extraFields = {}) => {
     const rowKey = orderKey(orderObj)
     const targetId = orderObj?.id ?? orderObj?.orderNo ?? orderObj?.orderNumber
     if (!targetId) return
 
+    const patch = { status, ...extraFields }
     setBusyId(rowKey)
     setErr('')
 
-    updateLocalOrderStatus(orderObj, status)
+    updateLocalOrderFields(orderObj, patch)
     setStatusOverrides((prev) => ({
       ...prev,
-      ...(rowKey ? { [rowKey]: status } : {}),
-      ...(orderObj?.id != null ? { [String(orderObj.id)]: status } : {}),
-      ...(orderObj?.orderNo != null ? { [String(orderObj.orderNo)]: status } : {}),
-      ...(orderObj?.orderNumber != null ? { [String(orderObj.orderNumber)]: status } : {}),
+      ...(rowKey ? { [rowKey]: patch } : {}),
+      ...(orderObj?.id != null ? { [String(orderObj.id)]: patch } : {}),
+      ...(orderObj?.orderNo != null ? { [String(orderObj.orderNo)]: patch } : {}),
+      ...(orderObj?.orderNumber != null ? { [String(orderObj.orderNumber)]: patch } : {}),
     }))
     setLocalVersion((v) => v + 1)
 
     try {
-      await db.updateShared('orders', String(targetId), { status })
+      await db.updateShared('orders', String(targetId), patch)
       await syncDeliveryOrderStatus(orderObj, status)
       if (typeof refetch === 'function') {
         await refetch()
@@ -315,12 +319,33 @@ export default function OrdersTab({ settings }) {
     } catch (e) {
       setErr(
         e?.message
-          ? `تم تحديث الحالة محليًا، لكن تعذر تثبيتها على السيرفر: ${e.message}`
-          : 'تم تحديث الحالة محليًا، لكن تعذر تثبيتها على السيرفر.',
+          ? `تم تحديث البيانات محليًا، لكن تعذر تثبيتها على السيرفر: ${e.message}`
+          : 'تم تحديث البيانات محليًا، لكن تعذر تثبيتها على السيرفر.',
       )
     } finally {
       setBusyId('')
     }
+  }
+
+  const handleStatusButtonClick = (orderObj, step) => {
+    const rowKey = orderKey(orderObj)
+    if (isDriverStatus(step)) {
+      const existingName =
+        orderObj.courierName || orderObj.driverName || orderObj.courier?.name || ''
+      const existingPhone =
+        orderObj.courierPhone || orderObj.driverPhone || orderObj.courier?.phone || ''
+      setCourierForm((prev) => ({
+        ...prev,
+        [rowKey]: {
+          name: prev[rowKey]?.name ?? existingName,
+          phone: prev[rowKey]?.phone ?? existingPhone,
+          targetStatus: step.key,
+        },
+      }))
+      setActiveCourierRow((prev) => ({ ...prev, [rowKey]: true }))
+      return
+    }
+    applyStatusUpdate(orderObj, step.key)
   }
 
   return (
@@ -375,6 +400,8 @@ export default function OrdersTab({ settings }) {
           const orderStatusButtons = isPickupOrder(o)
             ? STATUSES.filter((s) => !isDriverStatus(s))
             : STATUSES
+          const savedCourierName = o.courierName || o.driverName || o.courier?.name || ''
+          const savedCourierPhone = o.courierPhone || o.driverPhone || o.courier?.phone || ''
 
           return (
             <div key={rowKey} className="panel overflow-hidden">
@@ -426,6 +453,14 @@ export default function OrdersTab({ settings }) {
                     {o.notes && <div>ملاحظات: <span className="text-white/75">{o.notes}</span></div>}
                     {o.discount > 0 && <div>خصم: <span className="text-emerald-300">-{money(o.discount)}</span> {o.couponCode}</div>}
                     <div>التوصيل: <span className="text-white/75">{money(o.deliveryFee || 0)}</span></div>
+                    {(savedCourierName || savedCourierPhone) && (
+                      <div>
+                        المندوب:{' '}
+                        <span className="text-primary font-bold">
+                          {[savedCourierName, savedCourierPhone].filter(Boolean).join(' — ')}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-1.5">
@@ -468,8 +503,8 @@ export default function OrdersTab({ settings }) {
                       {orderStatusButtons.map((s) => (
                         <button
                           key={s.key}
-                          disabled={o.status === s.key || busyId === rowKey}
-                          onClick={() => changeStatus(o, s.key)}
+                          disabled={(o.status === s.key && !isDriverStatus(s)) || busyId === rowKey}
+                          onClick={() => handleStatusButtonClick(o, s)}
                           className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40 ${
                             o.status === s.key ? 'border-primary bg-primary/15 text-primary' : 'border-white/12 text-white/60'
                           }`}
@@ -479,6 +514,67 @@ export default function OrdersTab({ settings }) {
                       ))}
                       {busyId === rowKey && <Loader2 size={14} className="animate-spin text-primary self-center" />}
                     </div>
+
+                    {activeCourierRow[rowKey] && (
+                      <div className="mt-2.5 rounded-xl border border-primary/30 bg-primary/[0.06] p-2.5 space-y-2">
+                        <div className="text-[11px] font-bold text-primary">بيانات المندوب</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={courierForm[rowKey]?.name || ''}
+                            onChange={(e) =>
+                              setCourierForm((prev) => ({
+                                ...prev,
+                                [rowKey]: { ...prev[rowKey], name: e.target.value },
+                              }))
+                            }
+                            placeholder="اسم المندوب"
+                            className="w-full rounded-lg border border-white/15 bg-black/25 px-2.5 py-1.5 text-[12px] text-white"
+                          />
+                          <input
+                            type="tel"
+                            dir="ltr"
+                            value={courierForm[rowKey]?.phone || ''}
+                            onChange={(e) =>
+                              setCourierForm((prev) => ({
+                                ...prev,
+                                [rowKey]: { ...prev[rowKey], phone: e.target.value },
+                              }))
+                            }
+                            placeholder="رقم جوال المندوب (05xxxxxxxx)"
+                            className="w-full rounded-lg border border-white/15 bg-black/25 px-2.5 py-1.5 text-[12px] text-white text-right"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === rowKey}
+                            onClick={() => {
+                              const form = courierForm[rowKey] || {}
+                              const cName = String(form.name || '').trim()
+                              const cPhone = String(form.phone || '').trim()
+                              applyStatusUpdate(o, form.targetStatus || 'مع المندوب', {
+                                courierName: cName,
+                                courierPhone: cPhone,
+                                driverName: cName,
+                                driverPhone: cPhone,
+                              })
+                              setActiveCourierRow((prev) => ({ ...prev, [rowKey]: false }))
+                            }}
+                            className="btn-gold px-3 py-1.5 text-[11.5px] font-bold"
+                          >
+                            حفظ وإرسال للمندوب
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveCourierRow((prev) => ({ ...prev, [rowKey]: false }))}
+                            className="text-[11px] text-white/50 hover:text-white px-2 py-1"
+                          >
+                            إلغاء
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -488,4 +584,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-                                                            }
+}
