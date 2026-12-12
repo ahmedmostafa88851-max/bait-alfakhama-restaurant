@@ -2,14 +2,25 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ReceiptText, ChevronLeft, Loader2, AlertCircle, User, Phone, MapPin, Check, Edit3 } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
+import { auth } from '../lib/auth'
 import { statusMeta, money, formatDate, ORDER_TYPE_LABEL } from '../constants'
 
-const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
-const CUSTOMER_PROFILE_KEY = 'fakhama_customer_profile_v1'
+const LOCAL_ORDERS_KEY = 'template_local_orders_v1'
+const CUSTOMER_PROFILE_KEY = 'template_customer_profile_v1'
+const LEGACY_LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+const LEGACY_CUSTOMER_PROFILE_KEY = 'fakhama_customer_profile_v1'
+
+function normalizePhone(raw) {
+  let d = String(raw || '').replace(/[^\d]/g, '')
+  if (d.startsWith('966')) d = `0${d.slice(3)}`
+  return d
+}
 
 function readLocalOrders() {
   try {
-    const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
+    const raw =
+      localStorage.getItem(LOCAL_ORDERS_KEY) ??
+      localStorage.getItem(LEGACY_LOCAL_ORDERS_KEY)
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed.filter(Boolean) : []
   } catch {
@@ -19,7 +30,9 @@ function readLocalOrders() {
 
 function readCustomerProfile() {
   try {
-    const raw = localStorage.getItem(CUSTOMER_PROFILE_KEY)
+    const raw =
+      localStorage.getItem(CUSTOMER_PROFILE_KEY) ??
+      localStorage.getItem(LEGACY_CUSTOMER_PROFILE_KEY)
     const parsed = raw ? JSON.parse(raw) : null
     if (parsed && typeof parsed === 'object') {
       return {
@@ -52,9 +65,43 @@ function orderTimestamp(o) {
   return Number.isFinite(t) ? t : 0
 }
 
+function getCurrentUserSafe() {
+  try {
+    return typeof auth?.getCurrentUser === 'function' ? auth.getCurrentUser() : null
+  } catch {
+    return null
+  }
+}
+
+function isOrderOwnedByCurrentViewer(order, localOrderKeys, currentUser, currentProfile) {
+  const key = orderKey(order)
+  if (key && localOrderKeys.has(key)) return true
+
+  const viewerUserId = String(currentUser?.id || '').trim()
+  const orderUserId = String(
+    order?.customerUserId || order?.userId || order?.customer?.userId || '',
+  ).trim()
+
+  if (viewerUserId && orderUserId && viewerUserId === orderUserId) {
+    return true
+  }
+
+  const viewerPhone = normalizePhone(currentProfile?.phone || currentUser?.phone || '')
+  const orderPhone = normalizePhone(
+    order?.customerPhone || order?.phone || order?.customer?.phone || '',
+  )
+
+  if (viewerPhone && orderPhone && viewerPhone === orderPhone) {
+    return true
+  }
+
+  return false
+}
+
 export default function MyOrders() {
   const { data, loading, error } = useLiveShared('orders', { order: '-createdAt', limit: 100 })
   const [localVersion, setLocalVersion] = useState(0)
+  const [user, setUser] = useState(() => getCurrentUserSafe())
 
   const [profile, setProfile] = useState(() => readCustomerProfile())
   const [editingProfile, setEditingProfile] = useState(() => {
@@ -64,11 +111,31 @@ export default function MyOrders() {
   const [profileSavedToast, setProfileSavedToast] = useState(false)
 
   useEffect(() => {
+    if (typeof auth?.onAuthChange !== 'function') return
+    const unsub = auth.onAuthChange((u) => {
+      setUser(u || null)
+    })
+    return () => {
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [])
+
+  useEffect(() => {
     const onStorage = (e) => {
-      if (!e || !e.key || e.key === LOCAL_ORDERS_KEY) {
+      if (
+        !e ||
+        !e.key ||
+        e.key === LOCAL_ORDERS_KEY ||
+        e.key === LEGACY_LOCAL_ORDERS_KEY
+      ) {
         setLocalVersion((v) => v + 1)
       }
-      if (!e || !e.key || e.key === CUSTOMER_PROFILE_KEY) {
+      if (
+        !e ||
+        !e.key ||
+        e.key === CUSTOMER_PROFILE_KEY ||
+        e.key === LEGACY_CUSTOMER_PROFILE_KEY
+      ) {
         setProfile(readCustomerProfile())
       }
     }
@@ -80,6 +147,7 @@ export default function MyOrders() {
     void localVersion
     const remoteList = Array.isArray(data) ? data.filter(Boolean) : []
     const localList = readLocalOrders()
+    const localOrderKeys = new Set(localList.map(orderKey).filter(Boolean))
 
     const merged = new Map()
 
@@ -90,6 +158,9 @@ export default function MyOrders() {
     }
 
     for (const rem of remoteList) {
+      if (!isOrderOwnedByCurrentViewer(rem, localOrderKeys, user, profile)) {
+        continue
+      }
       const k = orderKey(rem)
       if (!k) continue
       const existing = merged.get(k)
@@ -97,7 +168,7 @@ export default function MyOrders() {
     }
 
     return Array.from(merged.values()).sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
-  }, [data, localVersion])
+  }, [data, localVersion, user, profile])
 
   const handleSaveProfile = (e) => {
     e.preventDefault()
@@ -169,7 +240,7 @@ export default function MyOrders() {
                   type="text"
                   value={profile.name}
                   onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
-                  placeholder="مثال: أحمد محمد"
+                  placeholder="الاسم الكامل"
                   className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-[12.5px] text-white placeholder:text-white/25 focus:border-primary/60 focus:outline-none"
                 />
               </div>
@@ -290,10 +361,10 @@ export default function MyOrders() {
           <ReceiptText className="mx-auto text-primary/70" size={34} />
           <h2 className="font-display gold-text text-xl mt-3">لا توجد طلبات بعد</h2>
           <p className="text-[12.5px] text-white/45 mt-1.5">
-            اطلب من منيو بيت الفخامة وستظهر طلباتك هنا مع حالة كل طلب.
+            ابدأ بإضافة العناصر إلى السلة وستظهر طلباتك هنا مع متابعة حالتها.
           </p>
           <Link to="/" className="btn-gold inline-flex px-5 py-2.5 mt-4 text-[13px]">
-            تصفح المنيو
+            تصفح القائمة
           </Link>
         </div>
       )}
@@ -342,4 +413,4 @@ export default function MyOrders() {
       </div>
     </div>
   )
-    }
+      }
