@@ -36,6 +36,11 @@ const QUICK_COURIER_NOTES = [
     label: 'اتصل عند الوصول للحي',
     text: 'يرجى التواصل معي عند وصولك للحي أو الشارع لأوافيك بمكاني بدقة.',
   },
+  {
+    id: 'cash_change',
+    label: 'محتاج باقي / فكة للكاش',
+    text: 'معي مبلغ كاش ومحتاج باقي من ورقة كبيرة، يرجى تجهيز الفكة قبل الوصول.',
+  },
 ]
 
 function readLocalOrders() {
@@ -248,6 +253,7 @@ export default function OrderTracking() {
   const [deliveryRow, setDeliveryRow] = useState(null)
   const [courierDirectory, setCourierDirectory] = useState([])
   const [copied, setCopied] = useState(false)
+  const [copiedCourierMsg, setCopiedCourierMsg] = useState(false)
   const [selectedNoteId, setSelectedNoteId] = useState(QUICK_COURIER_NOTES[0].id)
   const [customNote, setCustomNote] = useState('')
 
@@ -598,6 +604,16 @@ export default function OrderTracking() {
     }
   }
 
+  const copyCourierMsg = async () => {
+    try {
+      await navigator.clipboard?.writeText(courierWhatsappMessage)
+      setCopiedCourierMsg(true)
+      setTimeout(() => setCopiedCourierMsg(false), 1800)
+    } catch {
+      setCopiedCourierMsg(false)
+    }
+  }
+
   return (
     <div className="max-w-2xl mx-auto w-full px-3 md:px-6 pt-4 pb-28 md:pb-12">
       <div className="panel p-4 text-center relative overflow-hidden">
@@ -772,7 +788,7 @@ export default function OrderTracking() {
             <div className="flex items-center gap-1.5 text-[12px] font-bold text-primary">
               <UserCheck size={14} /> بيانات المندوب والتواصل
             </div>
-            <span className="text-[10.5px] text-white/45">لتوضيح الموقع أو عدم التواجد</span>
+            <span className="text-[10.5px] text-white/45">لتوضيح الموقع أو التواجد أو الفكة</span>
           </div>
 
           <div className="space-y-1 text-[12.5px]">
@@ -789,7 +805,24 @@ export default function OrderTracking() {
           </div>
 
           <div className="space-y-1.5 pt-1">
-            <div className="text-[11px] font-bold text-white/55">رسالة جاهزة للمندوب:</div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-white/55">رسالة جاهزة للمندوب:</span>
+              <button
+                type="button"
+                onClick={copyCourierMsg}
+                className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-white/[0.03] px-2 py-0.5 text-[10.5px] font-bold text-white/65 hover:text-primary"
+              >
+                {copiedCourierMsg ? (
+                  <>
+                    <Check size={11} className="text-emerald-300" /> تم النسخ
+                  </>
+                ) : (
+                  <>
+                    <Copy size={11} /> نسخ الرسالة
+                  </>
+                )}
+              </button>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_COURIER_NOTES.map((item) => {
                 const active = selectedNoteId === item.id && !customNote.trim()
@@ -816,7 +849,7 @@ export default function OrderTracking() {
               type="text"
               value={customNote}
               onChange={(e) => setCustomNote(e.target.value)}
-              placeholder="أو اكتب ملاحظتك للمندوب هنا (مثلاً: البيت بعد المسجد / غير متواجد حالياً)..."
+              placeholder="أو اكتب ملاحظتك للمندوب هنا (مثلاً: البيت بعد المسجد / باقي من 200)..."
               className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-[12px] text-white placeholder:text-white/30 focus:border-primary/60 focus:outline-none"
             />
           </div>
@@ -893,6 +926,12 @@ export default function OrderTracking() {
             </a>
           </div>
         )}
+        {order.courierName && isDeliveryOrder && (
+          <div className="flex justify-between">
+            <span className="text-white/40">المندوب</span>
+            <span className="text-primary font-bold">{order.courierName}</span>
+          </div>
+        )}
         {hasAddress && (
           <>
             {district && (
@@ -946,4 +985,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-        }
+    }
