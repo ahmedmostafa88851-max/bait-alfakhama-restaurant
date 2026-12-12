@@ -519,6 +519,15 @@ export default function OrderTracking() {
   const deliveryFeeVal = isDeliveryOrder ? (Number(order.deliveryFee) || 0) : 0
   const totalVal = Number(order.total ?? order.totalAmount) || Math.max(0, subtotalVal - discountVal + deliveryFeeVal)
 
+  const locationLink =
+    order.location?.link ||
+    order.location?.url ||
+    order.locationLink ||
+    order.location_link ||
+    order.mapLink ||
+    order.map_link ||
+    ''
+
   const meta = statusMeta(order.status)
   const cancelled = normalizeText(order.status).includes('ملغي')
   const normalizedOrderStatus = normalizeText(order.status)
@@ -568,13 +577,13 @@ export default function OrderTracking() {
   const courierWhatsappMessage = [
     `مرحباً كابتن ${order.courierName || ''} 👋`,
     `بخصوص الطلب رقم *#${orderNo}* من *مطاعم بيت الفخامة*.`,
-    customerPhone ? `📞 جوال العميل: ${customerPhone}` : '',
-    formattedAddress ? `📍 العنوان: ${formattedAddress}` : '',
+    customerPhone ? `جوال العميل: ${customerPhone}` : '',
+    formattedAddress ? `العنوان: ${formattedAddress}` : '',
     paymentText || totalVal > 0
-      ? `💳 الدفع: ${paymentText || 'عند الاستلام'}${totalVal > 0 ? ` — الإجمالي: *${money(totalVal)}*` : ''}`
+      ? `الدفع: ${paymentText || 'عند الاستلام'}${totalVal > 0 ? ` — الإجمالي: *${money(totalVal)}*` : ''}`
       : '',
-    order.location?.link ? `🗺️ الموقع على الخريطة: ${order.location.link}` : '',
-    combinedCustomerNote ? `📝 ملاحظة العميل: ${combinedCustomerNote}` : '',
+    locationLink ? `الموقع على الخريطة: ${locationLink}` : '',
+    combinedCustomerNote ? `ملاحظة العميل: ${combinedCustomerNote}` : '',
   ]
     .filter(Boolean)
     .join('\n')
@@ -897,8 +906,8 @@ export default function OrderTracking() {
             )}
           </>
         )}
-        {order.location?.link && (
-          <a href={order.location.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary text-[12px] mt-1">
+        {locationLink && (
+          <a href={locationLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary text-[12px] mt-1">
             <MapPin size={13} /> عرض موقع العميل على الخريطة
           </a>
         )}
@@ -937,4 +946,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-    }
+        }
