@@ -566,8 +566,9 @@ export default function OrderTracking() {
   const combinedCustomerNote = customNote.trim() || presetNote
 
   const courierWhatsappMessage = [
-    `مرحباً كابتن ${order.courierName || ''} ✨`,
+    `مرحباً كابتن ${order.courierName || ''} 👋`,
     `بخصوص الطلب رقم *#${orderNo}* من *مطاعم بيت الفخامة*.`,
+    customerPhone ? `📞 جوال العميل: ${customerPhone}` : '',
     formattedAddress ? `📍 العنوان: ${formattedAddress}` : '',
     paymentText || totalVal > 0
       ? `💳 الدفع: ${paymentText || 'عند الاستلام'}${totalVal > 0 ? ` — الإجمالي: *${money(totalVal)}*` : ''}`
@@ -936,4 +937,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-}
+    }
