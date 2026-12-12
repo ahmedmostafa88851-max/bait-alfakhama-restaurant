@@ -20,6 +20,24 @@ const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_K
 const COURIER_TABLE_CANDIDATES = ['couriers', 'drivers', 'team', 'staff', 'members', 'employees']
 const COURIER_APP_DATA_KEYS = ['couriers', 'drivers', 'team', 'staff', 'members', 'employees']
 
+const QUICK_COURIER_NOTES = [
+  {
+    id: 'location_hint',
+    label: 'توضيح وصف البيت / الباب',
+    text: 'أود توضيح وصف البيت أو الباب لحضرتك لتسهيل الوصول.',
+  },
+  {
+    id: 'not_home_now',
+    label: 'غير متواجد حالياً بالبيت',
+    text: 'أعتذر، أنا غير متواجد حالياً في المنزل؛ يرجى التواصل معي قبل الوصول لتنسيق التسليم.',
+  },
+  {
+    id: 'call_on_arrival',
+    label: 'اتصل عند الوصول للحي',
+    text: 'يرجى التواصل معي عند وصولك للحي أو الشارع لأوافيك بمكاني بدقة.',
+  },
+]
+
 function readLocalOrders() {
   try {
     const raw = localStorage.getItem(LOCAL_ORDERS_KEY)
@@ -230,6 +248,8 @@ export default function OrderTracking() {
   const [deliveryRow, setDeliveryRow] = useState(null)
   const [courierDirectory, setCourierDirectory] = useState([])
   const [copied, setCopied] = useState(false)
+  const [selectedNoteId, setSelectedNoteId] = useState(QUICK_COURIER_NOTES[0].id)
+  const [customNote, setCustomNote] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -364,7 +384,15 @@ export default function OrderTracking() {
     const baseMapped = base?.status ? mapDeliveryStatusToArabic(base.status) : ''
 
     const hasCourierAssigned = Boolean(
-      deliveryRow?.courier_name || deliveryRow?.courierName || deliveryRow?.driver_name || deliveryRow?.driverName,
+      deliveryRow?.courier_name ||
+      deliveryRow?.courierName ||
+      deliveryRow?.driver_name ||
+      deliveryRow?.driverName ||
+      remoteOrder?.courierName ||
+      remoteOrder?.courier_name ||
+      remoteOrder?.driverName ||
+      base?.courierName ||
+      base?.driverName,
     )
 
     let finalStatus = remoteMapped || baseMapped || deliveryMapped || 'جديد'
@@ -384,7 +412,9 @@ export default function OrderTracking() {
       deliveryRow?.driverName ||
       remoteOrder?.courierName ||
       remoteOrder?.courier_name ||
+      remoteOrder?.driverName ||
       base?.courierName ||
+      base?.driverName ||
       ''
 
     const courierId =
@@ -406,7 +436,9 @@ export default function OrderTracking() {
       deliveryRow?.driver_mobile ||
       remoteOrder?.courierPhone ||
       remoteOrder?.courier_phone ||
+      remoteOrder?.driverPhone ||
       base?.courierPhone ||
+      base?.driverPhone ||
       ''
 
     const matchedPhone = directPhone || findCourierPhoneInList(courierDirectory, courierName, courierId)
@@ -490,6 +522,12 @@ export default function OrderTracking() {
   const meta = statusMeta(order.status)
   const cancelled = normalizeText(order.status).includes('ملغي')
   const normalizedOrderStatus = normalizeText(order.status)
+  const isWithCourierNow =
+    normalizedOrderStatus.includes('مندوب') ||
+    normalizedOrderStatus.includes('طريق') ||
+    ['picked', 'picked_up', 'on_the_way', 'out_for_delivery', 'with_courier'].includes(normalizedOrderStatus)
+  const showCourierCard = isDeliveryOrder && (Boolean(order.courierName) || Boolean(order.courierPhone) || isWithCourierNow)
+
   const stepIndex = visibleSteps.findIndex((s) => normalizeText(s) === normalizedOrderStatus)
   const progressPercent =
     visibleSteps.length > 1 && stepIndex >= 0
@@ -524,6 +562,9 @@ export default function OrderTracking() {
   const courierIntlPhone = toIntlPhone(order.courierPhone)
   const formattedAddress = [district, street].filter(Boolean).join(' — ') || order.addressLine || ''
   const paymentText = PAYMENT_LABEL[order.payment] || order.paymentLabel || order.paymentMethod || ''
+  const presetNote = QUICK_COURIER_NOTES.find((n) => n.id === selectedNoteId)?.text || ''
+  const combinedCustomerNote = customNote.trim() || presetNote
+
   const courierWhatsappMessage = [
     `مرحباً كابتن ${order.courierName || ''} ✨`,
     `بخصوص الطلب رقم *#${orderNo}* من *مطاعم بيت الفخامة*.`,
@@ -532,7 +573,7 @@ export default function OrderTracking() {
       ? `💳 الدفع: ${paymentText || 'عند الاستلام'}${totalVal > 0 ? ` — الإجمالي: *${money(totalVal)}*` : ''}`
       : '',
     order.location?.link ? `🗺️ الموقع على الخريطة: ${order.location.link}` : '',
-    'أود تأكيد وصف الباب أو تحديث الموقع لحضرتك بكل سهولة:',
+    combinedCustomerNote ? `📝 ملاحظة العميل: ${combinedCustomerNote}` : '',
   ]
     .filter(Boolean)
     .join('\n')
@@ -715,22 +756,20 @@ export default function OrderTracking() {
       )}
 
       {/* بيانات المندوب والتواصل */}
-      {isDeliveryOrder && (order.courierName || order.courierPhone) && (
-        <div className="panel p-3.5 mt-3 border border-primary/25">
-          <div className="flex items-center justify-between gap-2 mb-2">
+      {showCourierCard && (
+        <div className="panel p-3.5 mt-3 border border-primary/25 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[12px] font-bold text-primary">
               <UserCheck size={14} /> بيانات المندوب والتواصل
             </div>
-            <span className="text-[10.5px] text-white/40">لتأكيد وصف الباب أو الموقع</span>
+            <span className="text-[10.5px] text-white/45">لتوضيح الموقع أو عدم التواجد</span>
           </div>
 
           <div className="space-y-1 text-[12.5px]">
-            {order.courierName && (
-              <div className="flex justify-between">
-                <span className="text-white/45">اسم المندوب</span>
-                <span className="font-bold text-white/90">{order.courierName}</span>
-              </div>
-            )}
+            <div className="flex justify-between">
+              <span className="text-white/45">اسم المندوب</span>
+              <span className="font-bold text-white/90">{order.courierName || 'مندوب التوصيل'}</span>
+            </div>
             {order.courierPhone && (
               <div className="flex justify-between">
                 <span className="text-white/45">جوال المندوب</span>
@@ -739,8 +778,41 @@ export default function OrderTracking() {
             )}
           </div>
 
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[11px] font-bold text-white/55">رسالة جاهزة للمندوب:</div>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_COURIER_NOTES.map((item) => {
+                const active = selectedNoteId === item.id && !customNote.trim()
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedNoteId(item.id)
+                      setCustomNote('')
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      active
+                        ? 'border-primary bg-primary/15 text-primary'
+                        : 'border-white/12 bg-white/[0.02] text-white/60 hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                )
+              })}
+            </div>
+            <input
+              type="text"
+              value={customNote}
+              onChange={(e) => setCustomNote(e.target.value)}
+              placeholder="أو اكتب ملاحظتك للمندوب هنا (مثلاً: البيت بعد المسجد / غير متواجد حالياً)..."
+              className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 text-[12px] text-white placeholder:text-white/30 focus:border-primary/60 focus:outline-none"
+            />
+          </div>
+
           {courierIntlPhone ? (
-            <div className="grid grid-cols-2 gap-2 mt-2.5">
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
               <a
                 href={`tel:${order.courierPhone}`}
                 className="btn-ghost py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
@@ -752,12 +824,12 @@ export default function OrderTracking() {
                 onClick={() => share.whatsapp(courierIntlPhone, courierWhatsappMessage)}
                 className="btn-gold py-2 text-[12px] flex items-center justify-center gap-1.5"
               >
-                <MessageCircle size={13} /> واتساب المندوب
+                <MessageCircle size={13} /> إرسال الرسالة واتساب
               </button>
             </div>
           ) : (
-            <div className="mt-2 rounded-lg bg-white/[0.03] border border-white/10 px-2.5 py-1.5 text-[11px] text-white/50">
-              رقم جوال المندوب غير مسجل في النظام حالياً؛ يمكنك التواصل عبر أرقام المطعم بالأسفل لتأكيد وصف الموقع أو الباب.
+            <div className="rounded-lg bg-white/[0.03] border border-white/10 px-2.5 py-1.5 text-[11px] text-white/50">
+              رقم جوال المندوب غير مسجل بعد؛ يمكنك التواصل عبر أرقام المطعم بالأسفل لإبلاغهم بأي ملاحظة عن الموقع أو التواجد.
             </div>
           )}
         </div>
@@ -864,4 +936,4 @@ export default function OrderTracking() {
       </div>
     </div>
   )
-    }
+}
