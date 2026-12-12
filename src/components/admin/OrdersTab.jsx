@@ -1,5 +1,5 @@
 // OrdersTab.jsx
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import { Phone, MessageCircle, MapPin, ChevronDown, RefreshCw, Loader2, Inbox } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
@@ -27,35 +27,93 @@ function mapArabicStatusToDelivery(status) {
   }
   if (s.includes('تحضير') || s.includes('تجهيز') || lower === 'preparing') return 'preparing'
   if (s.includes('مقبول') || lower === 'accepted') return 'accepted'
-  if (s.includes('ملغي') || lower === 'cancelled' || lower === 'canceled') return 'cancelled'
+  if (s.includes('ملغي') || rawIncludesCancel(s, lower)) return 'cancelled'
   return 'assigned'
 }
 
-async function syncDeliveryOrderStatus(orderObj, status) {
+function rawIncludesCancel(s, lower) {
+  return s.includes('إلغاء') || s.includes('الغاء') || lower === 'cancelled' || lower === 'canceled'
+}
+
+function getOrderCode(orderObj) {
+  const raw = String(
+    orderObj?.orderNo || orderObj?.orderNumber || orderObj?.code || orderObj?.id || '',
+  ).trim()
+  if (!raw) return ''
+  return raw.startsWith('#') ? raw : `#${raw}`
+}
+
+function getOrderDigits(orderObj) {
+  const raw = String(
+    orderObj?.orderNo || orderObj?.orderNumber || orderObj?.code || orderObj?.id || '',
+  ).trim()
+  return raw.replace(/^#?BF-?/i, '').trim()
+}
+
+function buildDeliveryPayload(orderObj, status) {
+  const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميل'
+  const customerPhone = orderObj?.customer?.phone || orderObj?.customerPhone || ''
+  const district = orderObj?.address?.district || orderObj?.district || orderObj?.neighborhood || ''
+  const street = orderObj?.address?.street || orderObj?.street || ''
+  const area = [district, street].filter(Boolean).join(' — ') || orderObj?.addressLine || ''
+  const amount = Number(orderObj?.total ?? orderObj?.totalAmount) || 0
+  const digits = getOrderDigits(orderObj)
+  const code = getOrderCode(orderObj)
+  const courierName = String(
+    orderObj?.courierName || orderObj?.driverName || orderObj?.courier?.name || '',
+  ).trim()
+  const courierPhone = String(
+    orderObj?.courierPhone || orderObj?.driverPhone || orderObj?.courier?.phone || '',
+  ).trim()
+
+  const fullPayload = {
+    code: code || digits,
+    order_no: digits || code,
+    order_number: digits || code,
+    status: mapArabicStatusToDelivery(status || orderObj?.status),
+    customer: customerName,
+    phone: customerPhone,
+    area,
+    amount,
+    notes: orderObj?.notes || '',
+    payment: PAYMENT_LABEL[orderObj?.payment] || orderObj?.payment || '',
+    order_type: ORDER_TYPE_LABEL[orderObj?.orderType] || orderObj?.orderType || '',
+    items: Array.isArray(orderObj?.items) ? orderObj.items : [],
+    ...(courierName ? { courier_name: courierName } : {}),
+    ...(courierPhone ? { courier_phone: courierPhone } : {}),
+  }
+
+  const corePayload = {
+    code: code || digits,
+    order_no: digits || code,
+    order_number: digits || code,
+    status: mapArabicStatusToDelivery(status || orderObj?.status),
+    customer: customerName,
+    phone: customerPhone,
+    area,
+    amount,
+  }
+
+  return { fullPayload, corePayload }
+}
+
+function findMatchingDeliveryRow(rows, orderObj) {
+  if (!Array.isArray(rows) || !rows.length || !orderObj) return null
   const candidates = [
     orderObj?.id,
     orderObj?.orderNo,
     orderObj?.orderNumber,
     orderObj?.code,
+    getOrderDigits(orderObj),
+    getOrderCode(orderObj),
   ]
     .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
     .map((v) => String(v).trim())
 
-  if (!candidates.length) return
+  const keySet = new Set(candidates)
 
-  const cleanDigitsList = candidates.map((c) => c.replace(/^#?BF-?/i, '').trim()).filter(Boolean)
-  const allKeys = new Set([...candidates, ...cleanDigitsList])
-  const deliveryStatus = mapArabicStatusToDelivery(status)
-
-  try {
-    const { data: rows } = await deliverySupabase
-      .from('orders')
-      .select('id, code, order_no, order_number, status')
-      .limit(150)
-
-    if (!Array.isArray(rows) || !rows.length) return
-
-    const matchedRows = rows.filter((r) => {
+  return (
+    rows.find((r) => {
       const rKeys = [
         r.id,
         r.code,
@@ -66,17 +124,53 @@ async function syncDeliveryOrderStatus(orderObj, status) {
         .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
         .map((v) => String(v).trim())
 
-      return rKeys.some((k) => allKeys.has(k))
-    })
+      return rKeys.some((k) => keySet.has(k))
+    }) || null
+  )
+}
 
-    for (const row of matchedRows) {
+async function upsertDeliveryOrder(orderObj, status) {
+  if (!orderObj) return
+  const digits = getOrderDigits(orderObj)
+  const code = getOrderCode(orderObj)
+  if (!digits && !code && !orderObj?.id) return
+
+  const { fullPayload, corePayload } = buildDeliveryPayload(orderObj, status ?? orderObj?.status)
+
+  try {
+    const { data: rows } = await deliverySupabase
+      .from('orders')
+      .select('id, code, order_no, order_number, status')
+      .limit(200)
+
+    const existing = findMatchingDeliveryRow(rows, orderObj)
+
+    if (existing?.id != null) {
+      const { error: updFullErr } = await deliverySupabase
+        .from('orders')
+        .update(fullPayload)
+        .eq('id', existing.id)
+
+      if (updFullErr) {
+        await deliverySupabase
+          .from('orders')
+          .update(corePayload)
+          .eq('id', existing.id)
+      }
+      return
+    }
+
+    const { error: insFullErr } = await deliverySupabase
+      .from('orders')
+      .insert([fullPayload])
+
+    if (insFullErr) {
       await deliverySupabase
         .from('orders')
-        .update({ status: deliveryStatus })
-        .eq('id', row.id)
+        .insert([corePayload])
     }
   } catch {
-    // تجاهل خطأ المزامنة الفرعية إذا لم يكن الطلب منقولاً لقاعدة التوصيل بعد
+    // تجاهل خطأ الشبكة المؤقت وإعادة المحاولة لاحقاً
   }
 }
 
@@ -212,7 +306,7 @@ function buildCustomerStatusMessage(orderObj, settings) {
     return `مرحبًا ${customerName}، تم تسليم طلبك رقم ${orderNumber} بنجاح، نسعد بخدمتك دائماً في مطاعم بيت الفخامة.`
   }
 
-  if (raw.includes('ملغي') || raw.includes('إلغاء') || raw.includes('الغاء') || lower.includes('cancel')) {
+  if (raw.includes('ملغي') || rawIncludesCancel(raw, lower)) {
     return `مرحبًا ${customerName}، نعتذر منك؛ تم إلغاء الطلب رقم ${orderNumber} في مطاعم بيت الفخامة.`
   }
 
@@ -234,6 +328,7 @@ export default function OrdersTab({ settings }) {
   const [err, setErr] = useState('')
   const [courierForm, setCourierForm] = useState({})
   const [activeCourierRow, setActiveCourierRow] = useState({})
+  const syncedSignaturesRef = useRef(new Set())
 
   useEffect(() => {
     const sync = () => setLocalVersion((v) => v + 1)
@@ -280,6 +375,22 @@ export default function OrdersTab({ settings }) {
       .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
   }, [data, localVersion, statusOverrides])
 
+  // إرسال الطلبات الجديدة أو المحدّثة تلقائياً إلى قاعدة بيانات تطبيق التوصيل
+  useEffect(() => {
+    if (!allOrders.length) return
+    const recentOrders = allOrders.slice(0, 30)
+
+    for (const ord of recentOrders) {
+      if (isPickupOrder(ord)) continue
+      const k = orderKey(ord)
+      if (!k) continue
+      const sig = `${k}:${String(ord.status || '')}:${String(ord.courierName || '')}:${String(ord.courierPhone || '')}`
+      if (syncedSignaturesRef.current.has(sig)) continue
+      syncedSignaturesRef.current.add(sig)
+      void upsertDeliveryOrder(ord, ord.status)
+    }
+  }, [allOrders])
+
   const orders = useMemo(() => {
     return filter === 'الكل' ? allOrders : allOrders.filter((o) => o.status === filter)
   }, [allOrders, filter])
@@ -297,6 +408,7 @@ export default function OrdersTab({ settings }) {
     if (!targetId) return
 
     const patch = { status, ...extraFields }
+    const updatedOrderObj = { ...orderObj, ...patch }
     setBusyId(rowKey)
     setErr('')
 
@@ -310,9 +422,12 @@ export default function OrdersTab({ settings }) {
     }))
     setLocalVersion((v) => v + 1)
 
+    const sig = `${rowKey}:${String(status || '')}:${String(updatedOrderObj.courierName || '')}:${String(updatedOrderObj.courierPhone || '')}`
+    syncedSignaturesRef.current.add(sig)
+
     try {
       await db.updateShared('orders', String(targetId), patch)
-      await syncDeliveryOrderStatus(orderObj, status)
+      await upsertDeliveryOrder(updatedOrderObj, status)
       if (typeof refetch === 'function') {
         await refetch()
       }
