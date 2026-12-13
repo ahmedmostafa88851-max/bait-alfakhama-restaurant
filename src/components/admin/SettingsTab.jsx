@@ -57,7 +57,7 @@ export default function SettingsTab() {
       await db.updateShared('settings', 'site', {
         restaurantName: form.restaurantName.trim(),
         tagline: form.tagline.trim(),
-        isOpen: form.isOpen,
+        isOpen: Boolean(form.isOpen),
         autoSchedule: form.autoSchedule !== false,
         openTime: String(form.openTime || '11:00').trim(),
         closeTime: String(form.closeTime || '01:00').trim(),
@@ -80,26 +80,41 @@ export default function SettingsTab() {
     }
   }
 
+  const isManuallyOpen = Boolean(form.isOpen)
+  const autoScheduleEnabled = form.autoSchedule !== false
+
   return (
     <div className="space-y-3">
       <div className="panel p-3.5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Store size={16} className="text-primary" />
+            <Store size={16} className="text-primary shrink-0" />
             <div>
-              <div className="text-[13px] font-bold">حالة المطعم</div>
-              <div className="text-[10.5px] text-white/40">{form.isOpen ? 'مفتوح الآن لاستقبال الطلبات' : 'مغلق — يظهر للعميل كإغلاق مؤقت'}</div>
+              <div className="text-[13px] font-bold">حالة المطعم (المفتاح اليدوي)</div>
+              <div className="text-[10.5px] text-white/45">
+                {isManuallyOpen
+                  ? autoScheduleEnabled
+                    ? 'مسموح بالفتح — يخضع أيضاً لمواعيد العمل التلقائية إذا كانت مفعّلة'
+                    : 'مفتوح الآن لاستقبال الطلبات'
+                  : 'مغلق يدويًا — يظهر للعميل كإغلاق مؤقت'}
+              </div>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => set('isOpen', !form.isOpen)}
-            className={`h-7 w-12 rounded-full border transition-colors relative shrink-0 ${
-              form.isOpen ? 'bg-emerald-500/80 border-emerald-400' : 'bg-white/10 border-white/20'
+            role="switch"
+            aria-checked={isManuallyOpen}
+            onClick={() => set('isOpen', !isManuallyOpen)}
+            className={`h-7 w-12 rounded-full border transition-colors duration-200 relative shrink-0 cursor-pointer ${
+              isManuallyOpen ? 'bg-emerald-500/80 border-emerald-400' : 'bg-white/10 border-white/20'
             }`}
             aria-label="حالة المطعم"
           >
-            <span className={`absolute top-[2px] h-[22px] w-[22px] rounded-full bg-white transition-all ${form.isOpen ? 'left-[2px]' : 'right-[2px]'}`} />
+            <span
+              className={`block start-[2px] top-[2px] h-[22px] w-[22px] rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
+                isManuallyOpen ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
           </button>
         </div>
       </div>
@@ -132,7 +147,7 @@ export default function SettingsTab() {
         <label className="flex items-center gap-2 text-[12px] text-white/80 cursor-pointer pt-1">
           <input
             type="checkbox"
-            checked={form.autoSchedule !== false}
+            checked={autoScheduleEnabled}
             onChange={(e) => set('autoSchedule', e.target.checked)}
             className="h-4 w-4 accent-amber-400"
           />
