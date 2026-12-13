@@ -1,3 +1,4 @@
+// ItemSheet.jsx
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Plus, Minus, StickyNote, Sparkles, UtensilsCrossed } from 'lucide-react'
@@ -229,6 +230,29 @@ function isChickenItem(item) {
   return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined)
 }
 
+function getSmartExtraRank(item, extraLabel = '') {
+  const dishText = canonicalName(`${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`)
+  const extraText = canonicalName(extraLabel)
+
+  const wantsMeatPairings = /(لحم|حاشي|نعيمي|هرفي|تيس|ذبيح|مندي|مظبي|مضغوط|حنيذ|وليم|بوفيه)/.test(dishText)
+  const wantsGrillPairings = /(مشو|كباب|اوصال|شيش|ريش|طرب|دجاج|فحم|شواي)/.test(dishText)
+
+  if (wantsMeatPairings) {
+    if (/(لبن|زبادي|رايب|خيار باللبن)/.test(extraText)) return { priority: 1, tag: 'مناسب للحوم' }
+    if (/(سلط|حار|دقوس)/.test(extraText)) return { priority: 2, tag: 'مناسب للحوم' }
+    if (/(كشن|ايدام|مرق)/.test(extraText)) return { priority: 3, tag: 'مناسب للحوم' }
+    return { priority: 10, tag: '' }
+  }
+
+  if (wantsGrillPairings) {
+    if (/(سلط|حار|دقوس|خيار باللبن)/.test(extraText)) return { priority: 1, tag: 'مناسب للمشويات' }
+    if (/(كشن|ايدام|مرق)/.test(extraText)) return { priority: 2, tag: 'مناسب للمشويات' }
+    return { priority: 10, tag: '' }
+  }
+
+  return { priority: 5, tag: '' }
+}
+
 function resolveItemPrice(item) {
   const direct = toNumber(item?.price ?? item?.basePrice ?? item?.cost ?? item?.amount, 0)
   if (direct > 0) return direct
@@ -303,7 +327,7 @@ function ExtraCardImage({ src, fallbackSrc, alt }) {
   }
 
   return (
-    <div className="relative h-24 w-full overflow-hidden rounded-xl bg-[#111116] mb-2.5 border border-white/8">
+    <div className="relative h-24 w-full overflow-hidden rounded-xl bg-[#111116] mb-2.5 border border-primary/15">
       <SmartImage
         src={currentSrc}
         fallbackSrc={fallbackSrc}
@@ -311,6 +335,7 @@ function ExtraCardImage({ src, fallbackSrc, alt }) {
         alt={alt}
         className="h-full w-full object-cover"
       />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/65 to-transparent" />
     </div>
   )
 }
@@ -488,11 +513,15 @@ export default function ItemSheet({ item, image, onClose }) {
           ? normalizeText(row.promoTag)
           : prev?.promoTag ?? defaultPromo
 
+      const smart = getSmartExtraRank(item, finalLabel)
+
       const entry = {
         id: existingKey,
         label: finalLabel,
         price,
         promoTag,
+        smartTag: smart.tag,
+        smartPriority: smart.priority,
         image: img,
         fallbackImage: fallbackImg,
         sort,
@@ -502,50 +531,12 @@ export default function ItemSheet({ item, image, onClose }) {
       if (canon) nameIndex.set(canon, existingKey)
     }
 
-    if (isGrillOrMeat) {
-      const pairingDefaults = [
-        {
-          id: 'salad-spicy',
-          label: 'سلطة حار',
-          price: 4,
-          promoTag: 'مناسبة للولائم',
-          image: resolveExtraFallbackImage('salad-spicy', 'سلطة حار'),
-          fallbackImage: resolveExtraFallbackImage('salad-spicy', 'سلطة حار'),
-          sort: 3,
-        },
-        {
-          id: 'cucumber-yogurt',
-          label: 'خيار باللبن',
-          price: 5,
-          promoTag: 'مناسبة للولائم',
-          image: resolveExtraFallbackImage('cucumber-yogurt', 'خيار باللبن'),
-          fallbackImage: resolveExtraFallbackImage('cucumber-yogurt', 'خيار باللبن'),
-          sort: 4,
-        },
-      ]
-      for (const pair of pairingDefaults) {
-        const canonPair = canonicalName(pair.label)
-        const alreadyExists =
-          map.has(pair.id) || (canonPair && nameIndex.has(canonPair))
-        const removedById = deletedSet.has(pair.id)
-        const removedByLabel = map.size === 0 && hasCustomData
-        if (!alreadyExists && !removedById && !removedByLabel) {
-          map.set(pair.id, pair)
-          if (canonPair) nameIndex.set(canonPair, pair.id)
-        }
-      }
-    }
-
     const list = Array.from(map.values())
     return list.sort((a, b) => {
-      if (isGrillOrMeat) {
-        const aPair = /سلطة حار|خيار باللبن|كشنة|دقة/.test(a.label) ? 0 : 1
-        const bPair = /سلطة حار|خيار باللبن|كشنة|دقة/.test(b.label) ? 0 : 1
-        if (aPair !== bPair) return aPair - bPair
-      }
+      if (a.smartPriority !== b.smartPriority) return a.smartPriority - b.smartPriority
       return (a.sort || 0) - (b.sort || 0)
     })
-  }, [remoteExtras, localExtras, deletedExtraIds, isGrillOrMeat])
+  }, [remoteExtras, localExtras, deletedExtraIds, item])
 
   const basePrice = useMemo(() => resolveItemPrice(item), [item])
 
@@ -658,43 +649,53 @@ export default function ItemSheet({ item, image, onClose }) {
 
     const optionExtras = itemOptions.filter((o) => o.group === 'extra')
     if (optionExtras.length > 0) {
-      return optionExtras.map((o, idx) => {
-        const label = o.label.trim()
-        const matched = findManagedMatch(o.id, label)
-        const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(o.id, label)
-        const resolvedImg =
-          resolveImageUrl(matched?.image, o, o.image, o.imageUrl) || fallbackImg
-        return {
-          id: matched?.id || o.id || `extra-${idx}`,
-          label: matched?.label || label,
-          price: matched ? matched.price : toNumber(o.price, 0),
-          promoTag: matched ? matched.promoTag : '',
-          image: resolvedImg,
-          fallbackImage: fallbackImg,
-        }
-      })
+      return optionExtras
+        .map((o, idx) => {
+          const label = o.label.trim()
+          const matched = findManagedMatch(o.id, label)
+          const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(o.id, label)
+          const resolvedImg =
+            resolveImageUrl(matched?.image, o, o.image, o.imageUrl) || fallbackImg
+          const smart = getSmartExtraRank(item, matched?.label || label)
+          return {
+            id: matched?.id || o.id || `extra-${idx}`,
+            label: matched?.label || label,
+            price: matched ? matched.price : toNumber(o.price, 0),
+            promoTag: matched ? matched.promoTag : '',
+            smartTag: matched?.smartTag || smart.tag,
+            smartPriority: matched?.smartPriority ?? smart.priority,
+            image: resolvedImg,
+            fallbackImage: fallbackImg,
+          }
+        })
+        .sort((a, b) => a.smartPriority - b.smartPriority)
     }
 
     if (Array.isArray(item?.extras) && item.extras.length) {
-      return item.extras.map((ex, idx) => {
-        const label = ex?.label || ex?.name || 'إضافة'
-        const matched = findManagedMatch(ex?.id, label)
-        const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(ex?.id, label)
-        const resolvedImg =
-          resolveImageUrl(matched?.image, ex, ex?.image, ex?.imageUrl) || fallbackImg
-        return {
-          id: matched?.id || ex?.id || label || `extra-${idx}`,
-          label: matched?.label || label,
-          price: matched ? matched.price : toNumber(ex?.price ?? ex?.amount, 0),
-          promoTag: matched ? matched.promoTag : normalizeText(ex?.promoTag),
-          image: resolvedImg,
-          fallbackImage: fallbackImg,
-        }
-      })
+      return item.extras
+        .map((ex, idx) => {
+          const label = ex?.label || ex?.name || 'إضافة'
+          const matched = findManagedMatch(ex?.id, label)
+          const fallbackImg = matched?.fallbackImage || resolveExtraFallbackImage(ex?.id, label)
+          const resolvedImg =
+            resolveImageUrl(matched?.image, ex, ex?.image, ex?.imageUrl) || fallbackImg
+          const smart = getSmartExtraRank(item, matched?.label || label)
+          return {
+            id: matched?.id || ex?.id || label || `extra-${idx}`,
+            label: matched?.label || label,
+            price: matched ? matched.price : toNumber(ex?.price ?? ex?.amount, 0),
+            promoTag: matched ? matched.promoTag : normalizeText(ex?.promoTag),
+            smartTag: matched?.smartTag || smart.tag,
+            smartPriority: matched?.smartPriority ?? smart.priority,
+            image: resolvedImg,
+            fallbackImage: fallbackImg,
+          }
+        })
+        .sort((a, b) => a.smartPriority - b.smartPriority)
     }
 
     return managedSideExtras
-  }, [itemOptions, item?.extras, managedSideExtras])
+  }, [itemOptions, item?.extras, managedSideExtras, item])
 
   const [sizeCounts, setSizeCounts] = useState({})
   const [activeQuickId, setActiveQuickId] = useState('')
@@ -1087,22 +1088,23 @@ export default function ItemSheet({ item, image, onClose }) {
             {sideExtras.length > 0 && (
               <SectionCard
                 title="إضافات جانبية"
-                hint={isGrillOrMeat ? 'تناسب الولائم واللحم' : 'اختياري – صور وإضافة سريعة'}
+                hint="اختيار ذكي حسب الطبق – صور وإضافة سريعة"
               >
                 <div className="flex gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1 snap-x">
                   {sideExtras.map((ex) => {
                     const count = toNumber(extraCounts[ex.id], 0)
                     const active = count > 0
+                    const tagToShow = ex.smartTag || ex.promoTag
                     return (
                       <div
                         key={ex.id}
                         onClick={() => {
                           if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
                         }}
-                        className={`w-40 shrink-0 snap-start rounded-2xl border p-2.5 flex flex-col justify-between transition cursor-pointer ${
+                        className={`w-44 shrink-0 snap-start rounded-2xl border p-2.5 flex flex-col justify-between transition cursor-pointer ${
                           active
-                            ? 'border-primary bg-primary/12 shadow-[0_6px_18px_-8px_rgba(220,174,46,0.5)]'
-                            : 'border-white/12 bg-[#16161c] hover:border-primary/40'
+                            ? 'border-amber-400 bg-gradient-to-b from-[#231c0b] to-[#14120c] shadow-[0_10px_24px_-10px_rgba(220,174,46,0.55)]'
+                            : 'border-white/12 bg-gradient-to-b from-[#17171d] to-[#111115] hover:border-primary/45'
                         }`}
                       >
                         <div>
@@ -1126,7 +1128,7 @@ export default function ItemSheet({ item, image, onClose }) {
                                 <Plus size={15} strokeWidth={2.6} />
                               </button>
                             ) : (
-                              <span className="absolute top-1.5 right-1.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow">
+                              <span className="absolute top-1.5 right-1.5 rounded-full bg-gradient-to-l from-[#f6e3a6] to-[#dcae2e] px-2 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow">
                                 ×{count}
                               </span>
                             )}
@@ -1138,18 +1140,23 @@ export default function ItemSheet({ item, image, onClose }) {
                           >
                             {ex.label}
                           </div>
-                          {ex.promoTag && (
+
+                          {tagToShow && (
                             <div
                               style={SIDE_EXTRA_FONT_STYLE}
-                              className={`mt-1 inline-block rounded border-r-2 px-2 py-0.5 text-[13.5px] leading-snug break-words ${BANQUET_TAG_CLASS}`}
+                              className={`mt-1 inline-block rounded border-r-2 px-2 py-0.5 text-[13px] leading-snug break-words ${
+                                ex.smartTag
+                                  ? 'not-italic font-bold text-amber-300 bg-amber-400/12 border-amber-400'
+                                  : BANQUET_TAG_CLASS
+                              }`}
                             >
-                              {ex.promoTag}
+                              {tagToShow}
                             </div>
                           )}
                         </div>
 
-                        <div className="mt-2 flex items-center justify-between gap-1">
-                          <span className="text-[12px] font-bold text-primary">
+                        <div className="mt-2.5 flex items-center justify-between gap-1">
+                          <span className="text-[12px] font-extrabold text-primary">
                             {money(ex.price)}
                           </span>
                           {count > 0 && (
