@@ -83,6 +83,81 @@ function formatPriceNum(val) {
   return num.toFixed(2)
 }
 
+function splitItemDetails(rawText) {
+  const str = String(rawText || '').trim()
+  if (!str) return []
+  return str
+    .split(/\s*(?:\||\|\||،|,|\+|\/)\s*/g)
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
+function extractSidePrice(entry) {
+  if (!entry || typeof entry === 'string') return null
+  const rawPrice =
+    entry.price ??
+    entry.unitPrice ??
+    entry.amount ??
+    entry.extraPrice ??
+    entry.addonPrice ??
+    null
+  if (rawPrice === null || rawPrice === undefined || rawPrice === '') return null
+  const num = Number(rawPrice)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
+
+function getSideDetailsWithPrices(item) {
+  const structuredLists = [
+    item?.addOns,
+    item?.addons,
+    item?.extras,
+    item?.options,
+    item?.sideItems,
+    item?.sides,
+  ].filter(Array.isArray)
+
+  const structuredEntries = []
+  for (const list of structuredLists) {
+    for (const entry of list) {
+      if (!entry) continue
+      if (typeof entry === 'string') {
+        for (const p of splitItemDetails(entry)) {
+          structuredEntries.push({ label: p, price: null })
+        }
+      } else if (typeof entry === 'object') {
+        const label = String(
+          entry.name || entry.label || entry.title || entry.optionLabel || '',
+        ).trim()
+        if (label) {
+          structuredEntries.push({ label, price: extractSidePrice(entry) })
+        }
+      }
+    }
+  }
+
+  if (structuredEntries.length > 0) {
+    const noteParts = splitItemDetails(item?.notes).map((label) => ({ label, price: null }))
+    return [...structuredEntries, ...noteParts]
+  }
+
+  const textParts = [
+    ...splitItemDetails(item?.optionLabel),
+    ...splitItemDetails(item?.notes),
+  ]
+
+  return textParts.map((part) => {
+    const match = part.match(/^(.*?)\s*(?:—|-|:|\()\s*(\d+(?:\.\d+)?)\s*(?:ر\.?س|ريال)?\)?\s*$/)
+    if (match) {
+      const cleanLabel = match[1].trim()
+      const num = Number(match[2])
+      if (cleanLabel && Number.isFinite(num) && num > 0) {
+        return { label: cleanLabel, price: num }
+      }
+    }
+    return { label: part, price: null }
+  })
+}
+
 function buildDeliveryPayload(orderObj, status) {
   const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميل'
   const customerPhone = orderObj?.customer?.phone || orderObj?.customerPhone || ''
@@ -316,6 +391,7 @@ function buildCashierSummary(orderObj, settings) {
 
   const itemsList = Array.isArray(orderObj?.items) ? orderObj.items : []
   let totalQty = 0
+  let itemsSubtotal = 0
 
   const itemsBlock = itemsList.length
     ? itemsList
@@ -323,17 +399,41 @@ function buildCashierSummary(orderObj, settings) {
           const qty = Math.max(1, Number(it?.qty) || 1)
           totalQty += qty
           const unitPrice = Number(it?.price) || 0
-          const lineTotal = unitPrice > 0 ? `${formatPriceNum(unitPrice * qty)} ر.س` : ''
-          const title = `*• ${it?.name || 'صنف'} (×${qty})${lineTotal ? ` — ${lineTotal}` : ''}*`
-          const details = [it?.optionLabel, it?.notes].filter(Boolean).join(' | ')
-          return details ? `${title}\n     ↳ ${details}` : title
+          const lineTotalNum =
+            Number(it?.lineTotal ?? it?.total) > 0
+              ? Number(it?.lineTotal ?? it?.total)
+              : unitPrice * qty
+          itemsSubtotal += lineTotalNum
+
+          const title = `*• ${it?.name || 'صنف'} (×${qty})${lineTotalNum > 0 ? ` — ${formatPriceNum(lineTotalNum)} ر.س` : ''}*`
+          const sideDetails = getSideDetailsWithPrices(it)
+
+          if (!sideDetails.length) return title
+          const detailLines = sideDetails
+            .map((d) =>
+              d.price && d.price > 0
+                ? `     ↳ ${d.label} — ${formatPriceNum(d.price)} ر.س`
+                : `     ↳ ${d.label}`,
+            )
+            .join('\n')
+          return `${title}\n${detailLines}`
         })
         .join('\n\n')
     : String(buildOrderMessage(orderObj, settings) || '').trim()
 
-  const grandTotal = formatPriceNum(orderObj?.total ?? orderObj?.totalAmount ?? 0)
   const deliveryFeeNum = Number(orderObj?.deliveryFee) || 0
   const discountNum = Number(orderObj?.discount) || 0
+  const rawGrandTotal = Number(orderObj?.total ?? orderObj?.totalAmount)
+  const subtotalNum =
+    itemsSubtotal > 0
+      ? itemsSubtotal
+      : Number.isFinite(rawGrandTotal) && rawGrandTotal > 0
+        ? Math.max(0, rawGrandTotal - deliveryFeeNum + discountNum)
+        : 0
+  const grandTotal =
+    Number.isFinite(rawGrandTotal) && rawGrandTotal > 0
+      ? rawGrandTotal
+      : Math.max(0, subtotalNum + deliveryFeeNum - discountNum)
 
   const topLines = [
     code ? `*طلب ${code} — مطاعم بيت الفخامة*` : `*طلب — مطاعم بيت الفخامة*`,
@@ -345,9 +445,11 @@ function buildCashierSummary(orderObj, settings) {
 
   const summaryLines = [
     `━━━━━━━━━━━━━━━━━━━━`,
-    `*الإجمالي:* ${grandTotal} ر.س`,
+    `*المجموع:* ${formatPriceNum(subtotalNum)} ر.س`,
+    `*رسوم التوصيل:* ${formatPriceNum(deliveryFeeNum)} ر.س`,
     discountNum > 0 ? `*الخصم:* -${formatPriceNum(discountNum)} ر.س` : '',
-    deliveryFeeNum > 0 ? `*التوصيل:* ${formatPriceNum(deliveryFeeNum)} ر.س` : '',
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `*الإجمالي:* ${formatPriceNum(grandTotal)} ر.س`,
     totalQty > 0 ? `*إجمالي القطع:* ${totalQty} أصناف` : '',
     orderObj?.notes ? `*ملاحظات:* ${orderObj.notes}` : '',
     ``,
