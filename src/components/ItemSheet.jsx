@@ -91,6 +91,16 @@ function canonicalName(val = '') {
     .toLowerCase()
 }
 
+function fixRiceLabel(rawLabel = '') {
+  const txt = normalizeText(rawLabel)
+  if (!txt) return ''
+  return txt
+    .replace(/رز\s*متلوكة/gi, 'رز مثلوثة')
+    .replace(/متلوكة/gi, 'مثلوثة')
+    .replace(/رز\s*بخاري/gi, 'رز عسيري')
+    .replace(/بخاري/gi, 'عسيري')
+}
+
 function sanitizePathOrUrl(raw) {
   let clean = normalizeText(raw)
   if (!clean) return ''
@@ -205,29 +215,39 @@ function compactMeatQuickLabel(label = '') {
   return txt.length > 14 ? `${txt.slice(0, 13)}…` : txt
 }
 
-function isNonMainCourseItem(item) {
+function isGrillOnlyItem(item) {
   const cat = String(item?.category || '').toLowerCase()
-  if (/appetizer|appetizers|starter|starters|side|sides|salad|salads|soup|soups|dessert|desserts|drink|drinks|beverage|pastry|pastries|مقبلات|معجنات|سلطات|سلطة|شوربة|حلى|حلويات|مشروبات|عصائر/.test(cat)) {
-    return true
-  }
-  const nameAndCat = `${item?.name || ''} ${item?.category || ''}`
-  return /سمبوسة|سمبوسه|كبة|كبه|ورق عنب|سبرنج|سبرنغ|بطاطس|مقبلات|معجنات|فطائر|فطاير|سلطة|سلطه|شوربة|شوربه|حلى|كنافة|كنافه|بسبوسة|بسبوسه|مشروب|عصير|بيبسي|ماء|مويه/i.test(nameAndCat)
+  if (/grill|grills|bbq|مشاوي|مشويات|كباب/.test(cat)) return true
+  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
+  return /مشويات|مشوي|مشاوي|كباب|أوصال|اوصال|شيش|ريش|طرب/i.test(combined)
 }
 
-function isGrillOrMeatItem(item) {
+function isEdamOrSideItem(item) {
+  const cat = String(item?.category || '').toLowerCase()
+  if (/edam|edams|side|sides|appetizer|appetizers|starter|starters|salad|salads|soup|soups|dessert|desserts|drink|drinks|إيدام|ايدام|إيدامات|ايدامات|مقبلات|سلطات|شوربة|حلى|مشروبات/i.test(cat)) {
+    return true
+  }
+  const combined = `${item?.name || ''} ${item?.category || ''}`
+  return /إيدام|ايدام|إيدامات|ايدامات|مرق|مقبلات|سلطة|سلطه|شوربة|شوربه|حلى|مشروب|عصير/i.test(combined)
+}
+
+function isNonMainCourseItem(item) {
+  return isGrillOnlyItem(item) || isEdamOrSideItem(item)
+}
+
+function isMeatDishItem(item) {
   if (isNonMainCourseItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
-  if (/grill|grills|bbq|meat|مشاوي|مشويات|لحم|لحوم|كباب|ذبايح|ذبائح/.test(cat)) return true
+  if (/meat|لحم|لحوم|ذبايح|ذبائح/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /لحم|لحوم|تيس|حاشي|ريش|طرب|ذبيحة|ذبايح|كباب|أوصال|اوصال|شيش|مشاوي|مشويات/i.test(combined)
+  return /لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|مندي|مظبي|مضغوط|حنيذ|وليمة|وليمه|بوفيه/i.test(combined)
 }
 
 function isChickenItem(item) {
-  if (isNonMainCourseItem(item)) return false
-  if (isGrillOrMeatItem(item)) return false
+  if (isNonMainCourseItem(item) || isMeatDishItem(item)) return false
   if (item?.category === 'chicken') return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /دجاج|شواية|مندي|مظبي|مدفون|فحم/i.test(combined)
+  return /دجاج|شواية|شوايه|فحم/i.test(combined)
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
@@ -294,9 +314,9 @@ const CHICKEN_QUICK_PORTIONS = [
 const DEFAULT_RICE_OPTIONS = [
   { id: 'rice-peshawar', label: 'رز بشاور', price: 7 },
   { id: 'rice-mandi', label: 'رز مندي', price: 7 },
-  { id: 'rice-bukhari', label: 'رز بخاري', price: 7 },
-  { id: 'rice-matlouka-peshawar', label: 'رز متلوكة بشاور', price: 9 },
-  { id: 'rice-matlouka-mandi', label: 'رز متلوكة مندي', price: 9 },
+  { id: 'rice-asiri', label: 'رز عسيري', price: 7 },
+  { id: 'rice-mathlootha-peshawar', label: 'رز مثلوثة بشاور', price: 9 },
+  { id: 'rice-mathlootha-mandi', label: 'رز مثلوثة مندي', price: 9 },
 ]
 
 const DEFAULT_SIDE_EXTRAS = [
@@ -472,8 +492,10 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [])
 
   const isChicken = useMemo(() => isChickenItem(item), [item])
-  const isGrillOrMeat = useMemo(() => isGrillOrMeatItem(item), [item])
-  const supportsRice = isChicken || isGrillOrMeat
+  const isMeatDish = useMemo(() => isMeatDishItem(item), [item])
+  const isGrillOnly = useMemo(() => isGrillOnlyItem(item), [item])
+  const isEdamOrSide = useMemo(() => isEdamOrSideItem(item), [item])
+  const supportsRice = !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
 
   const managedSideExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
@@ -579,7 +601,14 @@ export default function ItemSheet({ item, image, onClose }) {
     }
 
     if (basePrice > 0) {
-      if (isGrillOrMeat) {
+      if (isGrillOnly) {
+        return [
+          { id: 'nafar', label: 'نفر', price: basePrice, mult: 1 },
+          { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2 },
+          { id: 'one-kg', label: 'كيلو', price: Math.round(basePrice * 4), mult: 4 },
+        ]
+      }
+      if (isMeatDish) {
         return [
           { id: 'nafar', label: 'نفر', price: basePrice, mult: 1 },
           { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2 },
@@ -596,7 +625,7 @@ export default function ItemSheet({ item, image, onClose }) {
     }
 
     return []
-  }, [itemOptions, item?.sizes, basePrice, isChicken, isGrillOrMeat])
+  }, [itemOptions, item?.sizes, basePrice, isChicken, isMeatDish, isGrillOnly])
 
   const quickPortions = useMemo(() => {
     if (sizeRows.length > 0 && !isChicken) {
@@ -613,11 +642,13 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [sizeRows, isChicken])
 
   const riceOptions = useMemo(() => {
+    if (!supportsRice) return []
+
     const optionChoices = itemOptions.filter((o) => o.group === 'choice')
     if (optionChoices.length > 0) {
       return optionChoices.map((o, idx) => ({
         id: o.id || `choice-${idx}`,
-        label: o.label.trim(),
+        label: fixRiceLabel(o.label.trim()),
         price: toNumber(o.price, 0),
         image: resolveImageUrl(o, o.image, o.imageUrl),
       }))
@@ -625,17 +656,17 @@ export default function ItemSheet({ item, image, onClose }) {
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
       return item.riceOptions.map((r, idx) => ({
         id: r?.id || r?.label || `rice-${idx}`,
-        label: r?.label || r?.name || 'رز',
+        label: fixRiceLabel(r?.label || r?.name || 'رز'),
         price: toNumber(r?.price ?? r?.amount, 0),
         image: resolveImageUrl(r, r?.image, r?.imageUrl),
       }))
     }
-    if (isGrillOrMeat) {
+    if (isMeatDish) {
       return DEFAULT_RICE_OPTIONS.map((r) => ({ ...r, price: 0 }))
     }
     if (isChicken) return DEFAULT_RICE_OPTIONS
     return []
-  }, [itemOptions, item?.riceOptions, isGrillOrMeat, isChicken])
+  }, [supportsRice, itemOptions, item?.riceOptions, isMeatDish, isChicken])
 
   const sideExtras = useMemo(() => {
     const findManagedMatch = (id, label) => {
@@ -833,12 +864,13 @@ export default function ItemSheet({ item, image, onClose }) {
   const closedText = settings?.closedMessage || 'المطعم مغلق حاليًا لاستقبال الطلبات'
 
   const activeRiceObj = useMemo(() => {
+    if (!supportsRice) return null
     if (lastRiceId && toNumber(riceCounts[lastRiceId], 0) > 0) {
       return riceOptions.find((r) => r.id === lastRiceId) || null
     }
     const firstSelected = riceOptions.find((r) => toNumber(riceCounts[r.id], 0) > 0)
     return firstSelected || null
-  }, [lastRiceId, riceCounts, riceOptions])
+  }, [supportsRice, lastRiceId, riceCounts, riceOptions])
 
   const heroImg = resolveImageUrl(activeRiceObj?.image, item, image)
 
@@ -852,14 +884,16 @@ export default function ItemSheet({ item, image, onClose }) {
         price: r.price,
       }))
 
-    const chosenRice = riceOptions
-      .filter((r) => toNumber(riceCounts[r.id], 0) > 0)
-      .map((r) => ({
-        id: r.id,
-        label: r.label,
-        qty: toNumber(riceCounts[r.id], 0),
-        price: r.price,
-      }))
+    const chosenRice = supportsRice
+      ? riceOptions
+          .filter((r) => toNumber(riceCounts[r.id], 0) > 0)
+          .map((r) => ({
+            id: r.id,
+            label: fixRiceLabel(r.label),
+            qty: toNumber(riceCounts[r.id], 0),
+            price: r.price,
+          }))
+      : []
 
     const chosenExtras = sideExtras
       .filter((ex) => toNumber(extraCounts[ex.id], 0) > 0)
@@ -1043,10 +1077,10 @@ export default function ItemSheet({ item, image, onClose }) {
               </SectionCard>
             )}
 
-            {riceOptions.length > 0 && (
+            {supportsRice && riceOptions.length > 0 && (
               <SectionCard
-                title={supportsRice ? 'الرز' : 'الاختيارات'}
-                hint={isGrillOrMeat ? 'مشمول مع اللحم – اختياري' : 'اختياري – دمج أنواع وكميات'}
+                title="الرز"
+                hint={isMeatDish ? 'مشمول مع اللحم – اختياري' : 'اختياري – دمج أنواع وكميات'}
               >
                 <div className="space-y-2">
                   {riceOptions.map((rice) => {
@@ -1243,4 +1277,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-    }
+        }
