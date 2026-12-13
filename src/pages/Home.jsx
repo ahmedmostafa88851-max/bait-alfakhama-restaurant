@@ -23,6 +23,39 @@ const ICONS = {
 
 const HERO_FACADE_IMAGE = '/hero-facade.png'
 
+// مواعيد العمل: تقرأ من إعدادات لوحة الإدارة، والافتراضي من 11:00 ص إلى 1:00 ص
+const DEFAULT_OPEN_MINUTES = 11 * 60 // 660 دقيقة (11:00)
+const DEFAULT_CLOSE_MINUTES = 1 * 60 // 60 دقيقة (01:00 اليوم التالي)
+
+function parseTimeToMinutes(timeStr, fallbackMinutes) {
+  if (typeof timeStr !== 'string') return fallbackMinutes
+  const trimmed = timeStr.trim()
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/)
+  if (!match) return fallbackMinutes
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return fallbackMinutes
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return fallbackMinutes
+  return hours * 60 + minutes
+}
+
+function formatMinutesToArabic12h(totalMinutes) {
+  const minsInDay = ((totalMinutes % 1440) + 1440) % 1440
+  const h24 = Math.floor(minsInDay / 60)
+  const mins = minsInDay % 60
+  const period = h24 >= 12 ? 'م' : 'ص'
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+  return mins === 0 ? `${h12} ${period}` : `${h12}:${String(mins).padStart(2, '0')} ${period}`
+}
+
+function isWithinBusinessHours(openMinutes, closeMinutes, date = new Date()) {
+  const nowMinutes = date.getHours() * 60 + date.getMinutes()
+  if (closeMinutes <= openMinutes) {
+    return nowMinutes >= openMinutes || nowMinutes <= closeMinutes
+  }
+  return nowMinutes >= openMinutes && nowMinutes <= closeMinutes
+}
+
 function normalizeAssetPath(val) {
   if (!val || typeof val !== 'string') return ''
   return val.trim()
@@ -33,7 +66,40 @@ export default function Home() {
   const { settings } = useSettings()
   const { menu, loading } = useMenu()
   const { banners } = useBanners()
-  const open = settings?.isOpen !== false
+
+  const openMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.openTime, DEFAULT_OPEN_MINUTES),
+    [settings?.openTime],
+  )
+  const closeMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.closeTime, DEFAULT_CLOSE_MINUTES),
+    [settings?.closeTime],
+  )
+  const workingHoursText = useMemo(
+    () => `${formatMinutesToArabic12h(openMinutes)} – ${formatMinutesToArabic12h(closeMinutes)}`,
+    [openMinutes, closeMinutes],
+  )
+
+  const [inHours, setInHours] = useState(() =>
+    isWithinBusinessHours(openMinutes, closeMinutes),
+  )
+
+  useEffect(() => {
+    const syncHours = () => setInHours(isWithinBusinessHours(openMinutes, closeMinutes))
+    syncHours()
+    const timer = window.setInterval(syncHours, 60000)
+    window.addEventListener('focus', syncHours)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncHours)
+    }
+  }, [openMinutes, closeMinutes])
+
+  const useSchedule = settings?.autoSchedule !== false
+  const open = settings?.isOpen !== false && (!useSchedule || inHours)
+  const closedText =
+    settings?.closedMessage ||
+    `مواعيد العمل اليومية من ${workingHoursText}. نعود لاستقبال طلباتكم في المواعيد المحددة.`
 
   const [isOwner, setIsOwner] = useState(() => {
     try { return Boolean(auth.isAppOwner?.()) } catch { return false }
@@ -221,7 +287,7 @@ export default function Home() {
                     : 'border-rose-400/40 bg-rose-400/10 text-rose-300'
                 }`}>
                   <span className={`h-1.5 w-1.5 rounded-full ${open ? 'bg-emerald-400 pulse-dot' : 'bg-rose-400'}`} />
-                  {open ? 'مفتوح الآن لاستقبال الطلبات' : 'مغلق حاليًا'}
+                  {open ? `مفتوح الآن (${workingHoursText})` : `مغلق حاليًا • ${workingHoursText}`}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10.5px] text-white/75">
                   <Bike size={12} /> توصيل {settings?.deliveryTime}
@@ -233,7 +299,7 @@ export default function Home() {
 
               {!open && (
                 <p className="mt-2 text-[12px] text-rose-300/90 bg-rose-500/12 border border-rose-400/25 rounded-xl px-3 py-1">
-                  {settings?.closedMessage}
+                  {closedText}
                 </p>
               )}
 
@@ -502,4 +568,4 @@ export default function Home() {
       </footer>
     </div>
   )
-                }
+    }
