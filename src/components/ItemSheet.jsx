@@ -1095,13 +1095,22 @@ export default function ItemSheet({ item, image, onClose }) {
                     const count = toNumber(extraCounts[ex.id], 0)
                     const active = count > 0
                     const tagToShow = ex.smartTag || ex.promoTag
+
+                    const incrementExtra = (e) => {
+                      if (e) e.stopPropagation()
+                      setMapCount(setExtraCounts, ex.id, count + 1)
+                    }
+
+                    const decrementExtra = (e) => {
+                      if (e) e.stopPropagation()
+                      setMapCount(setExtraCounts, ex.id, count - 1)
+                    }
+
                     return (
                       <div
                         key={ex.id}
-                        onClick={() => {
-                          if (count === 0) setMapCount(setExtraCounts, ex.id, 1)
-                        }}
-                        className={`w-44 shrink-0 snap-start rounded-2xl border p-2.5 flex flex-col justify-between transition cursor-pointer ${
+                        onClick={incrementExtra}
+                        className={`w-44 shrink-0 snap-start rounded-2xl border p-2.5 flex flex-col justify-between transition cursor-pointer select-none ${
                           active
                             ? 'border-amber-400 bg-gradient-to-b from-[#231c0b] to-[#14120c] shadow-[0_10px_24px_-10px_rgba(220,174,46,0.55)]'
                             : 'border-white/12 bg-gradient-to-b from-[#17171d] to-[#111115] hover:border-primary/45'
@@ -1119,16 +1128,13 @@ export default function ItemSheet({ item, image, onClose }) {
                               <button
                                 type="button"
                                 aria-label={`إضافة ${ex.label}`}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setMapCount(setExtraCounts, ex.id, 1)
-                                }}
+                                onClick={incrementExtra}
                                 className="absolute bottom-1.5 left-1.5 grid h-7 w-7 place-items-center rounded-full border border-[#f7e5ab]/70 bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow active:scale-90 transition"
                               >
                                 <Plus size={15} strokeWidth={2.6} />
                               </button>
                             ) : (
-                              <span className="absolute top-1.5 right-1.5 rounded-full bg-gradient-to-l from-[#f6e3a6] to-[#dcae2e] px-2 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow">
+                              <span className="absolute top-1.5 right-1.5 rounded-full bg-gradient-to-l from-[#f6e3a6] to-[#dcae2e] px-2 py-0.5 text-[10.5px] font-extrabold text-[#17130a] shadow tabular-nums">
                                 ×{count}
                               </span>
                             )}
@@ -1159,26 +1165,30 @@ export default function ItemSheet({ item, image, onClose }) {
                           <span className="text-[12px] font-extrabold text-primary">
                             {money(ex.price)}
                           </span>
+
                           {count > 0 && (
                             <div
-                              className="inline-flex items-center gap-1"
+                              className="inline-flex items-center gap-1.5"
                               onClick={(e) => e.stopPropagation()}
                             >
                               <button
                                 type="button"
                                 aria-label="تقليل"
-                                onClick={() => setMapCount(setExtraCounts, ex.id, count - 1)}
-                                className="grid h-6 w-6 place-items-center rounded-md border border-white/15 bg-white/5 text-white hover:border-primary/40"
+                                onClick={decrementExtra}
+                                className="grid h-7 w-7 place-items-center rounded-lg border border-white/15 bg-white/5 text-white hover:border-primary/40 active:scale-95 transition"
                               >
-                                <Minus size={11} />
+                                <Minus size={12} strokeWidth={2.5} />
                               </button>
+                              <span className="min-w-4 text-center text-[12px] font-extrabold text-amber-300 tabular-nums">
+                                {count}
+                              </span>
                               <button
                                 type="button"
                                 aria-label="زيادة"
-                                onClick={() => setMapCount(setExtraCounts, ex.id, count + 1)}
-                                className="grid h-6 w-6 place-items-center rounded-md bg-primary text-[#17130a]"
+                                onClick={incrementExtra}
+                                className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-b from-[#f6e3a6] to-[#dcae2e] text-[#17130a] active:scale-95 transition"
                               >
-                                <Plus size={11} />
+                                <Plus size={12} strokeWidth={2.6} />
                               </button>
                             </div>
                           )}
