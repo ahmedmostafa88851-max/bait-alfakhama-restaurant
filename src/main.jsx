@@ -489,7 +489,7 @@ async function bootGated() {
   if (!projectId || import.meta.env.VITE_PREVIEW_TOKEN) { mountApp(); return }
   const magic = popMagicKey()
 
-  if (!magic && gateSeedIsOpen()) {
+  if (!magic && (gateSeedIsOpen() || !gateSeedIsLocked())) {
     mountApp()
     fetchGateStatus().then((status) => {
       if (!status) return
@@ -510,8 +510,7 @@ async function bootGated() {
     }
     mountLock(status)
   } catch {
-    if (gateSeedIsLocked()) mountLock({ gated: true, unlocked: false })
-    else mountApp()
+    mountApp()
   }
 }
 
