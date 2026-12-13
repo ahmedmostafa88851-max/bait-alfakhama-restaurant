@@ -33,8 +33,8 @@ const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 const CASHIER_WHATSAPP_PHONE = '966539747778'
-// ضع مسار ملف صوتي داخل مجلد public إذا أردت نغمة مخصصة، مثل '/order-alert.mp3'
-const CUSTOM_SOUND_URL = ''
+// نغمة التنبيه المخصصة المرفوعة في مجلد public
+const CUSTOM_SOUND_URL = '/Old%20ring%20tone.mp3'
 
 const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -1128,4 +1128,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-}
+    }
