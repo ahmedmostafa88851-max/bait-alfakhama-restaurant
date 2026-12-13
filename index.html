@@ -47,6 +47,7 @@
       body {
         min-height: 100dvh;
         background: rgb(var(--color-bg, 9 9 11));
+        color: #ffffff;
         font-family: var(--font-sans);
         font-weight: 700;
         -webkit-user-select: none;
@@ -62,10 +63,89 @@
       }
       input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
       #root { min-height: 100dvh; width: 100%; overflow-anchor: none; }
+
+      #instant-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: calc(20px + var(--sat)) 24px calc(20px + var(--sab));
+        text-align: center;
+        background: radial-gradient(circle at top, rgba(212, 164, 23, 0.18), rgb(9 9 11) 68%);
+        transition: opacity 0.25s ease, visibility 0.25s ease;
+      }
+      #instant-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .splash-logo-wrap {
+        width: 82px;
+        height: 82px;
+        border-radius: 24px;
+        border: 1.5px solid rgba(212, 164, 23, 0.55);
+        background: rgba(212, 164, 23, 0.12);
+        display: grid;
+        place-items: center;
+        margin-bottom: 14px;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+      }
+      .splash-logo-wrap img {
+        width: 58px;
+        height: 58px;
+        object-fit: contain;
+        border-radius: 14px;
+      }
+      .splash-title {
+        margin: 0 0 6px;
+        font-family: var(--font-display);
+        font-size: 23px;
+        font-weight: 700;
+        color: #f2c94c;
+      }
+      .splash-subtitle {
+        margin: 0 0 18px;
+        font-size: 13px;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.72);
+      }
+      .splash-loader {
+        width: 148px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+      .splash-loader::after {
+        content: "";
+        display: block;
+        width: 45%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #d4a417, #ffe082);
+        animation: splashBarMove 0.85s infinite ease-in-out;
+      }
+      @keyframes splashBarMove {
+        0% { transform: translateX(125%); }
+        100% { transform: translateX(-230%); }
+      }
     </style>
   </head>
   <body>
+    <div id="instant-splash" aria-hidden="true">
+      <div class="splash-logo-wrap">
+        <img src="/icon-192.png" alt="" onerror="this.style.display='none'" />
+      </div>
+      <h1 class="splash-title">مطاعم بيت الفخامة</h1>
+      <p class="splash-subtitle">نوصلك وين ما كنت — أهلاً بك</p>
+      <div class="splash-loader"></div>
+    </div>
+
     <div id="root"></div>
+
     <script>
     // ── Google sign-in return — consumed BEFORE any module evaluates ──
     ;(function() {
@@ -79,6 +159,46 @@
           && (to.charAt(1) === '?' || to.charAt(1) === '#') && !/[\u0000-\u001f\u007f]/.test(to)
         window.__wkOAuth = { code: code, to: ok ? to : null }
         history.replaceState(null, '', ok ? to : location.pathname + location.search)
+      } catch (e) {}
+    })()
+
+    // ── Instant splash dismiss as soon as React mounts content ──
+    ;(function() {
+      try {
+        var splash = document.getElementById('instant-splash')
+        var root = document.getElementById('root')
+        if (!splash || !root) return
+
+        var dismissed = false
+        var hideSplash = function() {
+          if (dismissed) return
+          dismissed = true
+          splash.classList.add('is-hidden')
+          setTimeout(function() {
+            if (splash && splash.parentNode) splash.parentNode.removeChild(splash)
+          }, 300)
+        }
+
+        var checkRoot = function() {
+          if (root.children && root.children.length > 0) {
+            setTimeout(hideSplash, 120)
+            return true
+          }
+          return false
+        }
+
+        if (!checkRoot()) {
+          var observer = new MutationObserver(function() {
+            if (checkRoot() && observer) {
+              observer.disconnect()
+            }
+          })
+          observer.observe(root, { childList: true, subtree: true })
+        }
+
+        window.addEventListener('load', function() {
+          setTimeout(hideSplash, 350)
+        })
       } catch (e) {}
     })()
     </script>
