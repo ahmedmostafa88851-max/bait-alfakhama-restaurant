@@ -298,26 +298,36 @@ function isDriverStatus(step) {
 }
 
 function buildCashierSummary(orderObj, settings) {
-  const base = buildOrderMessage(orderObj, settings)
+  const base = String(buildOrderMessage(orderObj, settings) || '').trim()
   const code = getOrderCode(orderObj) || orderObj?.id || ''
   const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميل'
   const customerPhone = orderObj?.customer?.phone || orderObj?.customerPhone || ''
   const district = orderObj?.address?.district || orderObj?.district || ''
   const street = orderObj?.address?.street || orderObj?.street || ''
   const addressText = [district, street].filter(Boolean).join(' — ')
+  const orderTypeText = ORDER_TYPE_LABEL[orderObj?.orderType] || orderObj?.orderType || ''
+  const statusText = String(orderObj?.status || 'جديد').trim()
 
-  const lines = [
-    `طلب جديد للكاشير — مطاعم بيت الفخامة`,
+  const cleanedBase = base
+    .replace(/\*?طلب جديد من مطاعم بيت الفخامة\*?/g, '')
+    .replace(/رقم الطلب:\s*#?\S+/g, '')
+    .replace(/نوع الطلب:\s*.+/g, '')
+    .replace(/الاسم:\s*.+/g, '')
+    .replace(/الجوال:\s*.+/g, '')
+    .replace(/المجموع:\s*.+/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+  const headerLines = [
+    `*طلب للكاشير — مطاعم بيت الفخامة*`,
     code ? `رقم الطلب: ${code}` : '',
-    `العميل: ${customerName}`,
-    customerPhone ? `الجوال: ${customerPhone}` : '',
+    `الحالة: ${statusText}`,
+    orderTypeText ? `نوع الطلب: ${orderTypeText}` : '',
+    `العميل: ${customerName}${customerPhone ? ` | الجوال: ${customerPhone}` : ''}`,
     addressText ? `العنوان: ${addressText}` : '',
-    `الحالة: ${orderObj?.status || 'جديد'}`,
-    '',
-    base,
-  ].filter((line) => line !== undefined && line !== null)
+  ].filter(Boolean)
 
-  return lines.join('\n').trim()
+  return `${headerLines.join('\n')}\n\n${cleanedBase}`.trim()
 }
 
 function buildCustomerStatusMessage(orderObj, settings) {
@@ -416,7 +426,6 @@ export default function OrdersTab({ settings }) {
       const ctx = getAudioContext()
       if (!ctx) return
       const now = ctx.currentTime
-      // نغمة تنبيه عالية ومزدوجة لسهولة سماعها في الجوال والمكان
       const sequence = [
         { freq: 1046.5, at: 0, dur: 0.14 },
         { freq: 1318.5, at: 0.15, dur: 0.14 },
@@ -551,7 +560,6 @@ export default function OrdersTab({ settings }) {
       return
     }
 
-    // إزالة الطلبات التي خرجت من حالة "جديد"
     for (const prevKey of Array.from(alertedNewOrderKeysRef.current)) {
       if (!currentNewKeys.has(prevKey)) {
         alertedNewOrderKeysRef.current.delete(prevKey)
@@ -989,4 +997,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-        }
+    }
