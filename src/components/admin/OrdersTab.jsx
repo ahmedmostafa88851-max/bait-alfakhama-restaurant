@@ -591,11 +591,11 @@ export default function OrdersTab({ settings }) {
             setSoundErr(`تعذر تحميل ملف الصوت (${CUSTOM_SOUND_URL}). تأكد من رفعه داخل مجلد public.`)
           })
         }
-        customAudioRef.current.pause()
         customAudioRef.current.currentTime = 0
         const playPromise = customAudioRef.current.play()
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch((e) => {
+            if (e?.name === 'AbortError') return
             setSoundErr(e?.message ? `تعذر تشغيل النغمة: ${e.message}` : 'تعذر تشغيل النغمة في المتصفح.')
           })
         }
@@ -1212,4 +1212,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-                                                  }
+    }
