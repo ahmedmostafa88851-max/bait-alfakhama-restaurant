@@ -1,5 +1,6 @@
+// SettingsTab.jsx
 import { useEffect, useState } from 'react'
-import { Loader2, Check, Store } from 'lucide-react'
+import { Loader2, Check, Store, Clock } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useSettings } from '../../hooks/useSite'
 import { money } from '../../constants'
@@ -17,6 +18,9 @@ export default function SettingsTab() {
         restaurantName: settings.restaurantName || '',
         tagline: settings.tagline || '',
         isOpen: settings.isOpen !== false,
+        autoSchedule: settings.autoSchedule !== false,
+        openTime: settings.openTime || '11:00',
+        closeTime: settings.closeTime || '01:00',
         deliveryFee: String(settings.deliveryFee ?? 0),
         minOrder: String(settings.minOrder ?? 0),
         deliveryTime: settings.deliveryTime || '',
@@ -54,6 +58,9 @@ export default function SettingsTab() {
         restaurantName: form.restaurantName.trim(),
         tagline: form.tagline.trim(),
         isOpen: form.isOpen,
+        autoSchedule: form.autoSchedule !== false,
+        openTime: String(form.openTime || '11:00').trim(),
+        closeTime: String(form.closeTime || '01:00').trim(),
         deliveryFee: Number(form.deliveryFee) || 0,
         minOrder: Number(form.minOrder) || 0,
         deliveryTime: form.deliveryTime.trim(),
@@ -85,6 +92,7 @@ export default function SettingsTab() {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => set('isOpen', !form.isOpen)}
             className={`h-7 w-12 rounded-full border transition-colors relative shrink-0 ${
               form.isOpen ? 'bg-emerald-500/80 border-emerald-400' : 'bg-white/10 border-white/20'
@@ -93,6 +101,63 @@ export default function SettingsTab() {
           >
             <span className={`absolute top-[2px] h-[22px] w-[22px] rounded-full bg-white transition-all ${form.isOpen ? 'left-[2px]' : 'right-[2px]'}`} />
           </button>
+        </div>
+      </div>
+
+      <div className="panel p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Clock size={16} className="text-primary" />
+            <div>
+              <div className="text-[12.5px] font-bold text-white/75">مواعيد الفتح والإغلاق التلقائية</div>
+              <div className="text-[10.5px] text-white/40">يدعم الفترات الممتدة لبعد منتصف الليل (مثل 11:00 إلى 01:00)</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setForm((p) => ({
+                ...p,
+                autoSchedule: true,
+                openTime: '11:00',
+                closeTime: '01:00',
+              }))
+            }
+            className="rounded-full border border-primary/40 bg-primary/15 px-3 py-1 text-[11px] font-bold text-primary hover:bg-primary/25"
+          >
+            ضبط 11 ص – 1 ص
+          </button>
+        </div>
+
+        <label className="flex items-center gap-2 text-[12px] text-white/80 cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={form.autoSchedule !== false}
+            onChange={(e) => set('autoSchedule', e.target.checked)}
+            className="h-4 w-4 accent-amber-400"
+          />
+          تفعيل الفتح والإغلاق التلقائي حسب المواعيد المحددة
+        </label>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-[10.5px] text-white/40 mb-1 block">وقت الفتح</label>
+            <input
+              type="time"
+              className="field"
+              value={form.openTime || '11:00'}
+              onChange={(e) => set('openTime', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-[10.5px] text-white/40 mb-1 block">وقت الإغلاق</label>
+            <input
+              type="time"
+              className="field"
+              value={form.closeTime || '01:00'}
+              onChange={(e) => set('closeTime', e.target.value)}
+            />
+          </div>
         </div>
       </div>
 
@@ -139,7 +204,7 @@ export default function SettingsTab() {
       {err && <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
       {msg && <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[12px] text-emerald-200 flex items-center gap-1.5"><Check size={13} /> {msg}</div>}
 
-      <button onClick={save} disabled={saving} className="btn-gold w-full py-3 text-[14px] flex items-center justify-center gap-2">
+      <button type="button" onClick={save} disabled={saving} className="btn-gold w-full py-3 text-[14px] flex items-center justify-center gap-2">
         {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} حفظ الإعدادات
       </button>
     </div>
