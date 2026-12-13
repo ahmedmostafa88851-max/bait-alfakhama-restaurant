@@ -534,6 +534,7 @@ export default function OrdersTab({ settings }) {
   const [expanded, setExpanded] = useState({})
   const [busyId, setBusyId] = useState('')
   const [err, setErr] = useState('')
+  const [soundErr, setSoundErr] = useState('')
   const [courierForm, setCourierForm] = useState({})
   const [activeCourierRow, setActiveCourierRow] = useState({})
   const [soundEnabled, setSoundEnabled] = useState(() => readSavedSoundEnabled())
@@ -580,15 +581,24 @@ export default function OrdersTab({ settings }) {
   }, [])
 
   const playLoudChime = useCallback(() => {
+    setSoundErr('')
     try {
       if (CUSTOM_SOUND_URL) {
         if (!customAudioRef.current) {
           customAudioRef.current = new Audio(CUSTOM_SOUND_URL)
           customAudioRef.current.volume = 1.0
+          customAudioRef.current.addEventListener('error', () => {
+            setSoundErr(`تعذر تحميل ملف الصوت (${CUSTOM_SOUND_URL}). تأكد من رفعه داخل مجلد public.`)
+          })
         }
         customAudioRef.current.pause()
         customAudioRef.current.currentTime = 0
-        void customAudioRef.current.play()
+        const playPromise = customAudioRef.current.play()
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((e) => {
+            setSoundErr(e?.message ? `تعذر تشغيل النغمة: ${e.message}` : 'تعذر تشغيل النغمة في المتصفح.')
+          })
+        }
         return
       }
 
@@ -617,12 +627,19 @@ export default function OrdersTab({ settings }) {
         osc.start(now + at)
         osc.stop(now + at + dur + 0.02)
       })
-    } catch {
-      // تجاهل أخطاء الصوت في المتصفح
+    } catch (e) {
+      setSoundErr(e?.message ? `خطأ في الصوت: ${e.message}` : 'تعذر تشغيل الصوت.')
     }
   }, [getAudioContext])
 
   const enableSound = () => {
+    getAudioContext()
+    writeSavedSoundEnabled(true)
+    setSoundEnabled(true)
+    playLoudChime()
+  }
+
+  const handleTestSound = () => {
     getAudioContext()
     writeSavedSoundEnabled(true)
     setSoundEnabled(true)
@@ -905,6 +922,14 @@ export default function OrdersTab({ settings }) {
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={handleTestSound}
+            className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-white/80 hover:border-primary/50 hover:text-primary inline-flex items-center gap-1"
+          >
+            <Volume2 size={12} /> اختبار الصوت
+          </button>
+
           {ringing && (
             <button
               type="button"
@@ -925,6 +950,12 @@ export default function OrdersTab({ settings }) {
           </button>
         </div>
       </div>
+
+      {soundErr && (
+        <div className="mb-2 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">
+          {soundErr}
+        </div>
+      )}
 
       {ringing && (
         <div className="mb-2 rounded-xl border border-primary/50 bg-primary/15 px-3 py-2 text-[12px] font-bold text-primary flex items-center justify-between gap-2">
@@ -1181,4 +1212,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-      }
+                                                  }
