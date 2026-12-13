@@ -325,7 +325,7 @@ function buildCashierSummary(orderObj, settings) {
           const unitPrice = Number(it?.price) || 0
           const lineTotal = unitPrice > 0 ? `${formatPriceNum(unitPrice * qty)} ر.س` : ''
           const title = `*• ${it?.name || 'صنف'} (×${qty})${lineTotal ? ` — ${lineTotal}` : ''}*`
-          const details = [it?.optionLabel, it?.notes].filter(Boolean).join(' • ')
+          const details = [it?.optionLabel, it?.notes].filter(Boolean).join(' | ')
           return details ? `${title}\n     ↳ ${details}` : title
         })
         .join('\n\n')
@@ -336,27 +336,27 @@ function buildCashierSummary(orderObj, settings) {
   const discountNum = Number(orderObj?.discount) || 0
 
   const topLines = [
-    `👑 *طلب ${code || ''} — مطاعم بيت الفخامة*`.replace(/\s+—/, ' —'),
-    `📌 *الحالة:* ${statusText}`,
-    `🛵 *النوع:* ${orderTypeText}${addressText ? ` — ${addressText}` : ''}`,
-    paymentText ? `💳 *الدفع:* ${paymentText}` : '',
+    code ? `*طلب ${code} — مطاعم بيت الفخامة*` : `*طلب — مطاعم بيت الفخامة*`,
+    `*الحالة:* ${statusText}`,
+    `*النوع:* ${orderTypeText}`,
+    paymentText ? `*الدفع:* ${paymentText}` : '',
     `━━━━━━━━━━━━━━━━━━━━`,
   ].filter(Boolean)
 
   const summaryLines = [
     `━━━━━━━━━━━━━━━━━━━━`,
-    `💰 *الإجمالي:* ${grandTotal} ر.س`,
-    discountNum > 0 ? `🏷️ *الخصم:* -${formatPriceNum(discountNum)} ر.س` : '',
-    deliveryFeeNum > 0 ? `🚚 *التوصيل:* ${formatPriceNum(deliveryFeeNum)} ر.س` : '',
-    totalQty > 0 ? `📦 *إجمالي القطع:* ${totalQty} أصناف` : '',
-    orderObj?.notes ? `📝 *ملاحظات:* ${orderObj.notes}` : '',
+    `*الإجمالي:* ${grandTotal} ر.س`,
+    discountNum > 0 ? `*الخصم:* -${formatPriceNum(discountNum)} ر.س` : '',
+    deliveryFeeNum > 0 ? `*التوصيل:* ${formatPriceNum(deliveryFeeNum)} ر.س` : '',
+    totalQty > 0 ? `*إجمالي القطع:* ${totalQty} أصناف` : '',
+    orderObj?.notes ? `*ملاحظات:* ${orderObj.notes}` : '',
     ``,
-    `👤 *العميل:* ${customerName}`,
-    customerPhone ? `📞 *الجوال:* ${customerPhone}` : '',
-    addressText ? `📍 *العنوان:* ${addressText}` : '',
+    `*العميل:* ${customerName}`,
+    customerPhone ? `*الجوال:* ${customerPhone}` : '',
+    addressText ? `*العنوان:* ${addressText}` : '',
   ].filter((line) => line !== undefined && line !== null && line !== '')
 
-  return `${topLines.join('\n')}\n\n🍽️ *الأصناف:*\n\n${itemsBlock}\n\n${summaryLines.join('\n')}`.trim()
+  return `${topLines.join('\n')}\n\n*الأصناف:*\n\n${itemsBlock}\n\n${summaryLines.join('\n')}`.trim()
 }
 
 function buildCustomerStatusMessage(orderObj, settings) {
@@ -1026,4 +1026,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-    }
+}
