@@ -77,6 +77,12 @@ function getOrderDigits(orderObj) {
   return raw.replace(/^#?BF-?/i, '').trim()
 }
 
+function formatPriceNum(val) {
+  const num = Number(val)
+  if (!Number.isFinite(num)) return '0.00'
+  return num.toFixed(2)
+}
+
 function buildDeliveryPayload(orderObj, status) {
   const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميل'
   const customerPhone = orderObj?.customer?.phone || orderObj?.customerPhone || ''
@@ -298,36 +304,59 @@ function isDriverStatus(step) {
 }
 
 function buildCashierSummary(orderObj, settings) {
-  const base = String(buildOrderMessage(orderObj, settings) || '').trim()
-  const code = getOrderCode(orderObj) || orderObj?.id || ''
+  const code = getOrderCode(orderObj) || (orderObj?.id ? `#${orderObj.id}` : '')
+  const statusText = String(orderObj?.status || 'جديد').trim()
+  const orderTypeText = ORDER_TYPE_LABEL[orderObj?.orderType] || orderObj?.orderType || 'توصيل'
+  const paymentText = PAYMENT_LABEL[orderObj?.payment] || orderObj?.payment || ''
   const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميل'
   const customerPhone = orderObj?.customer?.phone || orderObj?.customerPhone || ''
   const district = orderObj?.address?.district || orderObj?.district || ''
   const street = orderObj?.address?.street || orderObj?.street || ''
   const addressText = [district, street].filter(Boolean).join(' — ')
-  const orderTypeText = ORDER_TYPE_LABEL[orderObj?.orderType] || orderObj?.orderType || ''
-  const statusText = String(orderObj?.status || 'جديد').trim()
 
-  const cleanedBase = base
-    .replace(/\*?طلب جديد من مطاعم بيت الفخامة\*?/g, '')
-    .replace(/رقم الطلب:\s*#?\S+/g, '')
-    .replace(/نوع الطلب:\s*.+/g, '')
-    .replace(/الاسم:\s*.+/g, '')
-    .replace(/الجوال:\s*.+/g, '')
-    .replace(/المجموع:\s*.+/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  const itemsList = Array.isArray(orderObj?.items) ? orderObj.items : []
+  let totalQty = 0
 
-  const headerLines = [
-    `*طلب للكاشير — مطاعم بيت الفخامة*`,
-    code ? `رقم الطلب: ${code}` : '',
-    `الحالة: ${statusText}`,
-    orderTypeText ? `نوع الطلب: ${orderTypeText}` : '',
-    `العميل: ${customerName}${customerPhone ? ` | الجوال: ${customerPhone}` : ''}`,
-    addressText ? `العنوان: ${addressText}` : '',
+  const itemsBlock = itemsList.length
+    ? itemsList
+        .map((it) => {
+          const qty = Math.max(1, Number(it?.qty) || 1)
+          totalQty += qty
+          const unitPrice = Number(it?.price) || 0
+          const lineTotal = unitPrice > 0 ? `${formatPriceNum(unitPrice * qty)} ر.س` : ''
+          const title = `*• ${it?.name || 'صنف'} (×${qty})${lineTotal ? ` — ${lineTotal}` : ''}*`
+          const details = [it?.optionLabel, it?.notes].filter(Boolean).join(' • ')
+          return details ? `${title}\n     ↳ ${details}` : title
+        })
+        .join('\n\n')
+    : String(buildOrderMessage(orderObj, settings) || '').trim()
+
+  const grandTotal = formatPriceNum(orderObj?.total ?? orderObj?.totalAmount ?? 0)
+  const deliveryFeeNum = Number(orderObj?.deliveryFee) || 0
+  const discountNum = Number(orderObj?.discount) || 0
+
+  const topLines = [
+    `👑 *طلب ${code || ''} — مطاعم بيت الفخامة*`.replace(/\s+—/, ' —'),
+    `📌 *الحالة:* ${statusText}`,
+    `🛵 *النوع:* ${orderTypeText}${addressText ? ` — ${addressText}` : ''}`,
+    paymentText ? `💳 *الدفع:* ${paymentText}` : '',
+    `━━━━━━━━━━━━━━━━━━━━`,
   ].filter(Boolean)
 
-  return `${headerLines.join('\n')}\n\n${cleanedBase}`.trim()
+  const summaryLines = [
+    `━━━━━━━━━━━━━━━━━━━━`,
+    `💰 *الإجمالي:* ${grandTotal} ر.س`,
+    discountNum > 0 ? `🏷️ *الخصم:* -${formatPriceNum(discountNum)} ر.س` : '',
+    deliveryFeeNum > 0 ? `🚚 *التوصيل:* ${formatPriceNum(deliveryFeeNum)} ر.س` : '',
+    totalQty > 0 ? `📦 *إجمالي القطع:* ${totalQty} أصناف` : '',
+    orderObj?.notes ? `📝 *ملاحظات:* ${orderObj.notes}` : '',
+    ``,
+    `👤 *العميل:* ${customerName}`,
+    customerPhone ? `📞 *الجوال:* ${customerPhone}` : '',
+    addressText ? `📍 *العنوان:* ${addressText}` : '',
+  ].filter((line) => line !== undefined && line !== null && line !== '')
+
+  return `${topLines.join('\n')}\n\n🍽️ *الأصناف:*\n\n${itemsBlock}\n\n${summaryLines.join('\n')}`.trim()
 }
 
 function buildCustomerStatusMessage(orderObj, settings) {
