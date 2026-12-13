@@ -32,7 +32,7 @@ import {
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
-const CASHIER_WHATSAPP_PHONE = '966558507929'
+const CASHIER_WHATSAPP_PHONE = '966539747778'
 // ضع مسار ملف صوتي داخل مجلد public إذا أردت نغمة مخصصة، مثل '/order-alert.mp3'
 const CUSTOM_SOUND_URL = ''
 
