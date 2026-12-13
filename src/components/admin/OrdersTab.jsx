@@ -30,6 +30,7 @@ import {
 } from '../../constants'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
+const SOUND_ENABLED_KEY = 'fakhama_orders_sound_enabled_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 const CASHIER_WHATSAPP_PHONE = '966539747778'
@@ -39,6 +40,22 @@ const CUSTOM_SOUND_URL = '/Old%20ring%20tone.mp3'
 const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 })
+
+function readSavedSoundEnabled() {
+  try {
+    return localStorage.getItem(SOUND_ENABLED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeSavedSoundEnabled(enabled) {
+  try {
+    localStorage.setItem(SOUND_ENABLED_KEY, enabled ? '1' : '0')
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
 
 function mapArabicStatusToDelivery(status) {
   const s = String(status || '').trim()
@@ -519,7 +536,7 @@ export default function OrdersTab({ settings }) {
   const [err, setErr] = useState('')
   const [courierForm, setCourierForm] = useState({})
   const [activeCourierRow, setActiveCourierRow] = useState({})
-  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(() => readSavedSoundEnabled())
   const [ringing, setRinging] = useState(false)
   const [alertOrderCode, setAlertOrderCode] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
@@ -527,8 +544,28 @@ export default function OrdersTab({ settings }) {
   const syncedSignaturesRef = useRef(new Set())
   const audioCtxRef = useRef(null)
   const customAudioRef = useRef(null)
+  const ringIntervalRef = useRef(null)
   const alertedNewOrderKeysRef = useRef(new Set())
   const initializedOrdersRef = useRef(false)
+
+  const clearRingTimer = useCallback(() => {
+    if (ringIntervalRef.current) {
+      clearInterval(ringIntervalRef.current)
+      ringIntervalRef.current = null
+    }
+  }, [])
+
+  const silenceAudioNow = useCallback(() => {
+    clearRingTimer()
+    try {
+      if (customAudioRef.current) {
+        customAudioRef.current.pause()
+        customAudioRef.current.currentTime = 0
+      }
+    } catch {
+      // تجاهل أخطاء إيقاف الصوت
+    }
+  }, [clearRingTimer])
 
   const getAudioContext = useCallback(() => {
     const AudioCtx = window.AudioContext || window.webkitAudioContext
@@ -549,6 +586,7 @@ export default function OrdersTab({ settings }) {
           customAudioRef.current = new Audio(CUSTOM_SOUND_URL)
           customAudioRef.current.volume = 1.0
         }
+        customAudioRef.current.pause()
         customAudioRef.current.currentTime = 0
         void customAudioRef.current.play()
         return
@@ -586,14 +624,22 @@ export default function OrdersTab({ settings }) {
 
   const enableSound = () => {
     getAudioContext()
+    writeSavedSoundEnabled(true)
     setSoundEnabled(true)
     playLoudChime()
   }
 
-  const stopRinging = () => {
+  const stopRinging = useCallback(() => {
+    silenceAudioNow()
     setRinging(false)
     setAlertOrderCode('')
-  }
+  }, [silenceAudioNow])
+
+  useEffect(() => {
+    return () => {
+      silenceAudioNow()
+    }
+  }, [silenceAudioNow])
 
   const handleCopySummary = async (orderObj, rowKey) => {
     const text = buildCashierSummary(orderObj, settings)
@@ -711,19 +757,23 @@ export default function OrdersTab({ settings }) {
         playLoudChime()
       }
     } else if (newOrders.length === 0) {
+      silenceAudioNow()
       setRinging(false)
       setAlertOrderCode('')
     }
-  }, [allOrders, soundEnabled, playLoudChime])
+  }, [allOrders, soundEnabled, playLoudChime, silenceAudioNow])
 
-  // تكرار النغمة كل 4 ثوانٍ طالما يوجد طلب جديد لم يُعالج
+  // تكرار النغمة كل 6 ثوانٍ طالما الرنين مفعّل ولم يضغط المستخدم إيقاف الصوت
   useEffect(() => {
+    clearRingTimer()
     if (!ringing || !soundEnabled) return
-    const timer = setInterval(() => {
+    ringIntervalRef.current = setInterval(() => {
       playLoudChime()
-    }, 4000)
-    return () => clearInterval(timer)
-  }, [ringing, soundEnabled, playLoudChime])
+    }, 6000)
+    return () => {
+      clearRingTimer()
+    }
+  }, [ringing, soundEnabled, playLoudChime, clearRingTimer])
 
   // إرسال الطلبات الجديدة أو المحدّثة تلقائياً إلى قاعدة بيانات تطبيق التوصيل
   useEffect(() => {
@@ -768,6 +818,7 @@ export default function OrdersTab({ settings }) {
         (o) => orderKey(o) !== rowKey && isNewOrderStatus(o.status),
       )
       if (!stillHasNew) {
+        silenceAudioNow()
         setRinging(false)
         setAlertOrderCode('')
       }
@@ -842,13 +893,15 @@ export default function OrdersTab({ settings }) {
             <button
               type="button"
               onClick={() => {
+                silenceAudioNow()
+                writeSavedSoundEnabled(false)
                 setSoundEnabled(false)
                 setRinging(false)
                 setAlertOrderCode('')
               }}
               className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1"
             >
-              <Volume2 size={12} /> الصوت مفعّل
+              <Volume2 size={12} /> التنبيه مفعّل
             </button>
           )}
 
@@ -858,7 +911,7 @@ export default function OrdersTab({ settings }) {
               onClick={stopRinging}
               className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 inline-flex items-center gap-1 animate-pulse"
             >
-              <VolumeX size={12} /> إيقاف الرنة
+              <VolumeX size={12} /> إيقاف الصوت
             </button>
           )}
 
@@ -883,7 +936,7 @@ export default function OrdersTab({ settings }) {
             onClick={stopRinging}
             className="rounded-lg bg-primary/20 px-2.5 py-1 text-[11px] text-white hover:bg-primary/30"
           >
-            إيقاف التنبيه
+            إيقاف الصوت
           </button>
         </div>
       )}
@@ -1128,4 +1181,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-    }
+      }
