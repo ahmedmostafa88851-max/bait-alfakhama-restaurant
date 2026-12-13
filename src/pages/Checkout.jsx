@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+// Checkout.jsx
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
 import {
-  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, AlertTriangle,
+  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, Clock,
 } from 'lucide-react'
 import { db } from '../lib/db'
 import { auth } from '../lib/auth'
@@ -17,6 +18,38 @@ const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 const CUSTOMER_PROFILE_KEY = 'fakhama_customer_profile_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+
+const DEFAULT_OPEN_MINUTES = 11 * 60 // 660 دقيقة (11:00)
+const DEFAULT_CLOSE_MINUTES = 1 * 60 // 60 دقيقة (01:00 اليوم التالي)
+
+function parseTimeToMinutes(timeStr, fallbackMinutes) {
+  if (typeof timeStr !== 'string') return fallbackMinutes
+  const trimmed = timeStr.trim()
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/)
+  if (!match) return fallbackMinutes
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return fallbackMinutes
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return fallbackMinutes
+  return hours * 60 + minutes
+}
+
+function formatMinutesToArabic12h(totalMinutes) {
+  const minsInDay = ((totalMinutes % 1440) + 1440) % 1440
+  const h24 = Math.floor(minsInDay / 60)
+  const mins = minsInDay % 60
+  const period = h24 >= 12 ? 'م' : 'ص'
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+  return mins === 0 ? `${h12} ${period}` : `${h12}:${String(mins).padStart(2, '0')} ${period}`
+}
+
+function isWithinBusinessHours(openMinutes, closeMinutes, date = new Date()) {
+  const nowMinutes = date.getHours() * 60 + date.getMinutes()
+  if (closeMinutes <= openMinutes) {
+    return nowMinutes >= openMinutes || nowMinutes <= closeMinutes
+  }
+  return nowMinutes >= openMinutes && nowMinutes <= closeMinutes
+}
 
 const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -172,7 +205,40 @@ export default function Checkout() {
   const navigate = useNavigate()
   const { items, subtotal, discount, coupon, total, clear } = useCart()
   const { settings } = useSettings()
-  const isOpen = settings?.isOpen !== false
+
+  const openMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.openTime, DEFAULT_OPEN_MINUTES),
+    [settings?.openTime],
+  )
+  const closeMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.closeTime, DEFAULT_CLOSE_MINUTES),
+    [settings?.closeTime],
+  )
+  const workingHoursText = useMemo(
+    () => `${formatMinutesToArabic12h(openMinutes)} – ${formatMinutesToArabic12h(closeMinutes)}`,
+    [openMinutes, closeMinutes],
+  )
+
+  const [inHours, setInHours] = useState(() =>
+    isWithinBusinessHours(openMinutes, closeMinutes),
+  )
+
+  useEffect(() => {
+    const syncHours = () => setInHours(isWithinBusinessHours(openMinutes, closeMinutes))
+    syncHours()
+    const timer = window.setInterval(syncHours, 60000)
+    window.addEventListener('focus', syncHours)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncHours)
+    }
+  }, [openMinutes, closeMinutes])
+
+  const useSchedule = settings?.autoSchedule !== false
+  const isOpen = settings?.isOpen !== false && (!useSchedule || inHours)
+  const closedText =
+    settings?.closedMessage ||
+    `المطعم مغلق حاليًا. مواعيد استقبال الطلبات يوميًا من ${workingHoursText}.`
 
   const [initialDefaults] = useState(() => getInitialCustomerDefaults())
 
@@ -339,6 +405,9 @@ export default function Checkout() {
 
   const submit = async () => {
     setError('')
+    if (!isOpen) {
+      return setError(closedText)
+    }
     const cleanPhone = normalizePhone(phone)
     if (!name.trim()) return setError('الرجاء كتابة الاسم')
     if (!/^05\d{8}$/.test(cleanPhone)) return setError('رقم الجوال غير صحيح — اكتبه بصيغة 05xxxxxxxx')
@@ -443,9 +512,9 @@ export default function Checkout() {
       </div>
 
       {!isOpen && (
-        <div className="panel p-3 mb-3 flex items-start gap-2 border-amber-400/35 bg-amber-400/10 text-amber-200 text-[12px]">
-          <AlertTriangle size={17} className="text-amber-300 shrink-0 mt-0.5" />
-          <span>{settings?.closedMessage || 'المطعم مغلق حاليًا، يمكنك إرسال طلبك وسيتم ترتيبه حسب أوقات العمل.'}</span>
+        <div className="panel p-3 mb-3 flex items-start gap-2 border-rose-400/35 bg-rose-500/12 text-rose-200 text-[12px]">
+          <Clock size={17} className="text-rose-300 shrink-0 mt-0.5" />
+          <span>{closedText}</span>
         </div>
       )}
 
@@ -617,12 +686,25 @@ export default function Checkout() {
         <p className="mt-3 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-200">{error}</p>
       )}
 
-      <button type="button" onClick={submit} disabled={sending} className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2">
-        {sending ? (<><Loader2 size={18} className="animate-spin" /> جاري إرسال الطلب...</>) : 'تأكيد وإرسال الطلب'}
+      <button
+        type="button"
+        onClick={submit}
+        disabled={sending || !isOpen}
+        className="btn-gold w-full py-3.5 mt-3 text-[15px] flex items-center justify-center gap-2 disabled:opacity-50"
+      >
+        {sending ? (
+          <>
+            <Loader2 size={18} className="animate-spin" /> جاري إرسال الطلب...
+          </>
+        ) : isOpen ? (
+          'تأكيد وإرسال الطلب'
+        ) : (
+          `مغلق حاليًا (${workingHoursText})`
+        )}
       </button>
       <p className="text-center text-[10.5px] text-white/30 mt-2 flex items-center justify-center gap-1">
         <MapPin size={11} /> سنرسل تفاصيل الطلب للمطعم ونعرض لك حالة الطلب مباشرة
       </p>
     </div>
   )
-      }
+                                       }
