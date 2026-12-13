@@ -1,18 +1,38 @@
 // OrdersTab.jsx
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import { Phone, MessageCircle, MapPin, ChevronDown, RefreshCw, Loader2, Inbox } from 'lucide-react'
+import {
+  Phone,
+  MessageCircle,
+  MapPin,
+  ChevronDown,
+  RefreshCw,
+  Loader2,
+  Inbox,
+  Volume2,
+  VolumeX,
+  Copy,
+  Check,
+  Send,
+} from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { db } from '../../lib/db'
 import { share } from '../../lib/share'
 import MapView from '../MapView'
 import {
-  STATUSES, statusMeta, money, formatDate, ORDER_TYPE_LABEL, PAYMENT_LABEL, buildOrderMessage,
+  STATUSES,
+  statusMeta,
+  money,
+  formatDate,
+  ORDER_TYPE_LABEL,
+  PAYMENT_LABEL,
+  buildOrderMessage,
 } from '../../constants'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
+const CASHIER_WHATSAPP_PHONE = '966558507929'
 
 const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -33,6 +53,11 @@ function mapArabicStatusToDelivery(status) {
 
 function rawIncludesCancel(s, lower) {
   return s.includes('إلغاء') || s.includes('الغاء') || lower === 'cancelled' || lower === 'canceled'
+}
+
+function isNewOrderStatus(status) {
+  const s = String(status || '').trim().toLowerCase()
+  return s === 'جديد' || s.includes('جديد') || s === 'new'
 }
 
 function getOrderCode(orderObj) {
@@ -270,6 +295,29 @@ function isDriverStatus(step) {
   )
 }
 
+function buildCashierSummary(orderObj, settings) {
+  const base = buildOrderMessage(orderObj, settings)
+  const code = getOrderCode(orderObj) || orderObj?.id || ''
+  const customerName = orderObj?.customer?.name || orderObj?.customerName || 'عميل'
+  const customerPhone = orderObj?.customer?.phone || orderObj?.customerPhone || ''
+  const district = orderObj?.address?.district || orderObj?.district || ''
+  const street = orderObj?.address?.street || orderObj?.street || ''
+  const addressText = [district, street].filter(Boolean).join(' — ')
+
+  const lines = [
+    `طلب جديد للكاشير — مطاعم بيت الفخامة`,
+    code ? `رقم الطلب: ${code}` : '',
+    `العميل: ${customerName}`,
+    customerPhone ? `الجوال: ${customerPhone}` : '',
+    addressText ? `العنوان: ${addressText}` : '',
+    `الحالة: ${orderObj?.status || 'جديد'}`,
+    '',
+    base,
+  ].filter((line) => line !== undefined && line !== null)
+
+  return lines.join('\n').trim()
+}
+
 function buildCustomerStatusMessage(orderObj, settings) {
   const raw = String(orderObj?.status || '').trim()
   const lower = raw.toLowerCase()
@@ -328,7 +376,90 @@ export default function OrdersTab({ settings }) {
   const [err, setErr] = useState('')
   const [courierForm, setCourierForm] = useState({})
   const [activeCourierRow, setActiveCourierRow] = useState({})
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [ringing, setRinging] = useState(false)
+  const [copiedKey, setCopiedKey] = useState('')
+
   const syncedSignaturesRef = useRef(new Set())
+  const audioCtxRef = useRef(null)
+  const seenNewOrderKeysRef = useRef(new Set())
+  const initializedOrdersRef = useRef(false)
+
+  const getAudioContext = useCallback(() => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtx) return null
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new AudioCtx()
+    }
+    if (audioCtxRef.current.state === 'suspended') {
+      void audioCtxRef.current.resume()
+    }
+    return audioCtxRef.current
+  }, [])
+
+  const playChimeOnce = useCallback(() => {
+    try {
+      const ctx = getAudioContext()
+      if (!ctx) return
+      const now = ctx.currentTime
+      const notes = [880, 1174.66, 880, 1318.5]
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'triangle'
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14)
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14)
+        gain.gain.exponentialRampToValueAtTime(0.25, now + idx * 0.14 + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.13)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(now + idx * 0.14)
+        osc.stop(now + idx * 0.14 + 0.14)
+      })
+    } catch {
+      // تجاهل أخطاء الصوت في المتصفح
+    }
+  }, [getAudioContext])
+
+  const enableSound = () => {
+    getAudioContext()
+    setSoundEnabled(true)
+    playChimeOnce()
+  }
+
+  const stopRinging = () => {
+    setRinging(false)
+  }
+
+  const handleCopySummary = async (orderObj, rowKey) => {
+    const text = buildCashierSummary(orderObj, settings)
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand('copy')
+        document.body.removeChild(ta)
+      }
+      setCopiedKey(rowKey)
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === rowKey ? '' : prev))
+      }, 2000)
+    } catch {
+      // تجاهل خطأ النسخ
+    }
+  }
+
+  const handleSendToCashier = (orderObj) => {
+    const phone = toIntl(CASHIER_WHATSAPP_PHONE)
+    if (!phone) return
+    share.whatsapp(phone, buildCashierSummary(orderObj, settings))
+  }
 
   useEffect(() => {
     const sync = () => setLocalVersion((v) => v + 1)
@@ -375,6 +506,58 @@ export default function OrdersTab({ settings }) {
       .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
   }, [data, localVersion, statusOverrides])
 
+  // مراقبة وصول طلبات جديدة لتشغيل التنبيه الصوتي
+  useEffect(() => {
+    if (!allOrders.length && !initializedOrdersRef.current) return
+
+    const currentNewKeys = new Set(
+      allOrders
+        .filter((o) => isNewOrderStatus(o.status))
+        .map((o) => orderKey(o))
+        .filter(Boolean),
+    )
+
+    if (!initializedOrdersRef.current) {
+      initializedOrdersRef.current = true
+      seenNewOrderKeysRef.current = currentNewKeys
+      if (currentNewKeys.size > 0 && soundEnabled) {
+        setRinging(true)
+        playChimeOnce()
+      }
+      return
+    }
+
+    let hasBrandNewOrder = false
+    for (const k of currentNewKeys) {
+      if (!seenNewOrderKeysRef.current.has(k)) {
+        hasBrandNewOrder = true
+      }
+    }
+
+    seenNewOrderKeysRef.current = currentNewKeys
+
+    if (currentNewKeys.size === 0) {
+      setRinging(false)
+      return
+    }
+
+    if (hasBrandNewOrder) {
+      setRinging(true)
+      if (soundEnabled) {
+        playChimeOnce()
+      }
+    }
+  }, [allOrders, soundEnabled, playChimeOnce])
+
+  // تكرار النغمة كل 5 ثوانٍ طالما يوجد طلب جديد لم يُعالج والرنة مفعّلة
+  useEffect(() => {
+    if (!ringing || !soundEnabled) return
+    const timer = setInterval(() => {
+      playChimeOnce()
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [ringing, soundEnabled, playChimeOnce])
+
   // إرسال الطلبات الجديدة أو المحدّثة تلقائياً إلى قاعدة بيانات تطبيق التوصيل
   useEffect(() => {
     if (!allOrders.length) return
@@ -411,6 +594,16 @@ export default function OrdersTab({ settings }) {
     const updatedOrderObj = { ...orderObj, ...patch }
     setBusyId(rowKey)
     setErr('')
+
+    if (!isNewOrderStatus(status)) {
+      seenNewOrderKeysRef.current.delete(rowKey)
+      const stillHasNew = allOrders.some(
+        (o) => orderKey(o) !== rowKey && isNewOrderStatus(o.status),
+      )
+      if (!stillHasNew) {
+        setRinging(false)
+      }
+    }
 
     updateLocalOrderFields(orderObj, patch)
     setStatusOverrides((prev) => ({
@@ -465,17 +658,64 @@ export default function OrdersTab({ settings }) {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-2">
+      <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
         <div className="text-[13px] font-bold text-white/70">الطلبات المباشرة</div>
-        <button
-          type="button"
-          onClick={() => typeof refetch === 'function' && refetch()}
-          className="flex items-center gap-1.5 text-[11px] text-white/45 hover:text-primary"
-        >
-          {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-          تحديث لحظي
-        </button>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {!soundEnabled ? (
+            <button
+              type="button"
+              onClick={enableSound}
+              className="rounded-full border border-primary/50 bg-primary/15 px-2.5 py-1 text-[11px] font-bold text-primary inline-flex items-center gap-1"
+            >
+              <Volume2 size={12} /> تفعيل صوت التنبيه
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSoundEnabled(false)
+                setRinging(false)
+              }}
+              className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1"
+            >
+              <Volume2 size={12} /> الصوت مفعّل
+            </button>
+          )}
+
+          {ringing && (
+            <button
+              type="button"
+              onClick={stopRinging}
+              className="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 inline-flex items-center gap-1 animate-pulse"
+            >
+              <VolumeX size={12} /> إيقاف الرنة
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => typeof refetch === 'function' && refetch()}
+            className="flex items-center gap-1.5 text-[11px] text-white/45 hover:text-primary"
+          >
+            {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+            تحديث لحظي
+          </button>
+        </div>
       </div>
+
+      {ringing && (
+        <div className="mb-2 rounded-xl border border-primary/50 bg-primary/15 px-3 py-2 text-[12px] font-bold text-primary flex items-center justify-between gap-2">
+          <span>يوجد طلب جديد بانتظار المراجعة!</span>
+          <button
+            type="button"
+            onClick={stopRinging}
+            className="rounded-lg bg-primary/20 px-2.5 py-1 text-[11px] text-white hover:bg-primary/30"
+          >
+            إيقاف التنبيه
+          </button>
+        </div>
+      )}
 
       {err && (
         <div className="mb-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
@@ -578,8 +818,8 @@ export default function OrdersTab({ settings }) {
                     )}
                   </div>
 
-                  <div className="flex gap-1.5">
-                    <a href={`tel:${o.customer?.phone || o.customerPhone}`} className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5">
+                  <div className="flex gap-1.5 flex-wrap">
+                    <a href={`tel:${o.customer?.phone || o.customerPhone}`} className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5 min-w-[90px]">
                       <Phone size={13} /> اتصال
                     </a>
                     <button
@@ -590,15 +830,33 @@ export default function OrdersTab({ settings }) {
                           buildCustomerStatusMessage(o, settings),
                         )
                       }
-                      className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
+                      className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5 min-w-[90px]"
                     >
-                      <MessageCircle size={13} /> واتساب
+                      <MessageCircle size={13} /> واتساب العميل
                     </button>
                     {o.location?.link && (
-                      <a href={o.location.link} target="_blank" rel="noreferrer" className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5">
+                      <a href={o.location.link} target="_blank" rel="noreferrer" className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5 min-w-[90px]">
                         <MapPin size={13} /> الموقع
                       </a>
                     )}
+                  </div>
+
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSendToCashier(o)}
+                      className="btn-gold flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
+                    >
+                      <Send size={13} /> واتساب الكاشير
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopySummary(o, rowKey)}
+                      className="btn-ghost flex-1 py-2 text-[12px] font-bold flex items-center justify-center gap-1.5"
+                    >
+                      {copiedKey === rowKey ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
+                      {copiedKey === rowKey ? 'تم النسخ' : 'نسخ الملخص'}
+                    </button>
                   </div>
 
                   {o.location?.lat && (
@@ -699,4 +957,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-}
+         }
