@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+// Header.jsx
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PhoneCall, ShoppingBag } from 'lucide-react'
 import { BRAND, money, customLogo } from '../constants'
@@ -8,12 +9,62 @@ import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
 import ContactSheet from './ContactSheet'
 
+const DEFAULT_OPEN_MINUTES = 11 * 60 // 660 دقيقة (11:00)
+const DEFAULT_CLOSE_MINUTES = 1 * 60 // 60 دقيقة (01:00 اليوم التالي)
+
+function parseTimeToMinutes(timeStr, fallbackMinutes) {
+  if (typeof timeStr !== 'string') return fallbackMinutes
+  const trimmed = timeStr.trim()
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/)
+  if (!match) return fallbackMinutes
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return fallbackMinutes
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return fallbackMinutes
+  return hours * 60 + minutes
+}
+
+function isWithinBusinessHours(openMinutes, closeMinutes, date = new Date()) {
+  const nowMinutes = date.getHours() * 60 + date.getMinutes()
+  if (closeMinutes <= openMinutes) {
+    return nowMinutes >= openMinutes || nowMinutes <= closeMinutes
+  }
+  return nowMinutes >= openMinutes && nowMinutes <= closeMinutes
+}
+
 export default function Header() {
   const [contactOpen, setContactOpen] = useState(false)
   const [logoExhausted, setLogoExhausted] = useState(false)
   const { count, subtotal } = useCart()
   const { settings } = useSettings()
-  const open = settings?.isOpen !== false
+
+  const openMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.openTime, DEFAULT_OPEN_MINUTES),
+    [settings?.openTime],
+  )
+  const closeMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.closeTime, DEFAULT_CLOSE_MINUTES),
+    [settings?.closeTime],
+  )
+
+  const [inHours, setInHours] = useState(() =>
+    isWithinBusinessHours(openMinutes, closeMinutes),
+  )
+
+  useEffect(() => {
+    const syncHours = () => setInHours(isWithinBusinessHours(openMinutes, closeMinutes))
+    syncHours()
+    const timer = window.setInterval(syncHours, 60000)
+    window.addEventListener('focus', syncHours)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncHours)
+    }
+  }, [openMinutes, closeMinutes])
+
+  const useSchedule = settings?.autoSchedule !== false
+  const open = settings?.isOpen !== false && (!useSchedule || inHours)
+
   const rawLogo = customLogo(settings)
   const logoUrl = typeof rawLogo === 'string' ? rawLogo.trim() : ''
 
