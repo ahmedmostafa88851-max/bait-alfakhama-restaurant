@@ -1,13 +1,46 @@
-import { useState } from 'react'
+// Cart.jsx
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Minus, Plus, Trash2, Tag, ShoppingBag, ArrowLeft, Check, X, UtensilsCrossed, AlertCircle,
+  Minus, Plus, Trash2, Tag, ShoppingBag, ArrowLeft, Check, X, UtensilsCrossed, AlertCircle, Clock,
 } from 'lucide-react'
 import { money } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useCoupons, findCoupon, useSettings } from '../hooks/useSite'
 import SmartImage from '../components/SmartImage'
 import CheckoutStepper from '../components/CheckoutStepper'
+
+const DEFAULT_OPEN_MINUTES = 11 * 60 // 660 دقيقة (11:00)
+const DEFAULT_CLOSE_MINUTES = 1 * 60 // 60 دقيقة (01:00 اليوم التالي)
+
+function parseTimeToMinutes(timeStr, fallbackMinutes) {
+  if (typeof timeStr !== 'string') return fallbackMinutes
+  const trimmed = timeStr.trim()
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/)
+  if (!match) return fallbackMinutes
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return fallbackMinutes
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return fallbackMinutes
+  return hours * 60 + minutes
+}
+
+function formatMinutesToArabic12h(totalMinutes) {
+  const minsInDay = ((totalMinutes % 1440) + 1440) % 1440
+  const h24 = Math.floor(minsInDay / 60)
+  const mins = minsInDay % 60
+  const period = h24 >= 12 ? 'م' : 'ص'
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+  return mins === 0 ? `${h12} ${period}` : `${h12}:${String(mins).padStart(2, '0')} ${period}`
+}
+
+function isWithinBusinessHours(openMinutes, closeMinutes, date = new Date()) {
+  const nowMinutes = date.getHours() * 60 + date.getMinutes()
+  if (closeMinutes <= openMinutes) {
+    return nowMinutes >= openMinutes || nowMinutes <= closeMinutes
+  }
+  return nowMinutes >= openMinutes && nowMinutes <= closeMinutes
+}
 
 function CartThumb({ image, name }) {
   const [failed, setFailed] = useState(false)
@@ -38,9 +71,44 @@ export default function Cart() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState(false)
 
+  const openMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.openTime, DEFAULT_OPEN_MINUTES),
+    [settings?.openTime],
+  )
+  const closeMinutes = useMemo(
+    () => parseTimeToMinutes(settings?.closeTime, DEFAULT_CLOSE_MINUTES),
+    [settings?.closeTime],
+  )
+  const workingHoursText = useMemo(
+    () => `${formatMinutesToArabic12h(openMinutes)} – ${formatMinutesToArabic12h(closeMinutes)}`,
+    [openMinutes, closeMinutes],
+  )
+
+  const [inHours, setInHours] = useState(() =>
+    isWithinBusinessHours(openMinutes, closeMinutes),
+  )
+
+  useEffect(() => {
+    const syncHours = () => setInHours(isWithinBusinessHours(openMinutes, closeMinutes))
+    syncHours()
+    const timer = window.setInterval(syncHours, 60000)
+    window.addEventListener('focus', syncHours)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', syncHours)
+    }
+  }, [openMinutes, closeMinutes])
+
+  const useSchedule = settings?.autoSchedule !== false
+  const open = settings?.isOpen !== false && (!useSchedule || inHours)
+  const closedText =
+    settings?.closedMessage ||
+    `المطعم مغلق حاليًا. مواعيد استقبال الطلبات يوميًا من ${workingHoursText}.`
+
   const minOrder = Number(settings?.minOrder) || 0
   const hasPriceOnRequest = items.some((it) => it.priceOnRequest || !(Number(it.price) > 0))
   const belowMin = minOrder > 0 && !hasPriceOnRequest && subtotal < minOrder
+  const blockCheckout = !open || belowMin
 
   const apply = (e) => {
     if (e) e.preventDefault()
@@ -204,6 +272,13 @@ export default function Cart() {
         </div>
       </div>
 
+      {!open && (
+        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/12 px-3 py-2.5 text-[12px] text-rose-200">
+          <Clock size={16} className="text-rose-300 shrink-0 mt-0.5" />
+          <span>{closedText}</span>
+        </div>
+      )}
+
       {belowMin && (
         <div className="mt-3 flex items-center gap-2 rounded-2xl border border-amber-400/35 bg-amber-400/10 px-3 py-2.5 text-[12px] text-amber-200">
           <AlertCircle size={16} className="text-amber-300 shrink-0" />
@@ -216,10 +291,10 @@ export default function Cart() {
       <button
         type="button"
         onClick={() => navigate('/checkout')}
-        disabled={belowMin}
+        disabled={blockCheckout}
         className="btn-gold w-full py-3.5 mt-3 text-[15px] disabled:opacity-50"
       >
-        إتمام الطلب
+        {open ? 'إتمام الطلب' : `مغلق حاليًا (${workingHoursText})`}
       </button>
       <Link to="/" className="block text-center text-[12px] text-white/45 mt-3 hover:text-primary">
         إضافة أصناف أخرى
