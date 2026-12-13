@@ -33,6 +33,8 @@ const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 const CASHIER_WHATSAPP_PHONE = '966558507929'
+// ضع مسار ملف صوتي داخل مجلد public إذا أردت نغمة مخصصة، مثل '/order-alert.mp3'
+const CUSTOM_SOUND_URL = ''
 
 const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -378,11 +380,13 @@ export default function OrdersTab({ settings }) {
   const [activeCourierRow, setActiveCourierRow] = useState({})
   const [soundEnabled, setSoundEnabled] = useState(false)
   const [ringing, setRinging] = useState(false)
+  const [alertOrderCode, setAlertOrderCode] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
 
   const syncedSignaturesRef = useRef(new Set())
   const audioCtxRef = useRef(null)
-  const seenNewOrderKeysRef = useRef(new Set())
+  const customAudioRef = useRef(null)
+  const alertedNewOrderKeysRef = useRef(new Set())
   const initializedOrdersRef = useRef(false)
 
   const getAudioContext = useCallback(() => {
@@ -397,24 +401,43 @@ export default function OrdersTab({ settings }) {
     return audioCtxRef.current
   }, [])
 
-  const playChimeOnce = useCallback(() => {
+  const playLoudChime = useCallback(() => {
     try {
+      if (CUSTOM_SOUND_URL) {
+        if (!customAudioRef.current) {
+          customAudioRef.current = new Audio(CUSTOM_SOUND_URL)
+          customAudioRef.current.volume = 1.0
+        }
+        customAudioRef.current.currentTime = 0
+        void customAudioRef.current.play()
+        return
+      }
+
       const ctx = getAudioContext()
       if (!ctx) return
       const now = ctx.currentTime
-      const notes = [880, 1174.66, 880, 1318.5]
-      notes.forEach((freq, idx) => {
+      // نغمة تنبيه عالية ومزدوجة لسهولة سماعها في الجوال والمكان
+      const sequence = [
+        { freq: 1046.5, at: 0, dur: 0.14 },
+        { freq: 1318.5, at: 0.15, dur: 0.14 },
+        { freq: 1567.98, at: 0.30, dur: 0.18 },
+        { freq: 1046.5, at: 0.54, dur: 0.14 },
+        { freq: 1318.5, at: 0.69, dur: 0.14 },
+        { freq: 1567.98, at: 0.84, dur: 0.22 },
+      ]
+
+      sequence.forEach(({ freq, at, dur }) => {
         const osc = ctx.createOscillator()
         const gain = ctx.createGain()
-        osc.type = 'triangle'
-        osc.frequency.setValueAtTime(freq, now + idx * 0.14)
-        gain.gain.setValueAtTime(0.001, now + idx * 0.14)
-        gain.gain.exponentialRampToValueAtTime(0.25, now + idx * 0.14 + 0.02)
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.13)
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(freq, now + at)
+        gain.gain.setValueAtTime(0.001, now + at)
+        gain.gain.exponentialRampToValueAtTime(0.45, now + at + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + at + dur)
         osc.connect(gain)
         gain.connect(ctx.destination)
-        osc.start(now + idx * 0.14)
-        osc.stop(now + idx * 0.14 + 0.14)
+        osc.start(now + at)
+        osc.stop(now + at + dur + 0.02)
       })
     } catch {
       // تجاهل أخطاء الصوت في المتصفح
@@ -424,11 +447,12 @@ export default function OrdersTab({ settings }) {
   const enableSound = () => {
     getAudioContext()
     setSoundEnabled(true)
-    playChimeOnce()
+    playLoudChime()
   }
 
   const stopRinging = () => {
     setRinging(false)
+    setAlertOrderCode('')
   }
 
   const handleCopySummary = async (orderObj, rowKey) => {
@@ -506,57 +530,61 @@ export default function OrdersTab({ settings }) {
       .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
   }, [data, localVersion, statusOverrides])
 
-  // مراقبة وصول طلبات جديدة لتشغيل التنبيه الصوتي
+  // تشغيل التنبيه الفوري مع كل طلب جديد على حدة
   useEffect(() => {
     if (!allOrders.length && !initializedOrdersRef.current) return
 
-    const currentNewKeys = new Set(
-      allOrders
-        .filter((o) => isNewOrderStatus(o.status))
-        .map((o) => orderKey(o))
-        .filter(Boolean),
-    )
+    const newOrders = allOrders.filter((o) => isNewOrderStatus(o.status) && orderKey(o))
+    const currentNewKeys = new Set(newOrders.map((o) => orderKey(o)))
 
     if (!initializedOrdersRef.current) {
       initializedOrdersRef.current = true
-      seenNewOrderKeysRef.current = currentNewKeys
-      if (currentNewKeys.size > 0 && soundEnabled) {
+      alertedNewOrderKeysRef.current = new Set(currentNewKeys)
+      if (newOrders.length > 0) {
+        const latestCode = getOrderCode(newOrders[0]) || newOrders[0].orderNo || newOrders[0].id || ''
+        setAlertOrderCode(String(latestCode))
         setRinging(true)
-        playChimeOnce()
+        if (soundEnabled) {
+          playLoudChime()
+        }
       }
       return
     }
 
-    let hasBrandNewOrder = false
-    for (const k of currentNewKeys) {
-      if (!seenNewOrderKeysRef.current.has(k)) {
-        hasBrandNewOrder = true
+    // إزالة الطلبات التي خرجت من حالة "جديد"
+    for (const prevKey of Array.from(alertedNewOrderKeysRef.current)) {
+      if (!currentNewKeys.has(prevKey)) {
+        alertedNewOrderKeysRef.current.delete(prevKey)
       }
     }
 
-    seenNewOrderKeysRef.current = currentNewKeys
+    const brandNewOrders = newOrders.filter((o) => !alertedNewOrderKeysRef.current.has(orderKey(o)))
 
-    if (currentNewKeys.size === 0) {
-      setRinging(false)
-      return
-    }
-
-    if (hasBrandNewOrder) {
+    if (brandNewOrders.length > 0) {
+      for (const ord of brandNewOrders) {
+        alertedNewOrderKeysRef.current.add(orderKey(ord))
+      }
+      const newest = brandNewOrders[0]
+      const code = getOrderCode(newest) || newest.orderNo || newest.id || ''
+      setAlertOrderCode(String(code))
       setRinging(true)
       if (soundEnabled) {
-        playChimeOnce()
+        playLoudChime()
       }
+    } else if (newOrders.length === 0) {
+      setRinging(false)
+      setAlertOrderCode('')
     }
-  }, [allOrders, soundEnabled, playChimeOnce])
+  }, [allOrders, soundEnabled, playLoudChime])
 
-  // تكرار النغمة كل 5 ثوانٍ طالما يوجد طلب جديد لم يُعالج والرنة مفعّلة
+  // تكرار النغمة كل 4 ثوانٍ طالما يوجد طلب جديد لم يُعالج
   useEffect(() => {
     if (!ringing || !soundEnabled) return
     const timer = setInterval(() => {
-      playChimeOnce()
-    }, 5000)
+      playLoudChime()
+    }, 4000)
     return () => clearInterval(timer)
-  }, [ringing, soundEnabled, playChimeOnce])
+  }, [ringing, soundEnabled, playLoudChime])
 
   // إرسال الطلبات الجديدة أو المحدّثة تلقائياً إلى قاعدة بيانات تطبيق التوصيل
   useEffect(() => {
@@ -596,12 +624,13 @@ export default function OrdersTab({ settings }) {
     setErr('')
 
     if (!isNewOrderStatus(status)) {
-      seenNewOrderKeysRef.current.delete(rowKey)
+      alertedNewOrderKeysRef.current.delete(rowKey)
       const stillHasNew = allOrders.some(
         (o) => orderKey(o) !== rowKey && isNewOrderStatus(o.status),
       )
       if (!stillHasNew) {
         setRinging(false)
+        setAlertOrderCode('')
       }
     }
 
@@ -676,6 +705,7 @@ export default function OrdersTab({ settings }) {
               onClick={() => {
                 setSoundEnabled(false)
                 setRinging(false)
+                setAlertOrderCode('')
               }}
               className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1"
             >
@@ -706,7 +736,9 @@ export default function OrdersTab({ settings }) {
 
       {ringing && (
         <div className="mb-2 rounded-xl border border-primary/50 bg-primary/15 px-3 py-2 text-[12px] font-bold text-primary flex items-center justify-between gap-2">
-          <span>يوجد طلب جديد بانتظار المراجعة!</span>
+          <span>
+            طلب جديد وصل الآن{alertOrderCode ? ` (${alertOrderCode})` : ''} — بانتظار المراجعة!
+          </span>
           <button
             type="button"
             onClick={stopRinging}
@@ -957,4 +989,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-         }
+        }
