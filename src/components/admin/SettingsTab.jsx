@@ -1,9 +1,30 @@
 // SettingsTab.jsx
 import { useEffect, useState } from 'react'
-import { Loader2, Check, Store, Clock } from 'lucide-react'
+import { Loader2, Check, Store, Clock, Flame } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useSettings } from '../../hooks/useSite'
 import { money } from '../../constants'
+
+function ToggleSwitch({ checked, onChange, label, activeClass = 'bg-emerald-500/80 border-emerald-400' }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      aria-label={label}
+      className={`h-7 w-12 rounded-full border transition-colors relative shrink-0 cursor-pointer ${
+        checked ? activeClass : 'bg-white/10 border-white/20'
+      }`}
+    >
+      <span
+        className={`block h-[22px] w-[22px] rounded-full bg-white shadow-sm transition-all duration-200 ${
+          checked ? 'translate-x-[2px]' : '-translate-x-[22px]'
+        }`}
+      />
+    </button>
+  )
+}
 
 export default function SettingsTab() {
   const { settings } = useSettings()
@@ -18,6 +39,7 @@ export default function SettingsTab() {
         restaurantName: settings.restaurantName || '',
         tagline: settings.tagline || '',
         isOpen: settings.isOpen !== false,
+        tempClose: Boolean(settings.tempClose),
         autoSchedule: settings.autoSchedule !== false,
         openTime: settings.openTime || '11:00',
         closeTime: settings.closeTime || '01:00',
@@ -58,6 +80,7 @@ export default function SettingsTab() {
         restaurantName: form.restaurantName.trim(),
         tagline: form.tagline.trim(),
         isOpen: Boolean(form.isOpen),
+        tempClose: Boolean(form.tempClose),
         autoSchedule: form.autoSchedule !== false,
         openTime: String(form.openTime || '11:00').trim(),
         closeTime: String(form.closeTime || '01:00').trim(),
@@ -81,41 +104,48 @@ export default function SettingsTab() {
   }
 
   const isManuallyOpen = Boolean(form.isOpen)
+  const isTempClosed = Boolean(form.tempClose)
   const autoScheduleEnabled = form.autoSchedule !== false
 
   return (
     <div className="space-y-3">
-      <div className="panel p-3.5">
+      {/* حالة المطعم: زرين رزينين تحت بعض */}
+      <div className="panel p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <Store size={16} className="text-primary shrink-0" />
-            <div>
-              <div className="text-[13px] font-bold">حالة المطعم (المفتاح اليدوي)</div>
-              <div className="text-[10.5px] text-white/45">
-                {isManuallyOpen
-                  ? autoScheduleEnabled
-                    ? 'مسموح بالفتح — يخضع أيضاً لمواعيد العمل التلقائية إذا كانت مفعّلة'
-                    : 'مفتوح الآن لاستقبال الطلبات'
-                  : 'مغلق يدويًا — يظهر للعميل كإغلاق مؤقت'}
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold">حالة المطعم (فتح / إغلاق)</div>
+              <div className="text-[10.5px] text-white/45 truncate">
+                {isManuallyOpen ? 'المطعم مفتوح للعمل' : 'المطعم مغلق'}
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isManuallyOpen}
-            onClick={() => set('isOpen', !isManuallyOpen)}
-            className={`h-7 w-12 rounded-full border transition-colors duration-200 relative shrink-0 cursor-pointer ${
-              isManuallyOpen ? 'bg-emerald-500/80 border-emerald-400' : 'bg-white/10 border-white/20'
-            }`}
-            aria-label="حالة المطعم"
-          >
-            <span
-              className={`block start-[2px] top-[2px] h-[22px] w-[22px] rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
-                isManuallyOpen ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+          <ToggleSwitch
+            checked={isManuallyOpen}
+            onChange={(val) => set('isOpen', val)}
+            label="حالة المطعم"
+          />
+        </div>
+
+        <div className="h-px bg-white/10" />
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Flame size={16} className="text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold">إغلاق مؤقت / وقت الذروة</div>
+              <div className="text-[10.5px] text-white/45 truncate">
+                {isTempClosed ? 'مفعّل — إيقاف مؤقت للطلبات وقت الذروة' : 'غير مفعّل'}
+              </div>
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={isTempClosed}
+            onChange={(val) => set('tempClose', val)}
+            label="إغلاق مؤقت أو وقت الذروة"
+            activeClass="bg-amber-500/80 border-amber-400"
+          />
         </div>
       </div>
 
