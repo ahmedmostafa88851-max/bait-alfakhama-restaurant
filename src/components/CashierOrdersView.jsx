@@ -223,7 +223,6 @@ export default function CashierOrdersView() {
     }
   }, [])
 
-  // تحديث تلقائي دوري + عند العودة للشاشة أو عودة الاتصال
   useEffect(() => {
     triggerSync()
 
@@ -839,4 +838,4 @@ export default function CashierOrdersView() {
       )}
     </div>
   )
-                         }
+      }
