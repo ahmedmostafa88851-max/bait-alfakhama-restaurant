@@ -1,5 +1,5 @@
 // Buffets.jsx
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Phone,
@@ -21,45 +21,75 @@ import {
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
 import VideoShowcase from '../components/VideoShowcase'
+import { DEFAULT_BUFFET_CONFIG } from './admin/SettingsTab'
 
 const DIRECT_PHONE = '0558507929'
 const DIRECT_WHATSAPP = '966558507929'
 
-const GUEST_PACKAGES = [
-  { guests: 20, label: '20 ضيف', regularPerGuest: 100, marketOfferPerGuest: 90 },
-  { guests: 50, label: '50 ضيف', regularPerGuest: 90, marketOfferPerGuest: 75 },
-  { guests: 100, label: '100 ضيف', regularPerGuest: 80, marketOfferPerGuest: 65 },
-  { guests: 150, label: '150 ضيف', regularPerGuest: 75, marketOfferPerGuest: 60 },
-  { guests: 200, label: '200 ضيف', regularPerGuest: 70, marketOfferPerGuest: 55 },
-  { guests: 250, label: '250 ضيف', regularPerGuest: 65, marketOfferPerGuest: 52 },
-  { guests: 300, label: '300 ضيف', regularPerGuest: 60, marketOfferPerGuest: 50 },
-]
+function resolveBuffetConfig(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const incomingTiers = Array.isArray(src.tiers) ? src.tiers : []
 
-function buildPackageHighlights(guests, serviceType) {
+  const tiers = DEFAULT_BUFFET_CONFIG.tiers.map((defTier) => {
+    const found = incomingTiers.find((t) => Number(t?.guests) === defTier.guests)
+    const reg = Number(found?.regularPerGuest)
+    const offer = Number(found?.marketOfferPerGuest)
+    return {
+      guests: defTier.guests,
+      label: defTier.label,
+      regularPerGuest: Number.isFinite(reg) && reg >= 0 ? reg : defTier.regularPerGuest,
+      marketOfferPerGuest:
+        Number.isFinite(offer) && offer >= 0 ? offer : defTier.marketOfferPerGuest,
+    }
+  })
+
+  return {
+    marketPromoEnabled:
+      src.marketPromoEnabled !== undefined
+        ? Boolean(src.marketPromoEnabled)
+        : DEFAULT_BUFFET_CONFIG.marketPromoEnabled,
+    marketPromoLabel:
+      typeof src.marketPromoLabel === 'string' && src.marketPromoLabel.trim()
+        ? src.marketPromoLabel.trim()
+        : DEFAULT_BUFFET_CONFIG.marketPromoLabel,
+    tiers,
+    openBuffetNotes:
+      typeof src.openBuffetNotes === 'string' && src.openBuffetNotes.trim()
+        ? src.openBuffetNotes.trim()
+        : DEFAULT_BUFFET_CONFIG.openBuffetNotes,
+    royalBanquetNotes:
+      typeof src.royalBanquetNotes === 'string' && src.royalBanquetNotes.trim()
+        ? src.royalBanquetNotes.trim()
+        : DEFAULT_BUFFET_CONFIG.royalBanquetNotes,
+  }
+}
+
+function buildPackageHighlights(guests, serviceType, cfg) {
   const isRoyal = serviceType === 'سفرة ملكية'
   const isLarge = guests >= 150
   const isMedium = guests >= 50 && guests < 150
+  const customNote = isRoyal ? cfg.royalBanquetNotes : cfg.openBuffetNotes
 
   if (isRoyal) {
     return [
+      customNote,
       isLarge
         ? 'ذبائح وسفر ملكية متعددة بتقديم منسّق يليق بالأعداد الكبيرة'
         : isMedium
           ? 'تشكيلة سفر ملكية ولحوم وأطباق رئيسية مناسبة للعزائم والولائم'
           : 'سفرة ملكية متكاملة مناسبة للضيافة الخاصة والعزائم العائلية',
       'أرز مندي / بشاور / عسيري / مثلوثة حسب الاتفاق والتجهيز',
-      'إضافات السفرة الأساسية (سلطات، صوصات/دقة، إيدامات، ومشروبات)',
-      'تجهيز وترتيب أنيق — وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز',
+      'إضافات السفرة الأساسية وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز',
     ]
   }
 
   return [
+    customNote,
     isLarge
       ? 'بوفيه مفتوح متكامل للأعداد الكبيرة يشمل أطباقاً رئيسية متعددة من اللحوم والدجاج'
       : isMedium
         ? 'بوفيه مفتوح متنوع يجمع بين اللحوم والدجاج والأصناف الرئيسية'
         : 'بوفيه مفتوح متوازن يضم أطباقاً رئيسية ومقبلات مناسبة للتجمعات',
-    'تشكيلة أرز متنوعة ومقبلات وسلطات وإيدامات وحلى حسب الباقة',
     'تجهيز بسخانات تحافظ على حرارة الطعام وجودته طوال فترة الضيافة',
     'تصور مبدئي مرن — يمكن تعديل أو تبديل الأصناف بالاتفاق مع الإدارة',
   ]
@@ -70,22 +100,32 @@ export default function Buffets() {
   const { settings } = useSettings()
   const [logoOk, setLogoOk] = useState(true)
 
+  const buffetCfg = useMemo(
+    () => resolveBuffetConfig(settings?.buffetConfig),
+    [settings?.buffetConfig]
+  )
+
   const [serviceType, setServiceType] = useState('بوفيه مفتوح')
   const [selectedGuests, setSelectedGuests] = useState(100)
-  const [marketPromo, setMarketPromo] = useState(true)
+  const [marketPromo, setMarketPromo] = useState(buffetCfg.marketPromoEnabled)
   const [eventDate, setEventDate] = useState('')
   const [locationNote, setLocationNote] = useState('')
   const [notes, setNotes] = useState('')
   const [copied, setCopied] = useState(false)
 
+  useEffect(() => {
+    setMarketPromo(buffetCfg.marketPromoEnabled)
+  }, [buffetCfg.marketPromoEnabled])
+
   const activePackage = useMemo(
-    () => GUEST_PACKAGES.find((p) => p.guests === selectedGuests) || GUEST_PACKAGES[2],
-    [selectedGuests]
+    () =>
+      buffetCfg.tiers.find((p) => p.guests === selectedGuests) || buffetCfg.tiers[2],
+    [buffetCfg.tiers, selectedGuests]
   )
 
   const highlights = useMemo(
-    () => buildPackageHighlights(activePackage.guests, serviceType),
-    [activePackage.guests, serviceType]
+    () => buildPackageHighlights(activePackage.guests, serviceType, buffetCfg),
+    [activePackage.guests, serviceType, buffetCfg]
   )
 
   const unitPrice = marketPromo
@@ -95,13 +135,14 @@ export default function Buffets() {
   const estimatedTotal = activePackage.guests * unitPrice
   const regularTotal = activePackage.guests * activePackage.regularPerGuest
   const savedAmount = Math.max(0, regularTotal - estimatedTotal)
+  const activeModeLabel = marketPromo ? buffetCfg.marketPromoLabel : 'التسعير الأساسي'
 
   const summaryText = useMemo(() => {
     const lines = [
       `السلام عليكم، طلب استفسار بوفيه من ${settings?.restaurantName || BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}:`,
       `• نوع الخدمة: ${serviceType}`,
       `• باقة العدد: ${activePackage.label}`,
-      `• نظام التسعير: ${marketPromo ? 'عرض السوق التنافسي' : 'التسعير الأساسي'}`,
+      `• نظام التسعير: ${activeModeLabel}`,
       `• سعر الفرد التقديري: ${money(unitPrice)}`,
       `• الإجمالي التقديري: ${money(estimatedTotal)}`,
     ]
@@ -123,9 +164,10 @@ export default function Buffets() {
     settings?.restaurantName,
     serviceType,
     activePackage.label,
-    marketPromo,
+    activeModeLabel,
     unitPrice,
     estimatedTotal,
+    marketPromo,
     savedAmount,
     eventDate,
     locationNote,
@@ -269,7 +311,7 @@ export default function Buffets() {
             }`}
           >
             <Tag size={13} />
-            <span>{marketPromo ? 'مفعّل: عرض السوق التنافسي' : 'الوضع: التسعير الأساسي'}</span>
+            <span>{marketPromo ? `مفعّل: ${buffetCfg.marketPromoLabel}` : 'الوضع: التسعير الأساسي'}</span>
           </button>
         </div>
 
@@ -312,7 +354,7 @@ export default function Buffets() {
             </div>
 
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-2">
-              {GUEST_PACKAGES.map((pkg) => {
+              {buffetCfg.tiers.map((pkg) => {
                 const active = pkg.guests === selectedGuests
                 return (
                   <button
@@ -377,7 +419,7 @@ export default function Buffets() {
               <div className="mt-0.5 text-[12.5px] font-extrabold text-amber-300">
                 {marketPromo ? (
                   <>
-                    عرض السوق
+                    {buffetCfg.marketPromoLabel}
                     {savedAmount > 0 && (
                       <span className="text-emerald-300 mr-1.5">
                         (توفير {money(savedAmount)})
