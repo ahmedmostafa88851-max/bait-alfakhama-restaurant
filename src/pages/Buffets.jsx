@@ -298,7 +298,6 @@ export default function Buffets() {
           )}
         </div>
 
-        {/* 1. اختيار باقة البوفيه بمربعات أوسع وأرقام أكبر وألوان واضحة */}
         <div>
           <div className="flex items-center justify-between gap-2 mb-3">
             <label className="text-[13px] font-extrabold text-white flex items-center gap-1.5">
@@ -325,14 +324,14 @@ export default function Buffets() {
                   key={pkg.guests}
                   type="button"
                   onClick={() => setSelectedGuests(pkg.guests)}
-                  className={`min-h-[96px] rounded-2xl border p-3.5 text-center flex flex-col justify-between transition tabular-nums active:scale-[0.98] ${
+                  className={`min-h-[104px] rounded-2xl border p-3.5 text-center flex flex-col justify-between transition tabular-nums active:scale-[0.98] ${
                     active
                       ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_10px_24px_-8px_rgba(220,174,46,0.75)]'
                       : 'border-white/15 bg-[#16161d] text-white hover:border-primary/50 hover:bg-[#1b1b24]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
-                    <span className="text-[15px] font-black">{pkg.label}</span>
+                    <span className="text-[15.5px] font-black">{pkg.label}</span>
                     {pkgHasDiscount && (
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
@@ -347,20 +346,20 @@ export default function Buffets() {
                   </div>
 
                   <div className="mt-2 w-full text-right">
-                    <div className="flex items-baseline justify-end gap-1.5">
+                    <div className="flex items-baseline justify-end gap-2">
                       {pkgHasDiscount && (
                         <span
-                          className={`text-[12px] font-bold line-through decoration-2 ${
+                          className={`text-[13.5px] font-extrabold line-through decoration-2 ${
                             active
-                              ? 'text-rose-950/75 decoration-rose-900'
-                              : 'text-rose-300/65 decoration-rose-400/80'
+                              ? 'text-rose-950/85 decoration-rose-900'
+                              : 'text-rose-300/85 decoration-rose-400'
                           }`}
                         >
                           {pkg.regularPerGuest}
                         </span>
                       )}
                       <span
-                        className={`text-[16px] font-black ${
+                        className={`text-[17px] font-black ${
                           active
                             ? 'text-[#17130a]'
                             : pkgHasDiscount
@@ -371,8 +370,8 @@ export default function Buffets() {
                         {shownPerGuest} ر.س
                       </span>
                       <span
-                        className={`text-[10.5px] font-bold ${
-                          active ? 'text-[#17130a]/75' : 'text-white/50'
+                        className={`text-[11px] font-bold ${
+                          active ? 'text-[#17130a]/75' : 'text-white/55'
                         }`}
                       >
                         / فرد
@@ -380,8 +379,8 @@ export default function Buffets() {
                     </div>
 
                     <div
-                      className={`mt-1 text-[11px] font-extrabold ${
-                        active ? 'text-[#17130a]/85' : 'text-white/65'
+                      className={`mt-1 text-[11.5px] font-extrabold ${
+                        active ? 'text-[#17130a]/85' : 'text-white/70'
                       }`}
                     >
                       الإجمالي: {money(shownTotal)}
@@ -393,7 +392,6 @@ export default function Buffets() {
           </div>
         </div>
 
-        {/* 2. التصور المبدئي للباقة */}
         <div className="rounded-2xl border border-primary/20 bg-[#141310] p-4">
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-amber-300">
@@ -412,78 +410,76 @@ export default function Buffets() {
           </ul>
         </div>
 
-        {/* 3. السعر تحت التصور المبدئي بمربع أكبر وأرقام بارزة وألوان متباينة */}
-        <div className="rounded-2xl border border-primary/35 bg-[#16140f] p-4 md:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-white/10">
-            <span className="inline-flex items-center gap-2 text-[14px] font-black text-white">
-              <Receipt size={18} className="text-primary" />
+        <div className="rounded-2xl border border-primary/35 bg-[#16140f] p-3.5 md:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-black text-white">
+              <Receipt size={16} className="text-primary" />
               <span>سعر باقة {activePackage.label}</span>
             </span>
 
-            <div className="flex items-center gap-2.5 text-[14px] font-black tabular-nums">
+            <div className="flex items-center gap-2 text-[15px] font-black tabular-nums">
               {hasDiscount && (
-                <span className="line-through decoration-2 decoration-rose-400/90 text-rose-300/70">
+                <span className="line-through decoration-2 decoration-rose-400 text-rose-300/85">
                   {money(regularUnitPrice)}
                 </span>
               )}
-              <span className={hasDiscount ? 'text-emerald-300 text-[16px]' : 'text-amber-300 text-[16px]'}>
+              <span
+                className={
+                  hasDiscount
+                    ? 'text-emerald-300 text-[17px]'
+                    : 'text-amber-300 text-[17px]'
+                }
+              >
                 {money(unitPrice)} / فرد
               </span>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5 items-stretch">
-            <div className="rounded-2xl border border-white/12 bg-black/45 p-4 flex flex-col justify-between">
-              <div className="text-[11.5px] font-bold text-white/55">الباقة المختارة</div>
-              <div className="mt-1.5 text-lg font-black text-white tabular-nums">
+          <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-stretch">
+            <div className="rounded-xl border border-white/12 bg-black/45 px-3 py-2 flex items-center justify-between sm:flex-col sm:items-start sm:justify-center">
+              <span className="text-[11px] font-bold text-white/55">الباقة المختارة</span>
+              <span className="text-[15.5px] font-black text-white tabular-nums">
                 {activePackage.label}
-              </div>
+              </span>
             </div>
 
-            <div className="rounded-2xl border border-white/12 bg-black/45 p-4 flex flex-col justify-between">
-              <div className="text-[11.5px] font-bold text-white/55">حالة التسعير</div>
-              <div className="mt-1.5">
-                {hasDiscount ? (
-                  <div className="space-y-0.5">
-                    <div className="text-[13.5px] font-black text-emerald-300">
-                      {promoBadgeText}
-                    </div>
-                    {savedAmount > 0 && (
-                      <div className="text-[12px] font-extrabold text-cyan-300 tabular-nums">
-                        توفير {money(savedAmount)} عن السعر السابق
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-[14px] font-black text-amber-300">
-                    التسعير الأساسي
-                  </div>
-                )}
+            <div className="rounded-xl border border-white/12 bg-black/45 px-3 py-2 flex flex-col justify-center gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-white/55">حالة التسعير</span>
+                <span className="text-[12px] font-black text-amber-300">
+                  {hasDiscount ? promoBadgeText : 'التسعير الأساسي'}
+                </span>
               </div>
+              {hasDiscount && savedAmount > 0 && (
+                <div className="inline-flex items-center justify-between gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-[12px] font-black text-emerald-300 tabular-nums">
+                  <span>قيمة التوفير</span>
+                  <span>{money(savedAmount)}</span>
+                </div>
+              )}
             </div>
 
             <div
-              className={`rounded-2xl border p-4 flex flex-col justify-between ${
+              className={`rounded-xl border px-3 py-2 flex items-center justify-between sm:flex-col sm:items-start sm:justify-center ${
                 hasDiscount
                   ? 'border-emerald-400/45 bg-emerald-500/10'
                   : 'border-amber-400/45 bg-amber-400/10'
               }`}
             >
-              <div
-                className={`text-[11.5px] font-bold ${
+              <span
+                className={`text-[11px] font-bold ${
                   hasDiscount ? 'text-emerald-200/85' : 'text-amber-200/85'
                 }`}
               >
                 الإجمالي التقديري
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5 tabular-nums">
+              </span>
+              <div className="flex items-baseline gap-2 tabular-nums">
                 {hasDiscount && (
-                  <span className="text-base font-extrabold line-through decoration-2 decoration-rose-400 text-rose-300/75">
+                  <span className="text-[16px] font-extrabold line-through decoration-2 decoration-rose-400 text-rose-300/85">
                     {money(regularTotal)}
                   </span>
                 )}
                 <span
-                  className={`text-2xl md:text-[26px] font-black leading-none ${
+                  className={`text-2xl font-black leading-none ${
                     hasDiscount ? 'text-emerald-300' : 'text-amber-300'
                   }`}
                 >
@@ -494,7 +490,6 @@ export default function Buffets() {
           </div>
         </div>
 
-        {/* 4. خانة تفاصيل الحجز والملخّص */}
         <div className="rounded-2xl border border-white/12 bg-[#131318] p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
@@ -608,4 +603,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-}
+              }
