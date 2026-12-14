@@ -226,7 +226,7 @@ export default function Home() {
       <section className="relative isolate overflow-hidden rounded-3xl border border-primary/30 bg-[#08080a] rise shadow-[0_24px_65px_-30px_rgba(212,164,23,0.32)]">
         <div
           aria-hidden="true"
-          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat brightness-[1.06] saturate-[1.08]"
+          className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat brightness-[1.04] saturate-[1.06]"
           style={{
             backgroundImage: `url(${heroImageSrc})`,
             backgroundSize: '100% auto',
@@ -245,14 +245,14 @@ export default function Home() {
           className="absolute inset-0 z-[1] pointer-events-none"
           style={{
             background:
-              'linear-gradient(180deg, rgba(8,8,10,0.04) 0%, rgba(8,8,10,0.14) 30%, rgba(8,8,10,0.58) 50%, rgba(8,8,10,0.90) 68%, rgba(8,8,10,0.99) 100%)',
+              'linear-gradient(180deg, rgba(8,8,10,0.08) 0%, rgba(8,8,10,0.25) 28%, rgba(8,8,10,0.72) 48%, rgba(8,8,10,0.94) 68%, rgba(8,8,10,0.99) 100%)',
           }}
         />
 
         <div className="relative z-[2] flex items-center justify-start px-3 pt-2.5 md:px-6 md:pt-4">
           <button
             type="button"
-            onClick={() => navigate('/booking?type=buffet')}
+            onClick={() => navigate('/buffets')}
             className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/50 bg-gradient-to-l from-[#f6e3a6] via-[#dcae2e] to-[#bf8c0c] px-3 py-1 text-[10.5px] sm:text-[11px] font-extrabold text-[#17130a] shadow-[0_8px_22px_-8px_rgba(212,164,23,0.9)] active:scale-95"
           >
             <Sparkles size={12} />
@@ -313,7 +313,7 @@ export default function Home() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigate('/booking?type=buffet')}
+                  onClick={() => navigate('/buffets')}
                   className="btn-ghost flex-1 py-2.5 text-[13px] sm:text-[13.5px] font-bold flex items-center justify-center gap-1.5 bg-[#08080a]/80 border-primary/35 text-amber-300 active:scale-[0.98]"
                 >
                   <Sparkles size={14} /> بوفيه وسفر ملكية
@@ -568,4 +568,4 @@ export default function Home() {
       </footer>
     </div>
   )
-    }
+          } 
