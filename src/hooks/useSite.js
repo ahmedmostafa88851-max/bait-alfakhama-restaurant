@@ -1,6 +1,72 @@
+// useSite.js
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveShared } from '../lib/useLive'
 import { BRAND, CATEGORIES, PHONE_NUMBERS, WHATSAPP_NUMBERS } from '../constants'
+
+export const PRIMARY_CONTACT_PHONE = '0558507929'
+export const PRIMARY_WHATSAPP_NUMBER = '966558507929'
+export const KEEP_PHONE_SUFFIX = '7778'
+
+const BLOCKED_NUMBERS = new Set([
+  '0538496663',
+  '966538496663',
+  '0558286866',
+  '966558286866',
+])
+
+const LOCAL_SETTINGS_KEY = 'fakhama_local_settings_v1'
+
+function normalizeDigits(val = '') {
+  const digits = String(val || '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('966') && digits.length === 12) {
+    return '0' + digits.slice(3)
+  }
+  return digits
+}
+
+function sanitizePhones(list, fallback = [PRIMARY_CONTACT_PHONE]) {
+  const arr = Array.isArray(list) ? list : []
+  const cleaned = arr
+    .map((p) => String(p || '').trim())
+    .filter((str) => {
+      const digits = str.replace(/\D/g, '')
+      const norm = normalizeDigits(str)
+      if (!digits) return false
+      if (BLOCKED_NUMBERS.has(digits) || BLOCKED_NUMBERS.has(norm)) return false
+      return true
+    })
+
+  const unique = Array.from(new Set(cleaned))
+  if (unique.length > 0) return unique
+  return Array.isArray(fallback) && fallback.length ? fallback : [PRIMARY_CONTACT_PHONE]
+}
+
+function sanitizeWhatsapps(list, fallback = [PRIMARY_WHATSAPP_NUMBER]) {
+  const arr = Array.isArray(list) ? list : []
+  const cleaned = arr
+    .map((w) => String(w || '').replace(/\D/g, ''))
+    .filter((num) => {
+      if (!num) return false
+      const norm = normalizeDigits(num)
+      if (BLOCKED_NUMBERS.has(num) || BLOCKED_NUMBERS.has(norm)) return false
+      return true
+    })
+
+  const unique = Array.from(new Set(cleaned))
+  if (unique.length > 0) return unique
+  return Array.isArray(fallback) && fallback.length ? fallback : [PRIMARY_WHATSAPP_NUMBER]
+}
+
+function readLocalSettingsOverride() {
+  try {
+    const raw = localStorage.getItem(LOCAL_SETTINGS_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
 
 export const DEFAULT_SETTINGS = {
   id: 'site',
@@ -12,8 +78,8 @@ export const DEFAULT_SETTINGS = {
   deliveryTime: '45 - 60 دقيقة',
   pickupTime: '20 - 30 دقيقة',
   deliveryNote: 'رسوم التوصيل تُضاف تلقائيًا عند اختيار التوصيل.',
-  whatsapp: WHATSAPP_NUMBERS,
-  phones: PHONE_NUMBERS,
+  whatsapp: sanitizeWhatsapps(WHATSAPP_NUMBERS, [PRIMARY_WHATSAPP_NUMBER]),
+  phones: sanitizePhones(PHONE_NUMBERS, [PRIMARY_CONTACT_PHONE]),
   address: 'المملكة العربية السعودية',
   closedMessage: 'المطعم مغلق حاليًا، تستطيع تصفح المنيو.',
   logo: '',
@@ -49,14 +115,6 @@ function parseStorageArray(raw) {
   try {
     const parsed = raw ? JSON.parse(raw) : []
     return Array.isArray(parsed) ? parsed.filter(Boolean) : []
-  } catch {
-    return []
-  }
-}
-
-function readStorageArray(key) {
-  try {
-    return parseStorageArray(localStorage.getItem(key))
   } catch {
     return []
   }
@@ -204,6 +262,21 @@ function useFallbackJson(url, shouldLoad = true) {
 
 export function useSettings() {
   const { data, loading, refetch } = useLiveShared('settings')
+  const [localOverride, setLocalOverride] = useState(() => readLocalSettingsOverride())
+
+  useEffect(() => {
+    const syncLocal = () => {
+      setLocalOverride(readLocalSettingsOverride())
+    }
+    const onStorage = (e) => {
+      if (!e || !e.key || e.key === LOCAL_SETTINGS_KEY) {
+        syncLocal()
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
   const liveNormalized = useMemo(() => normalizeList(data), [data])
   const liveFound = useMemo(
     () => liveNormalized.find((r) => r && r.id === 'site') || liveNormalized[0] || null,
@@ -220,24 +293,41 @@ export function useSettings() {
   const found = liveFound || fallbackFound
 
   const settings = useMemo(() => {
-    if (!found) return DEFAULT_SETTINGS
-    return {
-      ...DEFAULT_SETTINGS,
-      ...found,
-      whatsapp:
-        Array.isArray(found.whatsapp) && found.whatsapp.length
-          ? found.whatsapp
-          : DEFAULT_SETTINGS.whatsapp,
-      phones:
-        Array.isArray(found.phones) && found.phones.length
-          ? found.phones
-          : DEFAULT_SETTINGS.phones,
-      categoryImages:
-        found.categoryImages && typeof found.categoryImages === 'object'
-          ? { ...DEFAULT_SETTINGS.categoryImages, ...found.categoryImages }
-          : DEFAULT_SETTINGS.categoryImages,
+    const base = found ? { ...DEFAULT_SETTINGS, ...found } : { ...DEFAULT_SETTINGS }
+    const combined = {
+      ...base,
+      ...(localOverride || {}),
     }
-  }, [found])
+
+    const candidatePhones =
+      Array.isArray(localOverride?.phones) && localOverride.phones.length
+        ? localOverride.phones
+        : Array.isArray(found?.phones) && found.phones.length
+          ? found.phones
+          : DEFAULT_SETTINGS.phones
+
+    const candidateWhatsapps =
+      Array.isArray(localOverride?.whatsapp) && localOverride.whatsapp.length
+        ? localOverride.whatsapp
+        : Array.isArray(found?.whatsapp) && found.whatsapp.length
+          ? found.whatsapp
+          : DEFAULT_SETTINGS.whatsapp
+
+    return {
+      ...combined,
+      phones: sanitizePhones(candidatePhones, [PRIMARY_CONTACT_PHONE]),
+      whatsapp: sanitizeWhatsapps(candidateWhatsapps, [PRIMARY_WHATSAPP_NUMBER]),
+      categoryImages: {
+        ...DEFAULT_SETTINGS.categoryImages,
+        ...(found?.categoryImages && typeof found.categoryImages === 'object'
+          ? found.categoryImages
+          : {}),
+        ...(localOverride?.categoryImages && typeof localOverride.categoryImages === 'object'
+          ? localOverride.categoryImages
+          : {}),
+      },
+    }
+  }, [found, localOverride])
 
   return {
     settings,
@@ -367,4 +457,4 @@ export function findCoupon(coupons, code) {
       (c) => c && c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
     ) || null
   )
-  }
+}
