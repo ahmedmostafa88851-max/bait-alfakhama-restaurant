@@ -23,9 +23,8 @@ const ICONS = {
 
 const HERO_FACADE_IMAGE = '/hero-facade.png'
 
-// مواعيد العمل: تقرأ من إعدادات لوحة الإدارة، والافتراضي من 11:00 ص إلى 1:00 ص
-const DEFAULT_OPEN_MINUTES = 11 * 60 // 660 دقيقة (11:00)
-const DEFAULT_CLOSE_MINUTES = 1 * 60 // 60 دقيقة (01:00 اليوم التالي)
+const DEFAULT_OPEN_MINUTES = 11 * 60
+const DEFAULT_CLOSE_MINUTES = 1 * 60
 
 function parseTimeToMinutes(timeStr, fallbackMinutes) {
   if (typeof timeStr !== 'string') return fallbackMinutes
@@ -66,6 +65,11 @@ export default function Home() {
   const { settings } = useSettings()
   const { menu, loading } = useMenu()
   const { banners } = useBanners()
+
+  const activeBanners = useMemo(() => {
+    const list = Array.isArray(banners) ? banners.filter((b) => b && b.active !== false) : []
+    return [...list].sort((a, b) => (Number(a?.sort) || 0) - (Number(b?.sort) || 0))
+  }, [banners])
 
   const openMinutes = useMemo(
     () => parseTimeToMinutes(settings?.openTime, DEFAULT_OPEN_MINUTES),
@@ -326,7 +330,7 @@ export default function Home() {
 
       {/* سلايدر العروض */}
       <div className="mt-2.5 md:mt-4">
-        <PromoSlider banners={banners} />
+        <PromoSlider banners={activeBanners} />
       </div>
 
       {/* شريط الأقسام */}
@@ -568,4 +572,4 @@ export default function Home() {
       </footer>
     </div>
   )
-          } 
+    }
