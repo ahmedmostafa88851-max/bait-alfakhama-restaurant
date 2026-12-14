@@ -14,6 +14,7 @@ import {
   Copy,
   Check,
   Send,
+  Trash2,
 } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
 import { db } from '../../lib/db'
@@ -55,6 +56,44 @@ function writeSavedSoundEnabled(enabled) {
   } catch {
     // تجاهل أخطاء التخزين المحلي
   }
+}
+
+function clearLocalOrders() {
+  try {
+    localStorage.removeItem(LOCAL_ORDERS_KEY)
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
+
+async function deleteSharedOrderRecord(orderObj) {
+  const candidates = [orderObj?.id, orderObj?.orderNo, orderObj?.orderNumber]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+    .map(String)
+
+  if (!candidates.length) return
+
+  const deleteFn =
+    db?.deleteShared ||
+    db?.removeShared ||
+    db?.delete ||
+    db?.remove ||
+    null
+
+  if (typeof deleteFn !== 'function') {
+    throw new Error('دالة الحذف غير متوفرة في lib/db.js')
+  }
+
+  let lastErr = null
+  for (const id of candidates) {
+    try {
+      await deleteFn.call(db, 'orders', id)
+      return
+    } catch (e) {
+      lastErr = e
+    }
+  }
+  if (lastErr) throw lastErr
 }
 
 function mapArabicStatusToDelivery(status) {
@@ -541,6 +580,8 @@ export default function OrdersTab({ settings }) {
   const [ringing, setRinging] = useState(false)
   const [alertOrderCode, setAlertOrderCode] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
 
   const syncedSignaturesRef = useRef(new Set())
   const audioCtxRef = useRef(null)
@@ -808,6 +849,42 @@ export default function OrdersTab({ settings }) {
     }
   }, [allOrders])
 
+  const handleClearTestOrders = async () => {
+    setClearing(true)
+    setErr('')
+    try {
+      clearLocalOrders()
+      setStatusOverrides({})
+      alertedNewOrderKeysRef.current.clear()
+      syncedSignaturesRef.current.clear()
+      silenceAudioNow()
+      setRinging(false)
+      setAlertOrderCode('')
+
+      const remoteList = Array.isArray(data) ? data.map(normalizeOrder).filter(Boolean) : []
+      let remoteFailed = false
+      for (const ord of remoteList) {
+        try {
+          await deleteSharedOrderRecord(ord)
+        } catch {
+          remoteFailed = true
+        }
+      }
+
+      setLocalVersion((v) => v + 1)
+      if (typeof refetch === 'function') {
+        await refetch()
+      }
+
+      if (remoteFailed) {
+        setErr('تم مسح السجل المحلي؛ إذا ظهرت طلبات قديمة من السيرفر فاحذفها من لوحة قاعدة البيانات.')
+      }
+    } finally {
+      setClearing(false)
+      setConfirmClear(false)
+    }
+  }
+
   const orders = useMemo(() => {
     return filter === 'الكل' ? allOrders : allOrders.filter((o) => o.status === filter)
   }, [allOrders, filter])
@@ -938,6 +1015,39 @@ export default function OrdersTab({ settings }) {
             >
               <VolumeX size={12} /> إيقاف الصوت
             </button>
+          )}
+
+          {allOrders.length > 0 && !confirmClear && (
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={() => setConfirmClear(true)}
+              className="rounded-full border border-rose-400/35 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 inline-flex items-center gap-1"
+            >
+              <Trash2 size={12} /> مسح السجل
+            </button>
+          )}
+
+          {confirmClear && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-950/70 px-2.5 py-1 text-[11px]">
+              <span className="text-rose-200 font-bold">تأكيد المسح؟</span>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={handleClearTestOrders}
+                className="rounded-full bg-rose-500 px-2 py-0.5 font-bold text-white hover:bg-rose-600 disabled:opacity-50"
+              >
+                {clearing ? 'جاري المسح...' : 'نعم'}
+              </button>
+              <button
+                type="button"
+                disabled={clearing}
+                onClick={() => setConfirmClear(false)}
+                className="text-white/60 hover:text-white px-1"
+              >
+                إلغاء
+              </button>
+            </div>
           )}
 
           <button
@@ -1212,4 +1322,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-    }
+                            }
