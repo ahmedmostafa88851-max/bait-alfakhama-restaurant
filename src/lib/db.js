@@ -93,7 +93,23 @@ function _emit(collection, event) {
   }
 }
 
+function _mergeRows(baseRows = [], extraRows = []) {
+  const map = new Map()
+  for (const r of Array.isArray(baseRows) ? baseRows : []) {
+    if (r && r.id != null) map.set(String(r.id), r)
+  }
+  for (const r of Array.isArray(extraRows) ? extraRows : []) {
+    if (r && r.id != null) {
+      const idStr = String(r.id)
+      const prev = map.get(idStr)
+      map.set(idStr, prev ? { ...prev, ...r } : r)
+    }
+  }
+  return Array.from(map.values())
+}
+
 async function _fetchCollectionRows(collection) {
+  const localRows = _readLocal(collection)
   const { data, error } = await supabase
     .from(TABLE_NAME)
     .select('key, data, updated_at')
@@ -102,29 +118,31 @@ async function _fetchCollectionRows(collection) {
 
   if (error) {
     console.warn(`[db] read "${collection}" from Supabase failed, using local cache:`, error.message)
-    return _readLocal(collection)
+    return localRows
   }
 
   const payload = data?.data
-  const rows = Array.isArray(payload)
+  const remoteRows = Array.isArray(payload)
     ? payload
     : Array.isArray(payload?.rows)
       ? payload.rows
       : []
 
-  _writeLocal(collection, rows)
-  return rows
+  const merged = collection === 'banners' ? _mergeRows(remoteRows, localRows) : remoteRows
+  _writeLocal(collection, merged)
+  return merged
 }
 
 async function _saveCollectionRows(collection, rows) {
-  _writeLocal(collection, rows)
+  const cleanRows = Array.isArray(rows) ? rows : []
+  _writeLocal(collection, cleanRows)
 
   const { error } = await supabase
     .from(TABLE_NAME)
     .upsert(
       {
         key: collection,
-        data: rows,
+        data: cleanRows,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'key' }
@@ -137,7 +155,7 @@ async function _saveCollectionRows(collection, rows) {
     )
   }
 
-  return rows
+  return cleanRows
 }
 
 export const db = {
@@ -336,7 +354,7 @@ export const db = {
       console.warn(`[db] realtime subscription skipped for "${tableName}":`, e?.message || e)
     }
 
-    return () => {
+    const unsubscribe = () => {
       _listeners.get(tableName)?.delete(callback)
       if (channel) {
         try {
@@ -346,6 +364,9 @@ export const db = {
         }
       }
     }
+
+    unsubscribe.unsubscribe = unsubscribe
+    return unsubscribe
   },
 
   subscribeShared(tableName, callback) {
