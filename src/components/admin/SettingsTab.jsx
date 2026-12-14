@@ -1,11 +1,72 @@
 // SettingsTab.jsx
 import { useEffect, useState } from 'react'
-import { Loader2, Check, Store, Clock, Flame } from 'lucide-react'
+import { Loader2, Check, Store, Clock, Flame, Calculator, Tag } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useSettings } from '../../hooks/useSite'
 import { money } from '../../constants'
 
-function ToggleSwitch({ checked, onChange, label, activeClass = 'bg-emerald-500/80 border-emerald-400' }) {
+export const DEFAULT_BUFFET_CONFIG = {
+  marketPromoEnabled: true,
+  marketPromoLabel: 'عرض السوق التنافسي',
+  tiers: [
+    { guests: 20, label: '20 ضيف', regularPerGuest: 100, marketOfferPerGuest: 90 },
+    { guests: 50, label: '50 ضيف', regularPerGuest: 90, marketOfferPerGuest: 75 },
+    { guests: 100, label: '100 ضيف', regularPerGuest: 80, marketOfferPerGuest: 65 },
+    { guests: 150, label: '150 ضيف', regularPerGuest: 75, marketOfferPerGuest: 60 },
+    { guests: 200, label: '200 ضيف', regularPerGuest: 70, marketOfferPerGuest: 55 },
+    { guests: 250, label: '250 ضيف', regularPerGuest: 65, marketOfferPerGuest: 52 },
+    { guests: 300, label: '300 ضيف', regularPerGuest: 60, marketOfferPerGuest: 50 },
+  ],
+  openBuffetNotes:
+    'أطباق رئيسية متنوعة من اللحوم والدجاج مع رز مندي/بشاور/عسيري/مثلوثة، مقبلات وسلطات وإيدامات وحلى وسخانات، وتُعتمد التفاصيل النهائية بالاتفاق.',
+  royalBanquetNotes:
+    'سفر ملكية وولائم بتقديم منسّق وأرز متنوع وإضافات السفرة الأساسية حسب حجم الباقة، وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز.',
+}
+
+function normalizeBuffetConfig(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const incomingTiers = Array.isArray(src.tiers) ? src.tiers : []
+
+  const tiers = DEFAULT_BUFFET_CONFIG.tiers.map((defTier) => {
+    const found = incomingTiers.find((t) => Number(t?.guests) === defTier.guests)
+    const reg = Number(found?.regularPerGuest)
+    const offer = Number(found?.marketOfferPerGuest)
+    return {
+      guests: defTier.guests,
+      label: defTier.label,
+      regularPerGuest: Number.isFinite(reg) && reg >= 0 ? reg : defTier.regularPerGuest,
+      marketOfferPerGuest:
+        Number.isFinite(offer) && offer >= 0 ? offer : defTier.marketOfferPerGuest,
+    }
+  })
+
+  return {
+    marketPromoEnabled:
+      src.marketPromoEnabled !== undefined
+        ? Boolean(src.marketPromoEnabled)
+        : DEFAULT_BUFFET_CONFIG.marketPromoEnabled,
+    marketPromoLabel:
+      typeof src.marketPromoLabel === 'string' && src.marketPromoLabel.trim()
+        ? src.marketPromoLabel.trim()
+        : DEFAULT_BUFFET_CONFIG.marketPromoLabel,
+    tiers,
+    openBuffetNotes:
+      typeof src.openBuffetNotes === 'string' && src.openBuffetNotes.trim()
+        ? src.openBuffetNotes.trim()
+        : DEFAULT_BUFFET_CONFIG.openBuffetNotes,
+    royalBanquetNotes:
+      typeof src.royalBanquetNotes === 'string' && src.royalBanquetNotes.trim()
+        ? src.royalBanquetNotes.trim()
+        : DEFAULT_BUFFET_CONFIG.royalBanquetNotes,
+  }
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+  activeClass = 'bg-emerald-500/80 border-emerald-400',
+}) {
   return (
     <button
       type="button"
@@ -52,6 +113,7 @@ export default function SettingsTab() {
         closedMessage: settings.closedMessage || '',
         phones: [...(settings.phones || [])],
         whatsapp: [...(settings.whatsapp || [])],
+        buffetConfig: normalizeBuffetConfig(settings.buffetConfig),
       })
     }
   }, [settings, form])
@@ -65,17 +127,53 @@ export default function SettingsTab() {
   }
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }))
-  const setArr = (k, i, v) => setForm((p) => {
-    const arr = [...(p[k] || [])]
-    arr[i] = v
-    return { ...p, [k]: arr }
-  })
+  const setArr = (k, i, v) =>
+    setForm((p) => {
+      const arr = [...(p[k] || [])]
+      arr[i] = v
+      return { ...p, [k]: arr }
+    })
+
+  const setBuffetField = (k, v) =>
+    setForm((p) => ({
+      ...p,
+      buffetConfig: {
+        ...normalizeBuffetConfig(p.buffetConfig),
+        [k]: v,
+      },
+    }))
+
+  const setTierPrice = (guests, field, rawVal) =>
+    setForm((p) => {
+      const cfg = normalizeBuffetConfig(p.buffetConfig)
+      const nextTiers = cfg.tiers.map((t) =>
+        t.guests === guests ? { ...t, [field]: rawVal } : t
+      )
+      return {
+        ...p,
+        buffetConfig: {
+          ...cfg,
+          tiers: nextTiers,
+        },
+      }
+    })
 
   const save = async () => {
     setSaving(true)
     setErr('')
     setMsg('')
     try {
+      const normalizedBuffet = normalizeBuffetConfig(form.buffetConfig)
+      const cleanBuffet = {
+        ...normalizedBuffet,
+        tiers: normalizedBuffet.tiers.map((t) => ({
+          guests: t.guests,
+          label: t.label,
+          regularPerGuest: Math.max(0, Number(t.regularPerGuest) || 0),
+          marketOfferPerGuest: Math.max(0, Number(t.marketOfferPerGuest) || 0),
+        })),
+      }
+
       await db.updateShared('settings', 'site', {
         restaurantName: form.restaurantName.trim(),
         tagline: form.tagline.trim(),
@@ -93,6 +191,7 @@ export default function SettingsTab() {
         closedMessage: form.closedMessage.trim(),
         phones: form.phones.map((p) => String(p).trim()).filter(Boolean),
         whatsapp: form.whatsapp.map((p) => String(p).replace(/\D/g, '')).filter(Boolean),
+        buffetConfig: cleanBuffet,
       })
       setMsg('تم حفظ الإعدادات')
       setTimeout(() => setMsg(''), 2500)
@@ -106,10 +205,10 @@ export default function SettingsTab() {
   const isManuallyOpen = Boolean(form.isOpen)
   const isTempClosed = Boolean(form.tempClose)
   const autoScheduleEnabled = form.autoSchedule !== false
+  const buffetCfg = normalizeBuffetConfig(form.buffetConfig)
 
   return (
     <div className="space-y-3">
-      {/* حالة المطعم: زرين رزينين تحت بعض */}
       <div className="panel p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -206,6 +305,104 @@ export default function SettingsTab() {
         </div>
       </div>
 
+      {/* إعدادات البوفيهات والولائم وحاسبة السوق */}
+      <div className="panel p-3.5 space-y-3 border border-primary/25">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Calculator size={16} className="text-primary shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold text-amber-300">حاسبة البوفيهات وعروض السوق</div>
+              <div className="text-[10.5px] text-white/45 truncate">
+                تحكم في أسعار الفرد لكل باقة وتبديل وضع الركود/السوق
+              </div>
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={buffetCfg.marketPromoEnabled}
+            onChange={(val) => setBuffetField('marketPromoEnabled', val)}
+            label="تفعيل عرض السوق للبوفيهات"
+            activeClass="bg-amber-500/80 border-amber-400"
+          />
+        </div>
+
+        <div>
+          <label className="text-[10.5px] text-white/45 mb-1 flex items-center gap-1">
+            <Tag size={11} className="text-primary" />
+            <span>مسمى وضع العرض (يظهر للعميل وفي ملخّص الواتساب)</span>
+          </label>
+          <input
+            className="field"
+            value={buffetCfg.marketPromoLabel}
+            onChange={(e) => setBuffetField('marketPromoLabel', e.target.value)}
+            placeholder="مثال: عرض السوق التنافسي أو عرض فترة الركود"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-[11.5px] font-bold text-white/75">أسعار الفرد حسب الباقة (ر.س)</div>
+          {buffetCfg.tiers.map((tier) => (
+            <div
+              key={tier.guests}
+              className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between text-[12px] font-extrabold text-white">
+                <span>{tier.label}</span>
+                <span className="text-[10.5px] text-amber-300/85">
+                  إجمالي العرض: {money((Number(tier.marketOfferPerGuest) || 0) * tier.guests)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-white/40 mb-0.5 block">سعر الفرد الأساسي</label>
+                  <input
+                    className="field"
+                    inputMode="decimal"
+                    value={tier.regularPerGuest}
+                    onChange={(e) => setTierPrice(tier.guests, 'regularPerGuest', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-amber-300/70 mb-0.5 block">سعر الفرد (عرض السوق)</label>
+                  <input
+                    className="field"
+                    inputMode="decimal"
+                    value={tier.marketOfferPerGuest}
+                    onChange={(e) =>
+                      setTierPrice(tier.guests, 'marketOfferPerGuest', e.target.value)
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-2 pt-1">
+          <div>
+            <label className="text-[10.5px] text-white/45 mb-1 block">
+              وصف التصور المبدئي للبوفيه المفتوح
+            </label>
+            <textarea
+              className="field"
+              rows={2}
+              value={buffetCfg.openBuffetNotes}
+              onChange={(e) => setBuffetField('openBuffetNotes', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-[10.5px] text-white/45 mb-1 block">
+              وصف التصور المبدئي للسفرة الملكية
+            </label>
+            <textarea
+              className="field"
+              rows={2}
+              value={buffetCfg.royalBanquetNotes}
+              onChange={(e) => setBuffetField('royalBanquetNotes', e.target.value)}
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="panel p-3.5 space-y-2.5">
         <div className="text-[12px] font-bold text-white/55">بيانات المطعم</div>
         <input className="field" value={form.restaurantName} onChange={(e) => set('restaurantName', e.target.value)} placeholder="اسم المطعم" />
@@ -254,4 +451,4 @@ export default function SettingsTab() {
       </button>
     </div>
   )
-}
+            }
