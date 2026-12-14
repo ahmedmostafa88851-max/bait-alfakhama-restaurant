@@ -9,11 +9,15 @@ export const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
 export const DELIVERY_FEE_TOGGLE_KEY = 'fakhama_delivery_fee_enabled_v1'
 export const LOCAL_SETTINGS_STORAGE_KEY = 'fakhama_local_settings_v1'
 export const PRIMARY_DELIVERY_WHATSAPP = '966558507929'
+export const RESTAURANT_WHATSAPP = '966539747778'
 export const PRIMARY_CONTACT_PHONE = '0558507929'
+export const RESTAURANT_CONTACT_PHONE = '0539747778'
 
 const BLOCKED_NUMBERS = new Set([
   '0538496663',
   '966538496663',
+  '0539737778',
+  '966539737778',
   '0558286866',
   '966558286866',
 ])
@@ -87,27 +91,46 @@ function normalizePhoneDigits(val) {
 function sanitizePhoneList(rawList) {
   const list = Array.isArray(rawList) ? rawList : []
   const cleaned = list
-    .map((p) => String(p || '').trim())
+    .map((p) => {
+      const raw = String(p || '').trim()
+      const digits = raw.replace(/\D/g, '')
+      const norm = normalizePhoneDigits(raw)
+      if (digits === '0539737778' || norm === '0539737778') {
+        return RESTAURANT_CONTACT_PHONE
+      }
+      return raw
+    })
     .filter((str) => {
       const digits = str.replace(/\D/g, '')
-      const norm = normalizePhoneDigits(str)
+      const norm = normalizeDigits(str)
       if (!digits) return false
       if (BLOCKED_NUMBERS.has(digits) || BLOCKED_NUMBERS.has(norm)) return false
       return true
     })
 
   const unique = Array.from(new Set(cleaned))
-  return unique.length > 0 ? unique : [PRIMARY_CONTACT_PHONE]
+  return unique.length > 0 ? unique : [PRIMARY_CONTACT_PHONE, RESTAURANT_CONTACT_PHONE]
 }
 
 function sanitizeWhatsappList(rawList) {
   const list = Array.isArray(rawList) ? rawList : []
   const cleaned = list
-    .map((p) => String(p || '').replace(/\D/g, ''))
-    .filter((num) => Boolean(num) && !BLOCKED_NUMBERS.has(num))
+    .map((w) => {
+      const digits = String(w || '').replace(/\D/g, '')
+      if (digits === '966539737778' || digits === '0539737778') {
+        return RESTAURANT_WHATSAPP
+      }
+      return digits
+    })
+    .filter((num) => {
+      if (!num) return false
+      const norm = normalizeDigits(num)
+      if (BLOCKED_NUMBERS.has(num) || BLOCKED_NUMBERS.has(norm)) return false
+      return true
+    })
 
   const unique = Array.from(new Set(cleaned))
-  return unique.length > 0 ? unique : [PRIMARY_DELIVERY_WHATSAPP]
+  return unique.length > 0 ? unique : [PRIMARY_DELIVERY_WHATSAPP, RESTAURANT_WHATSAPP]
 }
 
 export function normalizeBuffetConfig(raw) {
@@ -213,10 +236,14 @@ export default function SettingsTab() {
         closedMessage: settings.closedMessage || '',
         phones: [
           safePhones[0] || PRIMARY_CONTACT_PHONE,
-          safePhones[1] || '',
+          safePhones[1] || RESTAURANT_CONTACT_PHONE,
           safePhones[2] || '',
         ],
-        whatsapp: [safeWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP, '', ''],
+        whatsapp: [
+          safeWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP,
+          safeWhatsapp[1] || RESTAURANT_WHATSAPP,
+          '',
+        ],
         buffetConfig: initialBuffet,
       })
     }
@@ -321,10 +348,14 @@ export default function SettingsTab() {
         ...p,
         phones: [
           finalPhones[0] || PRIMARY_CONTACT_PHONE,
-          finalPhones[1] || '',
+          finalPhones[1] || RESTAURANT_CONTACT_PHONE,
           finalPhones[2] || '',
         ],
-        whatsapp: [finalWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP, '', ''],
+        whatsapp: [
+          finalWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP,
+          finalWhatsapp[1] || RESTAURANT_WHATSAPP,
+          '',
+        ],
         buffetConfig: cleanBuffet,
       }))
       setMsg('تم حفظ الإعدادات وتحديث أرقام التواصل')
@@ -596,11 +627,11 @@ export default function SettingsTab() {
         <div className="text-[12px] font-bold text-white/55">أرقام التواصل والواتساب</div>
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid grid-cols-2 gap-2">
-            <input className="field" value={form.phones[i] || ''} onChange={(e) => setArr('phones', i, e.target.value)} placeholder={i === 0 ? `جوال ${PRIMARY_CONTACT_PHONE}` : `جوال ${i + 1}`} />
-            <input className="field" value={form.whatsapp[i] || ''} onChange={(e) => setArr('whatsapp', i, e.target.value)} placeholder={i === 0 ? `واتساب التوصيل ${PRIMARY_DELIVERY_WHATSAPP}` : 'واتساب إضافي'} dir="ltr" />
+            <input className="field" value={form.phones[i] || ''} onChange={(e) => setArr('phones', i, e.target.value)} placeholder={i === 0 ? `جوال ${PRIMARY_CONTACT_PHONE}` : i === 1 ? `جوال المطعم ${RESTAURANT_CONTACT_PHONE}` : `جوال ${i + 1}`} />
+            <input className="field" value={form.whatsapp[i] || ''} onChange={(e) => setArr('whatsapp', i, e.target.value)} placeholder={i === 0 ? `واتساب التوصيل ${PRIMARY_DELIVERY_WHATSAPP}` : i === 1 ? `واتساب المطعم ${RESTAURANT_WHATSAPP}` : 'واتساب إضافي'} dir="ltr" />
           </div>
         ))}
-        <p className="text-[10px] text-white/30">رقم التوصيل المعتمد: {PRIMARY_DELIVERY_WHATSAPP} (بالصيغة الدولية بدون +).</p>
+        <p className="text-[10px] text-white/30">الأرقام المعتمدة: {PRIMARY_CONTACT_PHONE} و {RESTAURANT_CONTACT_PHONE} (واتساب: {PRIMARY_DELIVERY_WHATSAPP}).</p>
       </div>
 
       {err && <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
@@ -611,4 +642,4 @@ export default function SettingsTab() {
       </button>
     </div>
   )
-    }
+                         }
