@@ -1,4 +1,5 @@
-import { useState } from 'react'
+// Buffets.jsx
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Phone,
@@ -9,22 +10,102 @@ import {
   CalendarCheck,
   ArrowRight,
   MapPin,
+  Users,
+  Calculator,
+  Copy,
+  Check,
+  Tag,
 } from 'lucide-react'
-import { BRAND } from '../constants'
+import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
 import VideoShowcase from '../components/VideoShowcase'
 
 const DIRECT_PHONE = '0558507929'
 const DIRECT_WHATSAPP = '966558507929'
 
+const GUEST_PACKAGES = [
+  { guests: 20, label: '20 ضيف', regularPerGuest: 100, marketOfferPerGuest: 90 },
+  { guests: 50, label: '50 ضيف', regularPerGuest: 90, marketOfferPerGuest: 75 },
+  { guests: 100, label: '100 ضيف', regularPerGuest: 80, marketOfferPerGuest: 65 },
+  { guests: 150, label: '150 ضيف', regularPerGuest: 75, marketOfferPerGuest: 60 },
+  { guests: 200, label: '200 ضيف', regularPerGuest: 70, marketOfferPerGuest: 55 },
+  { guests: 250, label: '250 ضيف', regularPerGuest: 65, marketOfferPerGuest: 52 },
+  { guests: 300, label: '300 ضيف', regularPerGuest: 60, marketOfferPerGuest: 50 },
+]
+
 export default function Buffets() {
   const navigate = useNavigate()
   const { settings } = useSettings()
   const [logoOk, setLogoOk] = useState(true)
 
-  const whatsappMessage = encodeURIComponent(
-    'السلام عليكم، أرغب في الاستفسار وحجز بوفيه / سفرة ملكية من مطاعم ومطابخ بيت الفخامة.'
+  const [serviceType, setServiceType] = useState('بوفيه مفتوح')
+  const [selectedGuests, setSelectedGuests] = useState(100)
+  const [marketPromo, setMarketPromo] = useState(true)
+  const [eventDate, setEventDate] = useState('')
+  const [locationNote, setLocationNote] = useState('')
+  const [notes, setNotes] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  const activePackage = useMemo(
+    () => GUEST_PACKAGES.find((p) => p.guests === selectedGuests) || GUEST_PACKAGES[2],
+    [selectedGuests]
   )
+
+  const unitPrice = marketPromo
+    ? activePackage.marketOfferPerGuest
+    : activePackage.regularPerGuest
+
+  const estimatedTotal = activePackage.guests * unitPrice
+  const regularTotal = activePackage.guests * activePackage.regularPerGuest
+  const savedAmount = Math.max(0, regularTotal - estimatedTotal)
+
+  const summaryText = useMemo(() => {
+    const lines = [
+      `السلام عليكم، طلب استفسار بوفيه من ${settings?.restaurantName || BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}:`,
+      `• نوع الخدمة: ${serviceType}`,
+      `• باقة العدد: ${activePackage.label}`,
+      `• نظام التسعير: ${marketPromo ? 'عرض السوق التنافسي' : 'التسعير الأساسي'}`,
+      `• سعر الفرد التقديري: ${money(unitPrice)}`,
+      `• الإجمالي التقديري: ${money(estimatedTotal)}`,
+    ]
+    if (marketPromo && savedAmount > 0) {
+      lines.push(`• قيمة التوفير التقديرية: ${money(savedAmount)}`)
+    }
+    if (eventDate) {
+      lines.push(`• التاريخ: ${eventDate}`)
+    }
+    if (locationNote.trim()) {
+      lines.push(`• الموقع / الاستراحة: ${locationNote.trim()}`)
+    }
+    if (notes.trim()) {
+      lines.push(`• ملاحظات: ${notes.trim()}`)
+    }
+    lines.push('ملاحظة: السعر تقديري ويُعتمد نهائياً بعد تأكيد الأصناف والتفاصيل.')
+    return lines.join('\n')
+  }, [
+    settings?.restaurantName,
+    serviceType,
+    activePackage.label,
+    marketPromo,
+    unitPrice,
+    estimatedTotal,
+    savedAmount,
+    eventDate,
+    locationNote,
+    notes,
+  ])
+
+  const whatsappUrl = `https://wa.me/${DIRECT_WHATSAPP}?text=${encodeURIComponent(summaryText)}`
+
+  const handleCopySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(summaryText)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2200)
+    } catch {
+      setCopied(false)
+    }
+  }
 
   const packages = [
     {
@@ -80,7 +161,7 @@ export default function Buffets() {
             بوفيهات وسفر ملكية
           </h1>
           <p className="mt-1.5 max-w-xl text-[12.5px] md:text-sm text-white/75 leading-relaxed">
-            نرتّب مناسباتك وولائمك بأعلى مستوى من الفخامة والجودة — شاهد لقطات البوفيهات وتواصل لإتمام الحجز.
+            نرتّب مناسباتك وولائمك بأعلى مستوى من الفخامة والجودة — اختر عدد الضيوف المناسب وتواصل لإتمام الحجز.
           </p>
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3 w-full max-w-lg">
@@ -95,7 +176,7 @@ export default function Buffets() {
             </a>
 
             <a
-              href={`https://wa.me/${DIRECT_WHATSAPP}?text=${whatsappMessage}`}
+              href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="واتساب"
@@ -122,6 +203,188 @@ export default function Buffets() {
               <span>{settings?.address || BRAND.address}</span>
             </p>
           )}
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-3xl border border-primary/30 bg-[#101015] p-4 md:p-6 shadow-[0_20px_50px_-28px_rgba(220,174,46,0.3)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-10 w-10 place-items-center rounded-xl border border-primary/35 bg-primary/12 text-primary">
+              <Calculator size={19} />
+            </span>
+            <div>
+              <h2 className="font-display text-lg md:text-xl gold-text">
+                حاسبة باقات البوفيهات والولائم
+              </h2>
+              <p className="text-[11px] text-white/50">
+                باقات محددة ومقفولة تناسب حجم المناسبة وحركة السوق
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMarketPromo((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11.5px] font-extrabold transition active:scale-95 ${
+              marketPromo
+                ? 'border-amber-400/60 bg-amber-400/15 text-amber-300'
+                : 'border-white/15 bg-white/[0.04] text-white/70 hover:text-white'
+            }`}
+          >
+            <Tag size={13} />
+            <span>{marketPromo ? 'مفعّل: عرض السوق التنافسي' : 'الوضع: التسعير الأساسي'}</span>
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 space-y-4">
+            <div>
+              <label className="block text-[12px] font-bold text-white/80 mb-2">
+                نوع الضيافة
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {['بوفيه مفتوح', 'سفرة ملكية'].map((type) => {
+                  const active = serviceType === type
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setServiceType(type)}
+                      className={`rounded-xl border py-2.5 px-3 text-[12.5px] font-extrabold transition ${
+                        active
+                          ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a]'
+                          : 'border-white/12 bg-white/[0.03] text-white/75 hover:border-primary/40'
+                      }`}
+                    >
+                      {type}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="text-[12px] font-bold text-white/80 flex items-center gap-1.5">
+                  <Users size={14} className="text-primary" />
+                  <span>اختر باقة عدد الضيوف</span>
+                </label>
+                <span className="text-[11px] font-bold text-amber-300/90">
+                  {activePackage.label}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {GUEST_PACKAGES.map((pkg) => {
+                  const active = pkg.guests === selectedGuests
+                  return (
+                    <button
+                      key={pkg.guests}
+                      type="button"
+                      onClick={() => setSelectedGuests(pkg.guests)}
+                      className={`rounded-xl border py-2.5 px-2 text-[12.5px] font-extrabold transition tabular-nums ${
+                        active
+                          ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.65)]'
+                          : 'border-white/10 bg-white/[0.03] text-white/80 hover:border-primary/40'
+                      }`}
+                    >
+                      {pkg.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-white/55 mb-1">تاريخ المناسبة</label>
+                <input
+                  type="date"
+                  className="field"
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-white/55 mb-1">الحي أو الاستراحة</label>
+                <input
+                  type="text"
+                  className="field"
+                  value={locationNote}
+                  onChange={(e) => setLocationNote(e.target.value)}
+                  placeholder="مثال: حي الورود / استراحة..."
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-white/55 mb-1">
+                ملاحظات إضافية (أصناف مفضلة أو ترتيبات خاصة)
+              </label>
+              <input
+                type="text"
+                className="field"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="مثال: زيادة مندي لحم، سخانات ذهبية..."
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-primary/25 bg-[#151411] p-4">
+            <div>
+              <div className="flex items-center justify-between text-[12px] text-white/65 pb-2.5 border-b border-white/10">
+                <span>سعر الفرد الحالي</span>
+                <span className="text-[14px] font-extrabold text-primary">{money(unitPrice)}</span>
+              </div>
+
+              <div className="mt-3 space-y-2 text-[12px]">
+                <div className="flex items-center justify-between text-white/70">
+                  <span>الباقة المختارة</span>
+                  <span className="font-bold text-white tabular-nums">{activePackage.label}</span>
+                </div>
+
+                {marketPromo && savedAmount > 0 && (
+                  <div className="flex items-center justify-between text-emerald-300">
+                    <span>التوفير مقارنة بالسعر الأساسي</span>
+                    <span className="font-extrabold tabular-nums">-{money(savedAmount)}</span>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between">
+                  <span className="text-[13px] font-extrabold text-white">الإجمالي التقديري</span>
+                  <span className="text-xl font-black text-amber-300 tabular-nums">
+                    {money(estimatedTotal)}
+                  </span>
+                </div>
+              </div>
+
+              <pre className="mt-3.5 whitespace-pre-wrap rounded-xl border border-white/10 bg-black/55 p-3 text-[11px] leading-relaxed text-white/75 font-sans">
+                {summaryText}
+              </pre>
+            </div>
+
+            <div className="mt-4 flex flex-col sm:flex-row gap-2">
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-gold flex-1 py-2.5 px-4 rounded-xl text-[12.5px] font-extrabold inline-flex items-center justify-center gap-2 active:scale-95"
+              >
+                <MessageCircle size={16} />
+                <span>إرسال الملخّص واتساب</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={handleCopySummary}
+                className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 px-3.5 text-[12px] font-bold text-white/85 hover:border-primary/40 inline-flex items-center justify-center gap-1.5 active:scale-95"
+              >
+                {copied ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
+                <span>{copied ? 'تم النسخ' : 'نسخ'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -167,4 +430,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-            }
+}
