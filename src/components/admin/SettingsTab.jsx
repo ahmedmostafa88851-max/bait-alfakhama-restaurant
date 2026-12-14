@@ -7,8 +7,16 @@ import { money } from '../../constants'
 
 export const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
 export const DELIVERY_FEE_TOGGLE_KEY = 'fakhama_delivery_fee_enabled_v1'
-export const PRIMARY_DELIVERY_WHATSAPP = '966558286866'
-const BLOCKED_WHATSAPP_NUMBERS = new Set(['966558286866', '966538496663'])
+export const LOCAL_SETTINGS_STORAGE_KEY = 'fakhama_local_settings_v1'
+export const PRIMARY_DELIVERY_WHATSAPP = '966558507929'
+export const PRIMARY_CONTACT_PHONE = '0558507929'
+
+const BLOCKED_NUMBERS = new Set([
+  '0538496663',
+  '966538496663',
+  '0558286866',
+  '966558286866',
+])
 
 export const DEFAULT_BUFFET_CONFIG = {
   marketPromoEnabled: true,
@@ -46,11 +54,57 @@ function writeLocalDeliveryFeeEnabled(enabled) {
   }
 }
 
+function readLocalSettingsCache() {
+  try {
+    const raw = localStorage.getItem(LOCAL_SETTINGS_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalSettingsCache(patch) {
+  try {
+    const prev = readLocalSettingsCache()
+    const next = { ...prev, ...patch }
+    localStorage.setItem(LOCAL_SETTINGS_STORAGE_KEY, JSON.stringify(next))
+    window.dispatchEvent(new Event('storage'))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function normalizePhoneDigits(val) {
+  const digits = String(val || '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('966') && digits.length === 12) {
+    return '0' + digits.slice(3)
+  }
+  return digits
+}
+
+function sanitizePhoneList(rawList) {
+  const list = Array.isArray(rawList) ? rawList : []
+  const cleaned = list
+    .map((p) => String(p || '').trim())
+    .filter((str) => {
+      const digits = str.replace(/\D/g, '')
+      const norm = normalizePhoneDigits(str)
+      if (!digits) return false
+      if (BLOCKED_NUMBERS.has(digits) || BLOCKED_NUMBERS.has(norm)) return false
+      return true
+    })
+
+  const unique = Array.from(new Set(cleaned))
+  return unique.length > 0 ? unique : [PRIMARY_CONTACT_PHONE]
+}
+
 function sanitizeWhatsappList(rawList) {
   const list = Array.isArray(rawList) ? rawList : []
   const cleaned = list
     .map((p) => String(p || '').replace(/\D/g, ''))
-    .filter((num) => Boolean(num) && !BLOCKED_WHATSAPP_NUMBERS.has(num))
+    .filter((num) => Boolean(num) && !BLOCKED_NUMBERS.has(num))
 
   const unique = Array.from(new Set(cleaned))
   return unique.length > 0 ? unique : [PRIMARY_DELIVERY_WHATSAPP]
@@ -138,6 +192,7 @@ export default function SettingsTab() {
         : normalizeBuffetConfig(localFallback)
 
       const initialFeeEnabled = readLocalDeliveryFeeEnabled(settings.deliveryFeeEnabled)
+      const safePhones = sanitizePhoneList(settings.phones)
       const safeWhatsapp = sanitizeWhatsappList(settings.whatsapp)
 
       setForm({
@@ -156,7 +211,11 @@ export default function SettingsTab() {
         deliveryNote: settings.deliveryNote || '',
         address: settings.address || '',
         closedMessage: settings.closedMessage || '',
-        phones: [...(settings.phones || [])],
+        phones: [
+          safePhones[0] || PRIMARY_CONTACT_PHONE,
+          safePhones[1] || '',
+          safePhones[2] || '',
+        ],
         whatsapp: [safeWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP, '', ''],
         buffetConfig: initialBuffet,
       })
@@ -224,6 +283,7 @@ export default function SettingsTab() {
         })),
       }
 
+      const finalPhones = sanitizePhoneList(form.phones)
       const finalWhatsapp = sanitizeWhatsappList(form.whatsapp)
 
       try {
@@ -233,7 +293,7 @@ export default function SettingsTab() {
       }
       writeLocalDeliveryFeeEnabled(Boolean(form.deliveryFeeEnabled))
 
-      await db.updateShared('settings', 'site', {
+      const payload = {
         restaurantName: form.restaurantName.trim(),
         tagline: form.tagline.trim(),
         isOpen: Boolean(form.isOpen),
@@ -249,17 +309,25 @@ export default function SettingsTab() {
         deliveryNote: form.deliveryNote.trim(),
         address: form.address.trim(),
         closedMessage: form.closedMessage.trim(),
-        phones: form.phones.map((p) => String(p).trim()).filter(Boolean),
+        phones: finalPhones,
         whatsapp: finalWhatsapp,
         buffetConfig: cleanBuffet,
-      })
+      }
+
+      writeLocalSettingsCache(payload)
+      await db.updateShared('settings', 'site', payload)
 
       setForm((p) => ({
         ...p,
+        phones: [
+          finalPhones[0] || PRIMARY_CONTACT_PHONE,
+          finalPhones[1] || '',
+          finalPhones[2] || '',
+        ],
         whatsapp: [finalWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP, '', ''],
         buffetConfig: cleanBuffet,
       }))
-      setMsg('تم حفظ الإعدادات وتحديث رقم التوصيل')
+      setMsg('تم حفظ الإعدادات وتحديث أرقام التواصل')
       setTimeout(() => setMsg(''), 2500)
     } catch (e) {
       setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
@@ -528,7 +596,7 @@ export default function SettingsTab() {
         <div className="text-[12px] font-bold text-white/55">أرقام التواصل والواتساب</div>
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid grid-cols-2 gap-2">
-            <input className="field" value={form.phones[i] || ''} onChange={(e) => setArr('phones', i, e.target.value)} placeholder={`جوال ${i + 1}`} />
+            <input className="field" value={form.phones[i] || ''} onChange={(e) => setArr('phones', i, e.target.value)} placeholder={i === 0 ? `جوال ${PRIMARY_CONTACT_PHONE}` : `جوال ${i + 1}`} />
             <input className="field" value={form.whatsapp[i] || ''} onChange={(e) => setArr('whatsapp', i, e.target.value)} placeholder={i === 0 ? `واتساب التوصيل ${PRIMARY_DELIVERY_WHATSAPP}` : 'واتساب إضافي'} dir="ltr" />
           </div>
         ))}
@@ -543,4 +611,4 @@ export default function SettingsTab() {
       </button>
     </div>
   )
-      }
+    }
