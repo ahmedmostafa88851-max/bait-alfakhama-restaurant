@@ -244,10 +244,11 @@ function isMeatDishItem(item) {
 }
 
 function isChickenItem(item) {
-  if (isNonMainCourseItem(item) || isMeatDishItem(item)) return false
-  if (item?.category === 'chicken') return true
-  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /دجاج|شواية|شوايه|فحم/i.test(combined)
+  if (!item) return false
+  const cat = String(item?.category || '').toLowerCase()
+  if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه|فحم/.test(cat)) return true
+  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''} ${item?.title || ''}`
+  return /دجاج|فروج|حبة دجاج|نصف دجاج|شواية|شوايه|فحم/i.test(combined)
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
@@ -571,19 +572,13 @@ export default function ItemSheet({ item, image, onClose }) {
   const sizeRows = useMemo(() => {
     if (isChicken) {
       const unitFullPrice = basePrice > 0 ? basePrice : 30
-      const halfPrice = Math.round(unitFullPrice * 0.5)
-      const oneHalfPrice = Math.round(unitFullPrice * 1.5)
-      const twoPrice = Math.round(unitFullPrice * 2)
-      const twoHalfPrice = Math.round(unitFullPrice * 2.5)
-      const threePrice = Math.round(unitFullPrice * 3)
-
       return [
-        { id: 'chicken-0.5', label: 'نصف حبة دجاج', price: halfPrice, mult: 0.5, maxQty: 3 },
+        { id: 'chicken-0.5', label: 'نصف حبة دجاج', price: Math.round(unitFullPrice * 0.5), mult: 0.5, maxQty: 3 },
         { id: 'chicken-1', label: 'حبة دجاج', price: unitFullPrice, mult: 1, maxQty: 3 },
-        { id: 'chicken-1.5', label: 'حبة ونصف دجاج', price: oneHalfPrice, mult: 1.5, maxQty: 3 },
-        { id: 'chicken-2', label: 'حبتين دجاج', price: twoPrice, mult: 2, maxQty: 3 },
-        { id: 'chicken-2.5', label: 'حبتين ونص دجاج', price: twoHalfPrice, mult: 2.5, maxQty: 3 },
-        { id: 'chicken-3', label: '3 حبات دجاج', price: threePrice, mult: 3, maxQty: 3 },
+        { id: 'chicken-1.5', label: 'حبة ونصف دجاج', price: Math.round(unitFullPrice * 1.5), mult: 1.5, maxQty: 3 },
+        { id: 'chicken-2', label: 'حبتين دجاج', price: Math.round(unitFullPrice * 2), mult: 2, maxQty: 3 },
+        { id: 'chicken-2.5', label: 'حبتين ونص دجاج', price: Math.round(unitFullPrice * 2.5), mult: 2.5, maxQty: 3 },
+        { id: 'chicken-3', label: '3 حبات دجاج', price: Math.round(unitFullPrice * 3), mult: 3, maxQty: 3 },
       ]
     }
 
@@ -1273,4 +1268,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-    }
+        }
