@@ -4,12 +4,15 @@ import { useLiveShared } from '../lib/useLive'
 import { BRAND, CATEGORIES, PHONE_NUMBERS, WHATSAPP_NUMBERS } from '../constants'
 
 export const PRIMARY_CONTACT_PHONE = '0558507929'
+export const RESTAURANT_CONTACT_PHONE = '0539747778'
 export const PRIMARY_WHATSAPP_NUMBER = '966558507929'
-export const KEEP_PHONE_SUFFIX = '7778'
+export const RESTAURANT_WHATSAPP_NUMBER = '966539747778'
 
 const BLOCKED_NUMBERS = new Set([
   '0538496663',
   '966538496663',
+  '0539737778',
+  '966539737778',
   '0558286866',
   '966558286866',
 ])
@@ -25,10 +28,18 @@ function normalizeDigits(val = '') {
   return digits
 }
 
-function sanitizePhones(list, fallback = [PRIMARY_CONTACT_PHONE]) {
+function sanitizePhones(list, fallback = [PRIMARY_CONTACT_PHONE, RESTAURANT_CONTACT_PHONE]) {
   const arr = Array.isArray(list) ? list : []
   const cleaned = arr
-    .map((p) => String(p || '').trim())
+    .map((p) => {
+      const raw = String(p || '').trim()
+      const digits = raw.replace(/\D/g, '')
+      const norm = normalizeDigits(raw)
+      if (digits === '0539737778' || norm === '0539737778') {
+        return RESTAURANT_CONTACT_PHONE
+      }
+      return raw
+    })
     .filter((str) => {
       const digits = str.replace(/\D/g, '')
       const norm = normalizeDigits(str)
@@ -39,13 +50,19 @@ function sanitizePhones(list, fallback = [PRIMARY_CONTACT_PHONE]) {
 
   const unique = Array.from(new Set(cleaned))
   if (unique.length > 0) return unique
-  return Array.isArray(fallback) && fallback.length ? fallback : [PRIMARY_CONTACT_PHONE]
+  return Array.isArray(fallback) && fallback.length ? fallback : [PRIMARY_CONTACT_PHONE, RESTAURANT_CONTACT_PHONE]
 }
 
-function sanitizeWhatsapps(list, fallback = [PRIMARY_WHATSAPP_NUMBER]) {
+function sanitizeWhatsapps(list, fallback = [PRIMARY_WHATSAPP_NUMBER, RESTAURANT_WHATSAPP_NUMBER]) {
   const arr = Array.isArray(list) ? list : []
   const cleaned = arr
-    .map((w) => String(w || '').replace(/\D/g, ''))
+    .map((w) => {
+      const digits = String(w || '').replace(/\D/g, '')
+      if (digits === '966539737778' || digits === '0539737778') {
+        return RESTAURANT_WHATSAPP_NUMBER
+      }
+      return digits
+    })
     .filter((num) => {
       if (!num) return false
       const norm = normalizeDigits(num)
@@ -55,7 +72,7 @@ function sanitizeWhatsapps(list, fallback = [PRIMARY_WHATSAPP_NUMBER]) {
 
   const unique = Array.from(new Set(cleaned))
   if (unique.length > 0) return unique
-  return Array.isArray(fallback) && fallback.length ? fallback : [PRIMARY_WHATSAPP_NUMBER]
+  return Array.isArray(fallback) && fallback.length ? fallback : [PRIMARY_WHATSAPP_NUMBER, RESTAURANT_WHATSAPP_NUMBER]
 }
 
 function readLocalSettingsOverride() {
@@ -78,8 +95,8 @@ export const DEFAULT_SETTINGS = {
   deliveryTime: '45 - 60 دقيقة',
   pickupTime: '20 - 30 دقيقة',
   deliveryNote: 'رسوم التوصيل تُضاف تلقائيًا عند اختيار التوصيل.',
-  whatsapp: sanitizeWhatsapps(WHATSAPP_NUMBERS, [PRIMARY_WHATSAPP_NUMBER]),
-  phones: sanitizePhones(PHONE_NUMBERS, [PRIMARY_CONTACT_PHONE]),
+  whatsapp: sanitizeWhatsapps(WHATSAPP_NUMBERS, [PRIMARY_WHATSAPP_NUMBER, RESTAURANT_WHATSAPP_NUMBER]),
+  phones: sanitizePhones(PHONE_NUMBERS, [PRIMARY_CONTACT_PHONE, RESTAURANT_CONTACT_PHONE]),
   address: 'المملكة العربية السعودية',
   closedMessage: 'المطعم مغلق حاليًا، تستطيع تصفح المنيو.',
   logo: '',
@@ -315,8 +332,8 @@ export function useSettings() {
 
     return {
       ...combined,
-      phones: sanitizePhones(candidatePhones, [PRIMARY_CONTACT_PHONE]),
-      whatsapp: sanitizeWhatsapps(candidateWhatsapps, [PRIMARY_WHATSAPP_NUMBER]),
+      phones: sanitizePhones(candidatePhones, [PRIMARY_CONTACT_PHONE, RESTAURANT_CONTACT_PHONE]),
+      whatsapp: sanitizeWhatsapps(candidateWhatsapps, [PRIMARY_WHATSAPP_NUMBER, RESTAURANT_WHATSAPP_NUMBER]),
       categoryImages: {
         ...DEFAULT_SETTINGS.categoryImages,
         ...(found?.categoryImages && typeof found.categoryImages === 'object'
@@ -457,4 +474,4 @@ export function findCoupon(coupons, code) {
       (c) => c && c.active !== false && String(c.code || '').trim().toUpperCase() === wanted,
     ) || null
   )
-}
+      }
