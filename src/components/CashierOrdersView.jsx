@@ -1,4 +1,3 @@
-
 // CashierOrdersView.jsx
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -39,6 +38,44 @@ function writeIdSet(key, set) {
   }
 }
 
+function extractAddressText(val) {
+  if (!val) return ''
+  if (typeof val === 'string' || typeof val === 'number') {
+    const s = String(val).trim()
+    return s === '[object Object]' ? '' : s
+  }
+  if (typeof val === 'object') {
+    const candidate =
+      val.text ??
+      val.address ??
+      val.fullAddress ??
+      val.description ??
+      val.label ??
+      val.street ??
+      val.district ??
+      val.city ??
+      ''
+    if (typeof candidate === 'string' || typeof candidate === 'number') {
+      const s = String(candidate).trim()
+      if (s && s !== '[object Object]') return s
+    }
+    if (val.lat != null && val.lng != null) {
+      return `إحداثيات: ${val.lat}, ${val.lng}`
+    }
+  }
+  return ''
+}
+
+function extractUrl(val) {
+  if (!val) return ''
+  if (typeof val === 'string') return val.trim()
+  if (typeof val === 'object') {
+    const u = val.url ?? val.href ?? val.link ?? val.locationUrl ?? val.mapUrl ?? ''
+    return typeof u === 'string' ? u.trim() : ''
+  }
+  return ''
+}
+
 function normalizeOrder(raw, idx = 0) {
   if (!raw || typeof raw !== 'object') return null
   const inner = raw.data && typeof raw.data === 'object' ? raw.data : {}
@@ -59,7 +96,7 @@ function normalizeOrder(raw, idx = 0) {
     name: String(it?.name ?? it?.title ?? 'صنف').trim(),
     qty: Math.max(1, Number(it?.qty ?? it?.quantity ?? 1) || 1),
     price: Number(it?.price ?? it?.unitPrice ?? 0) || 0,
-    note: String(it?.note ?? it?.notes ?? it?.sizeLabel ?? '').trim(),
+    note: extractAddressText(it?.note ?? it?.notes ?? it?.sizeLabel ?? ''),
   }))
 
   const subtotal =
@@ -68,19 +105,22 @@ function normalizeOrder(raw, idx = 0) {
   const deliveryFee = Number(merged.deliveryFee ?? merged.delivery_fee ?? 0) || 0
   const total = Number(merged.total ?? merged.grandTotal ?? subtotal + deliveryFee) || subtotal
 
-  const customerName = String(
-    merged.customerName ?? merged.customer_name ?? merged.name ?? 'عميل'
-  ).trim()
-  const customerPhone = String(
-    merged.customerPhone ?? merged.customer_phone ?? merged.phone ?? ''
-  ).trim()
-  const addressText = String(
-    merged.address ?? merged.addressText ?? merged.street ?? ''
-  ).trim()
-  const locationUrl = String(
-    merged.locationUrl ?? merged.location_url ?? merged.mapUrl ?? merged.mapsUrl ?? ''
-  ).trim()
-  const notes = String(merged.notes ?? merged.note ?? merged.customerNote ?? '').trim()
+  const customerName =
+    extractAddressText(merged.customerName ?? merged.customer_name ?? merged.name) || 'عميل'
+  const customerPhone = extractAddressText(
+    merged.customerPhone ?? merged.customer_phone ?? merged.phone
+  )
+  const addressText = extractAddressText(
+    merged.address ?? merged.addressText ?? merged.street ?? merged.deliveryAddress
+  )
+  const locationUrl = extractUrl(
+    merged.locationUrl ??
+      merged.location_url ??
+      merged.mapUrl ??
+      merged.mapsUrl ??
+      merged.location
+  )
+  const notes = extractAddressText(merged.notes ?? merged.note ?? merged.customerNote)
 
   const rawType = String(merged.orderType ?? merged.order_type ?? merged.deliveryType ?? '').toLowerCase()
   const isPickup =
@@ -471,4 +511,4 @@ export default function CashierOrdersView() {
       </section>
     </div>
   )
-    }
+      }
