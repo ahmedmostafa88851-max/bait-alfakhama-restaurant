@@ -13,12 +13,17 @@ import {
   RefreshCw,
   Clock,
   ExternalLink,
+  Eye,
+  X,
+  Send,
+  FileText,
 } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
 import { money } from '../constants'
 
 const ACCEPTED_STORAGE_KEY = 'fakhama_cashier_accepted_v1'
 const READY_STORAGE_KEY = 'fakhama_cashier_ready_v1'
+const DEFAULT_DISPATCH_WHATSAPP = '966558507929'
 
 function readIdSet(key) {
   try {
@@ -71,9 +76,21 @@ function extractUrl(val) {
   if (typeof val === 'string') return val.trim()
   if (typeof val === 'object') {
     const u = val.url ?? val.href ?? val.link ?? val.locationUrl ?? val.mapUrl ?? ''
-    return typeof u === 'string' ? u.trim() : ''
+    if (typeof u === 'string' && u.trim()) return u.trim()
+    if (val.lat != null && val.lng != null) {
+      return `https://maps.google.com/?q=${val.lat},${val.lng}`
+    }
   }
   return ''
+}
+
+function cleanPhoneForWa(phone) {
+  const digits = String(phone || '').replace(/[^\d]/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('966')) return digits
+  if (digits.startsWith('05') && digits.length === 10) return `966${digits.slice(1)}`
+  if (digits.startsWith('5') && digits.length === 9) return `966${digits}`
+  return digits
 }
 
 function normalizeOrder(raw, idx = 0) {
@@ -157,6 +174,27 @@ function formatTimeShort(val) {
   return d.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
 }
 
+function buildDispatchMessage(order) {
+  const lines = [
+    `*طلب جديد للتوصيل #${order.orderNumber}*`,
+    `العميل: ${order.customerName}`,
+    order.customerPhone ? `الجوال: ${order.customerPhone}` : null,
+    `النوع: ${order.isPickup ? 'استلام من الفرع' : 'توصيل'}`,
+    !order.isPickup && order.addressText ? `العنوان: ${order.addressText}` : null,
+    !order.isPickup && order.locationUrl ? `اللوكيشن: ${order.locationUrl}` : null,
+    '',
+    '*الأصناف:*',
+    ...order.items.map(
+      (it) => `- ${it.qty}× ${it.name}${it.note ? ` (${it.note})` : ''} — ${money(it.price * it.qty)}`
+    ),
+    '',
+    `الإجمالي: ${money(order.total)}`,
+    order.notes ? `ملاحظات: ${order.notes}` : null,
+  ].filter(Boolean)
+
+  return lines.join('\n')
+}
+
 export default function CashierOrdersView() {
   const { data, loading, refetch } = useLiveShared('orders')
 
@@ -164,6 +202,7 @@ export default function CashierOrdersView() {
   const [ringing, setRinging] = useState(false)
   const [acceptedIds, setAcceptedIds] = useState(() => readIdSet(ACCEPTED_STORAGE_KEY))
   const [readyIds, setReadyIds] = useState(() => readIdSet(READY_STORAGE_KEY))
+  const [selectedOrderId, setSelectedOrderId] = useState(null)
 
   const audioCtxRef = useRef(null)
 
@@ -228,7 +267,11 @@ export default function CashierOrdersView() {
     return orders.filter((o) => !pendingOrders.some((p) => p.id === o.id))
   }, [orders, pendingOrders])
 
-  // رنة متكررة طالما يوجد طلب جديد لم يُقبل بعد
+  const selectedOrder = useMemo(() => {
+    if (!selectedOrderId) return null
+    return orders.find((o) => o.id === selectedOrderId) || null
+  }, [orders, selectedOrderId])
+
   useEffect(() => {
     const hasPending = pendingOrders.length > 0
     setRinging(hasPending)
@@ -259,6 +302,19 @@ export default function CashierOrdersView() {
     nextReady.add(String(orderId))
     setReadyIds(nextReady)
     writeIdSet(READY_STORAGE_KEY, nextReady)
+  }
+
+  const openWhatsAppDispatch = (order) => {
+    const phone = cleanPhoneForWa(DEFAULT_DISPATCH_WHATSAPP)
+    const encoded = encodeURIComponent(buildDispatchMessage(order))
+    window.open(`https://wa.me/${phone}?text=${encoded}`, '_blank', 'noopener,noreferrer')
+  }
+
+  const getOrderStage = (order) => {
+    const isPending = pendingOrders.some((p) => p.id === order.id)
+    if (isPending) return 'new'
+    const isReady = readyIds.has(order.id) || ['ready', 'delivered', 'completed'].includes(order.rawStatus)
+    return isReady ? 'ready' : 'preparing'
   }
 
   return (
@@ -350,9 +406,13 @@ export default function CashierOrdersView() {
               >
                 <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
                   <div>
-                    <div className="text-base sm:text-lg font-black text-amber-300">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderId(order.id)}
+                      className="text-base sm:text-lg font-black text-amber-300 hover:underline text-right cursor-pointer"
+                    >
                       طلب #{order.orderNumber}
-                    </div>
+                    </button>
                     <div className="text-[11.5px] text-white/60 flex items-center gap-1.5 mt-0.5">
                       {order.isPickup ? (
                         <span className="inline-flex items-center gap-1 text-sky-300 font-bold">
@@ -374,6 +434,13 @@ export default function CashierOrdersView() {
                     <div className="text-base sm:text-lg font-black text-white tabular-nums">
                       {money(order.total)}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderId(order.id)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:underline mt-0.5 cursor-pointer"
+                    >
+                      <Eye size={12} /> فتح الطلب
+                    </button>
                   </div>
                 </div>
 
@@ -431,14 +498,23 @@ export default function CashierOrdersView() {
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => acceptOrder(order.id)}
-                  className="btn-gold w-full py-3 text-[14px] font-black flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <CheckCircle2 size={18} />
-                  <span>قبول الطلب وإيقاف التنبيه</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => acceptOrder(order.id)}
+                    className="btn-gold flex-1 py-3 text-[13.5px] font-black flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <CheckCircle2 size={18} />
+                    <span>قبول الطلب وإيقاف التنبيه</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrderId(order.id)}
+                    className="rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-3 text-[12.5px] font-extrabold text-white hover:border-amber-300/50 cursor-pointer"
+                  >
+                    تفاصيل
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -466,11 +542,15 @@ export default function CashierOrdersView() {
                   className="rounded-2xl border border-white/12 bg-[#101015] p-3.5 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-black text-white text-[14px]">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderId(order.id)}
+                      className="font-black text-white text-[14px] hover:text-amber-300 hover:underline text-right cursor-pointer"
+                    >
                       طلب #{order.orderNumber} — {order.customerName}
-                    </div>
+                    </button>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold shrink-0 ${
                         isReady
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                           : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
@@ -489,19 +569,28 @@ export default function CashierOrdersView() {
                     ))}
                   </div>
 
-                  <div className="flex items-center justify-between pt-1 border-t border-white/10">
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
                     <span className="text-[13px] font-black text-white tabular-nums">
                       {money(order.total)}
                     </span>
-                    {!isReady && (
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => markReady(order.id)}
-                        className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-[12px] font-extrabold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                        onClick={() => setSelectedOrderId(order.id)}
+                        className="rounded-xl border border-white/15 bg-white/[0.05] px-2.5 py-1.5 text-[11.5px] font-bold text-white/85 hover:border-amber-300/40 cursor-pointer"
                       >
-                        تم التجهيز
+                        فتح الطلب
                       </button>
-                    )}
+                      {!isReady && (
+                        <button
+                          type="button"
+                          onClick={() => markReady(order.id)}
+                          className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-[12px] font-extrabold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                        >
+                          تم التجهيز
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )
@@ -509,6 +598,189 @@ export default function CashierOrdersView() {
           </div>
         )}
       </section>
+
+      {/* نافذة فتح تفاصيل الطلب الكاملة */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setSelectedOrderId(null)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-primary/40 bg-[#111116] p-4 sm:p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-lg sm:text-xl font-black text-amber-300">
+                    تفاصيل الطلب #{selectedOrder.orderNumber}
+                  </h3>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                      getOrderStage(selectedOrder) === 'new'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                        : getOrderStage(selectedOrder) === 'ready'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                          : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
+                    }`}
+                  >
+                    {getOrderStage(selectedOrder) === 'new'
+                      ? 'جديد بانتظار القبول'
+                      : getOrderStage(selectedOrder) === 'ready'
+                        ? 'جاهز للتسليم'
+                        : 'قيد التجهيز'}
+                  </span>
+                </div>
+                <div className="text-[12px] text-white/55 mt-1 flex items-center gap-2 flex-wrap">
+                  <span>{selectedOrder.isPickup ? 'استلام من الفرع' : 'توصيل'}</span>
+                  {selectedOrder.createdAt && (
+                    <>
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={12} /> {formatTimeShort(selectedOrder.createdAt)}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedOrderId(null)}
+                className="rounded-xl border border-white/15 bg-white/[0.05] p-2 text-white/75 hover:text-white cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* بيانات العميل والتوصيل */}
+            <div className="rounded-xl border border-white/10 bg-black/35 p-3.5 space-y-2 text-[13px]">
+              <div className="font-black text-white">بيانات العميل</div>
+              <div className="text-white/90 font-bold">{selectedOrder.customerName}</div>
+
+              {selectedOrder.customerPhone && (
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`tel:${selectedOrder.customerPhone}`}
+                    dir="ltr"
+                    className="inline-flex items-center gap-1.5 text-amber-300 hover:underline font-bold"
+                  >
+                    <Phone size={14} /> {selectedOrder.customerPhone}
+                  </a>
+                </div>
+              )}
+
+              {!selectedOrder.isPickup && selectedOrder.addressText && (
+                <div className="text-white/75 flex items-start gap-1.5">
+                  <MapPin size={15} className="text-primary shrink-0 mt-0.5" />
+                  <span>{selectedOrder.addressText}</span>
+                </div>
+              )}
+
+              {!selectedOrder.isPickup && selectedOrder.locationUrl && (
+                <div>
+                  <a
+                    href={selectedOrder.locationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/35 bg-sky-500/10 px-3 py-1.5 text-[12px] font-bold text-sky-300 hover:bg-sky-500/20"
+                  >
+                    <ExternalLink size={14} /> فتح موقع العميل على الخريطة
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* الأصناف المطلوبة */}
+            <div className="rounded-xl border border-white/10 bg-black/35 p-3.5 space-y-2.5">
+              <div className="font-black text-white text-[13px] flex items-center gap-1.5">
+                <FileText size={15} className="text-primary" />
+                <span>الأصناف المطلوبة ({selectedOrder.items.length})</span>
+              </div>
+
+              <div className="divide-y divide-white/8">
+                {selectedOrder.items.map((it) => (
+                  <div key={it.id} className="py-2 first:pt-0 last:pb-0 flex items-start justify-between gap-2 text-[13px]">
+                    <div>
+                      <span className="font-black text-amber-300 ml-1.5">{it.qty}×</span>
+                      <span className="font-bold text-white">{it.name}</span>
+                      {it.note && (
+                        <div className="text-[11.5px] text-white/55 pr-5 mt-0.5">
+                          ملاحظة الصنف: {it.note}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-left shrink-0 tabular-nums">
+                      <div className="font-bold text-white">{money(it.price * it.qty)}</div>
+                      {it.qty > 1 && (
+                        <div className="text-[11px] text-white/45">({money(it.price)} للواحد)</div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t border-white/10 pt-2.5 space-y-1 text-[12.5px]">
+                <div className="flex justify-between text-white/65">
+                  <span>المجموع الفرعي</span>
+                  <span className="tabular-nums">{money(selectedOrder.subtotal)}</span>
+                </div>
+                {!selectedOrder.isPickup && (
+                  <div className="flex justify-between text-white/65">
+                    <span>رسوم التوصيل</span>
+                    <span className="tabular-nums">{money(selectedOrder.deliveryFee)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[15px] font-black text-amber-300 pt-1 border-t border-white/10">
+                  <span>الإجمالي النهائي</span>
+                  <span className="tabular-nums">{money(selectedOrder.total)}</span>
+                </div>
+              </div>
+            </div>
+
+            {selectedOrder.notes && (
+              <div className="rounded-xl border border-amber-300/35 bg-amber-300/10 px-3.5 py-2.5 text-[12.5px] text-amber-200 font-bold">
+                ملاحظات الطلب: {selectedOrder.notes}
+              </div>
+            )}
+
+            {/* أزرار التحكم داخل الطلب */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {getOrderStage(selectedOrder) === 'new' && (
+                <button
+                  type="button"
+                  onClick={() => acceptOrder(selectedOrder.id)}
+                  className="btn-gold flex-1 py-2.5 px-4 text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 size={17} />
+                  <span>قبول الطلب</span>
+                </button>
+              )}
+
+              {getOrderStage(selectedOrder) !== 'ready' && (
+                <button
+                  type="button"
+                  onClick={() => markReady(selectedOrder.id)}
+                  className="flex-1 rounded-xl border border-emerald-400/45 bg-emerald-500/20 py-2.5 px-4 text-[13px] font-black text-emerald-300 hover:bg-emerald-500/30 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ChefHat size={17} />
+                  <span>تم التجهيز</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => openWhatsAppDispatch(selectedOrder)}
+                className="rounded-xl border border-primary/40 bg-primary/15 py-2.5 px-4 text-[13px] font-black text-primary hover:bg-primary/25 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Send size={16} />
+                <span>إرسال للمندوب واتساب</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
       }
