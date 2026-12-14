@@ -594,7 +594,9 @@ export default function Buffets() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11.5px] text-white/60 mb-1">تاريخ المناسبة</label>
+              <label className="block text-[12px] font-bold text-white/75 mb-1.5">
+                تاريخ المناسبة
+              </label>
               <input
                 type="date"
                 className="field"
@@ -603,22 +605,31 @@ export default function Buffets() {
               />
               {eventDate ? (
                 dateStatus.isPeak ? (
-                  <div className="mt-1.5 flex items-start gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/12 px-2.5 py-2 text-[11px] leading-relaxed text-amber-200">
-                    <Flame size={14} className="text-amber-300 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>{dateStatus.reason}:</strong> الأيام النشطة ونهايات الأسبوع تشهد
-                      حجوزات قائمة في المطبخ؛ راجع الإدارة لتأكيد الإمكانية أو تنسيق الموعد.
-                    </span>
+                  <div className="mt-2.5 rounded-2xl border-2 border-amber-400/75 bg-gradient-to-br from-amber-500/20 via-orange-500/15 to-rose-500/10 p-3.5 shadow-[0_12px_30px_-12px_rgba(251,191,36,0.45)]">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] font-black text-amber-300">
+                        <Flame size={17} className="text-amber-300 shrink-0" />
+                        <span>تنبيه ذروة وحجوزات مسبقة</span>
+                      </span>
+                      <span className="rounded-full border border-amber-300/45 bg-amber-400/20 px-2.5 py-0.5 text-[10.5px] font-black text-amber-200">
+                        مراجعة الإدارة مطلوبة
+                      </span>
+                    </div>
+                    <p className="text-[12px] font-bold leading-relaxed text-amber-100">
+                      <strong>{dateStatus.reason}:</strong> هذا اليوم يشهد طلباً مرتفعاً وحجوزات نشطة في
+                      المطبخ — يُرجى مراجعة الإدارة عبر الواتساب أو الاتصال لتأكيد إمكانية الحجز أو
+                      ترتيب موعد بديل مناسب.
+                    </p>
                   </div>
                 ) : (
-                  <p className="mt-1 text-[10.5px] text-emerald-300/85">
-                    التاريخ متاح للاستفسار — راجع الإدارة لتأكيد الحجز وتجهيز المطبخ.
-                  </p>
+                  <div className="mt-2 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-[11.5px] font-bold text-emerald-200">
+                    التاريخ متاح للاستفسار — راجع الإدارة لتأكيد الحجز وتجهيز المطبخ في موعدك.
+                  </div>
                 )
               ) : (
-                <p className="mt-1 text-[10.5px] text-white/45">
+                <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11.5px] text-white/60">
                   بعض أيام الشهر ونهايات الأسبوع تكون ذروة وحجوزات نشطة؛ راجع الإدارة للتأكيد.
-                </p>
+                </div>
               )}
             </div>
 
@@ -716,4 +727,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-            }
+}
