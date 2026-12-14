@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
 import {
-  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, Clock, ToggleLeft, ToggleRight,
+  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, Clock,
 } from 'lucide-react'
 import { db } from '../lib/db'
 import { auth } from '../lib/auth'
@@ -52,7 +52,7 @@ function getDistrictDeliveryFee(districtName) {
   return DEFAULT_OUT_OF_LIST_FEE
 }
 
-function readFeeEnabledDefault() {
+function readFeeEnabledFromStorage(settingsVal) {
   try {
     const saved = localStorage.getItem(DELIVERY_FEE_TOGGLE_KEY)
     if (saved === '1') return true
@@ -60,16 +60,8 @@ function readFeeEnabledDefault() {
   } catch {
     // تجاهل أخطاء التخزين المحلي
   }
-  // افتراضياً مقفول (توصيل مجاني) حتى يتم فتحه أو ضبط الأحياء
+  if (typeof settingsVal === 'boolean') return settingsVal
   return false
-}
-
-function writeFeeEnabled(enabled) {
-  try {
-    localStorage.setItem(DELIVERY_FEE_TOGGLE_KEY, enabled ? '1' : '0')
-  } catch {
-    // تجاهل أخطاء التخزين المحلي
-  }
 }
 
 function parseTimeToMinutes(timeStr, fallbackMinutes) {
@@ -308,7 +300,22 @@ export default function Checkout() {
   const [gpsErr, setGpsErr] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
-  const [feeEnabled, setFeeEnabled] = useState(() => readFeeEnabledDefault())
+  const [feeEnabled, setFeeEnabled] = useState(() =>
+    readFeeEnabledFromStorage(settings?.deliveryFeeEnabled),
+  )
+
+  useEffect(() => {
+    const syncFeeToggle = () => {
+      setFeeEnabled(readFeeEnabledFromStorage(settings?.deliveryFeeEnabled))
+    }
+    syncFeeToggle()
+    window.addEventListener('storage', syncFeeToggle)
+    window.addEventListener('focus', syncFeeToggle)
+    return () => {
+      window.removeEventListener('storage', syncFeeToggle)
+      window.removeEventListener('focus', syncFeeToggle)
+    }
+  }, [settings?.deliveryFeeEnabled])
 
   useEffect(() => {
     const unsub = auth.onAuthChange((u) => {
@@ -362,14 +369,6 @@ export default function Checkout() {
         <Link to="/" className="btn-gold inline-flex px-5 py-3 mt-5 text-[14px]">تصفح المنيو</Link>
       </div>
     )
-  }
-
-  const toggleDeliveryFee = () => {
-    setFeeEnabled((prev) => {
-      const next = !prev
-      writeFeeEnabled(next)
-      return next
-    })
   }
 
   const grabLocation = async () => {
@@ -648,30 +647,6 @@ export default function Checkout() {
         </button>
       </div>
 
-      {/* زرار فتح / قفل رسوم التوصيل */}
-      {orderType === 'delivery' && (
-        <div className="panel p-3 mt-3 flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[12px] font-bold text-white/75">حالة رسوم التوصيل</div>
-            <div className="text-[11px] text-white/45">
-              {feeEnabled ? 'مفعّلة (تُحسب حسب الحي)' : 'مقفولة حالياً — التوصيل مجاني'}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={toggleDeliveryFee}
-            className={`rounded-xl border px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1.5 transition ${
-              feeEnabled
-                ? 'border-primary/60 bg-primary/15 text-primary'
-                : 'border-emerald-400/40 bg-emerald-500/12 text-emerald-300'
-            }`}
-          >
-            {feeEnabled ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
-            {feeEnabled ? 'مفتوحة (إيقاف)' : 'مقفولة / مجاني (فتح)'}
-          </button>
-        </div>
-      )}
-
       {/* بيانات العميل */}
       <div className="panel p-3.5 mt-3 space-y-2.5">
         <div className="text-[12px] font-bold text-white/55">بيانات العميل</div>
@@ -820,4 +795,4 @@ export default function Checkout() {
       </p>
     </div>
   )
-}
+      }
