@@ -21,6 +21,7 @@ import {
   Flame,
   ClockAlert,
   ShieldCheck,
+  Award,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -29,6 +30,7 @@ import VideoShowcase from '../components/VideoShowcase'
 const DIRECT_PHONE = '0558507929'
 const DIRECT_WHATSAPP = '966558507929'
 const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
+const MOST_POPULAR_GUESTS = 100
 
 // أرقام أيام في الشهر تُعامل كأيام ذروة وحجوزات نشطة (مثال: 5, 11, 14, 18, 22, 25, 28)
 const PEAK_MONTH_DAYS = new Set([5, 11, 14, 18, 22, 25, 28])
@@ -274,7 +276,7 @@ export default function Buffets() {
   ]
 
   return (
-    <div className="max-w-5xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-40 md:pb-16">
+    <div className="max-w-5xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-44 md:pb-16">
       <div className="mb-4 flex items-center justify-between">
         <button
           type="button"
@@ -381,6 +383,35 @@ export default function Buffets() {
           )}
         </div>
 
+        {/* شريط حالة حيّ يتفاعل مع الباقة المختارة والعرض والتاريخ */}
+        <div
+          className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] ${
+            dateStatus.isPeak
+              ? 'border-amber-400/55 bg-amber-500/12 text-amber-200'
+              : hasDiscount
+                ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                : 'border-primary/30 bg-[#16140e] text-amber-200'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-extrabold">
+            {dateStatus.isPeak ? (
+              <Flame size={15} className="text-amber-300 shrink-0" />
+            ) : (
+              <Crown size={15} className="text-primary shrink-0" />
+            )}
+            <span>
+              {dateStatus.isPeak
+                ? `التاريخ المختار يوم ذروة — مراجعة الإدارة مطلوبة لتأكيد التوافر`
+                : hasDiscount
+                  ? `${activePackage.label} • العرض التنافسي مفعّل وتوفر ${money(savedAmount)}`
+                  : `${activePackage.label} • جاهز للتجهيز والتنسيق مع الإدارة`}
+            </span>
+          </div>
+          <span className="text-[11px] font-black tabular-nums opacity-90">
+            الإجمالي: {money(estimatedTotal)}
+          </span>
+        </div>
+
         <div>
           <div className="flex items-center justify-between gap-2 mb-3">
             <label className="text-[13px] font-extrabold text-white flex items-center gap-1.5">
@@ -395,6 +426,7 @@ export default function Buffets() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {buffetCfg.tiers.map((pkg) => {
               const active = pkg.guests === selectedGuests
+              const isPopular = pkg.guests === MOST_POPULAR_GUESTS
               const pkgHasDiscount =
                 isPromoActive && pkg.marketOfferPerGuest < pkg.regularPerGuest
               const shownPerGuest = pkgHasDiscount
@@ -410,12 +442,14 @@ export default function Buffets() {
                   className={`min-h-[104px] rounded-2xl border p-3.5 text-center flex flex-col justify-between transition tabular-nums active:scale-[0.98] ${
                     active
                       ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_10px_24px_-8px_rgba(220,174,46,0.75)]'
-                      : 'border-white/15 bg-[#16161d] text-white hover:border-primary/50 hover:bg-[#1b1b24]'
+                      : isPopular
+                        ? 'border-amber-400/45 bg-[#191711] text-white hover:border-amber-300/75'
+                        : 'border-white/15 bg-[#16161d] text-white hover:border-primary/50 hover:bg-[#1b1b24]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 w-full">
                     <span className="text-[15.5px] font-black">{pkg.label}</span>
-                    {pkgHasDiscount && (
+                    {pkgHasDiscount ? (
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
                           active
@@ -425,7 +459,18 @@ export default function Buffets() {
                       >
                         عرض
                       </span>
-                    )}
+                    ) : isPopular ? (
+                      <span
+                        className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                          active
+                            ? 'bg-black/20 text-[#17130a]'
+                            : 'bg-amber-400/15 text-amber-300 border border-amber-400/35'
+                        }`}
+                      >
+                        <Award size={10} />
+                        <span>الأكثر طلباً</span>
+                      </span>
+                    ) : null}
                   </div>
 
                   <div className="mt-2 w-full text-right">
@@ -758,6 +803,32 @@ export default function Buffets() {
         </div>
         <VideoShowcase />
       </section>
+
+      {/* شريط سفلي عائم ذكي على الجوال للوصول السريع للإجمالي وزر الواتساب */}
+      <div className="md:hidden fixed bottom-16 inset-x-3 z-30 rounded-2xl border border-primary/45 bg-[#0e0e13]/95 backdrop-blur-md px-3.5 py-2.5 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.85)] flex items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="text-[10.5px] font-bold text-white/60 truncate">
+            {activePackage.label} • {hasDiscount ? promoBadgeText : 'التسعير الأساسي'}
+          </div>
+          <div
+            className={`text-[15px] font-black tabular-nums leading-tight ${
+              hasDiscount ? 'text-emerald-300' : 'text-amber-300'
+            }`}
+          >
+            {money(estimatedTotal)}
+          </div>
+        </div>
+
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-gold shrink-0 py-2 px-4 rounded-xl text-[12.5px] font-black inline-flex items-center gap-1.5 active:scale-95"
+        >
+          <MessageCircle size={16} />
+          <span>واتساب</span>
+        </a>
+      </div>
     </div>
   )
-}
+                        }
