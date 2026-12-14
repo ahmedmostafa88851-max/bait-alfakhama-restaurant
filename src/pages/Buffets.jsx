@@ -22,6 +22,7 @@ import {
   ClockAlert,
   ShieldCheck,
   Award,
+  RotateCcw,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -192,6 +193,8 @@ export default function Buffets() {
   const estimatedTotal = activePackage.guests * unitPrice
   const regularTotal = activePackage.guests * regularUnitPrice
   const savedAmount = Math.max(0, regularTotal - estimatedTotal)
+  const savingsPercent =
+    hasDiscount && regularTotal > 0 ? Math.round((savedAmount / regularTotal) * 100) : 0
   const activeModeLabel = hasDiscount ? promoBadgeText : 'التسعير الأساسي'
 
   const nextUnitPrice = nextPackage
@@ -202,6 +205,14 @@ export default function Buffets() {
   const perGuestDropToNext =
     nextUnitPrice !== null && nextUnitPrice < unitPrice ? unitPrice - nextUnitPrice : 0
 
+  const hasExtraInputs = Boolean(eventDate || locationNote.trim() || notes.trim())
+
+  const handleResetDetails = () => {
+    setEventDate('')
+    setLocationNote('')
+    setNotes('')
+  }
+
   const summaryText = useMemo(() => {
     const lines = [
       `السلام عليكم، طلب استفسار بوفيه من ${settings?.restaurantName || BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}:`,
@@ -211,7 +222,9 @@ export default function Buffets() {
       `• الإجمالي التقديري: ${money(estimatedTotal)}${hasDiscount ? ` (بدلاً من ${money(regularTotal)})` : ''}`,
     ]
     if (hasDiscount && savedAmount > 0) {
-      lines.push(`• قيمة التوفير التقديرية: ${money(savedAmount)}`)
+      lines.push(
+        `• قيمة التوفير التقديرية: ${money(savedAmount)}${savingsPercent > 0 ? ` (${savingsPercent}%)` : ''}`
+      )
     }
     if (eventDate) {
       const dateNotes = []
@@ -242,6 +255,7 @@ export default function Buffets() {
     regularTotal,
     hasDiscount,
     savedAmount,
+    savingsPercent,
     eventDate,
     dateStatus,
     locationNote,
@@ -383,6 +397,19 @@ export default function Buffets() {
           )}
         </div>
 
+        {/* شريط رحلة الحجز السريعة في 3 خطوات */}
+        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-[#14141b] p-2 text-[10.5px] sm:text-[11.5px]">
+          <div className="rounded-xl border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-center font-extrabold text-amber-200">
+            1. اختر الباقة
+          </div>
+          <div className="rounded-xl border border-white/10 bg-black/30 px-2.5 py-1.5 text-center font-bold text-white/75">
+            2. حدد التاريخ والمكان
+          </div>
+          <div className="rounded-xl border border-white/10 bg-black/30 px-2.5 py-1.5 text-center font-bold text-white/75">
+            3. أرسل وأكّد مع الإدارة
+          </div>
+        </div>
+
         {/* شريط حالة حيّ يتفاعل مع الباقة المختارة والعرض والتاريخ */}
         <div
           className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] ${
@@ -401,7 +428,7 @@ export default function Buffets() {
             )}
             <span>
               {dateStatus.isPeak
-                ? `التاريخ المختار يوم ذروة — مراجعة الإدارة مطلوبة لتأكيد التوافر`
+                ? 'التاريخ المختار يوم ذروة — مراجعة الإدارة مطلوبة لتأكيد التوافر'
                 : hasDiscount
                   ? `${activePackage.label} • العرض التنافسي مفعّل وتوفر ${money(savedAmount)}`
                   : `${activePackage.label} • جاهز للتجهيز والتنسيق مع الإدارة`}
@@ -441,7 +468,7 @@ export default function Buffets() {
                   onClick={() => setSelectedGuests(pkg.guests)}
                   className={`min-h-[104px] rounded-2xl border p-3.5 text-center flex flex-col justify-between transition tabular-nums active:scale-[0.98] ${
                     active
-                      ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_10px_24px_-8px_rgba(220,174,46,0.75)]'
+                      ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_10px_24px_-8px_rgba(220,174,46,0.75)] ring-2 ring-amber-300/35'
                       : isPopular
                         ? 'border-amber-400/45 bg-[#191711] text-white hover:border-amber-300/75'
                         : 'border-white/15 bg-[#16161d] text-white hover:border-primary/50 hover:bg-[#1b1b24]'
@@ -601,7 +628,10 @@ export default function Buffets() {
               {hasDiscount && savedAmount > 0 && (
                 <div className="inline-flex items-center justify-between gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-[12px] font-black text-emerald-300 tabular-nums">
                   <span>قيمة التوفير</span>
-                  <span>{money(savedAmount)}</span>
+                  <span>
+                    {money(savedAmount)}
+                    {savingsPercent > 0 ? ` (${savingsPercent}%)` : ''}
+                  </span>
                 </div>
               )}
             </div>
@@ -644,7 +674,19 @@ export default function Buffets() {
               <CalendarCheck size={16} className="text-primary" />
               <span>تفاصيل الحجز وإرسال الملخّص</span>
             </span>
-            <span className="text-[11px] text-white/45">اختياري قبل الإرسال</span>
+
+            {hasExtraInputs ? (
+              <button
+                type="button"
+                onClick={handleResetDetails}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:border-amber-300/50 active:scale-95"
+              >
+                <RotateCcw size={12} />
+                <span>إعادة ضبط</span>
+              </button>
+            ) : (
+              <span className="text-[11px] text-white/45">اختياري قبل الإرسال</span>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -831,4 +873,4 @@ export default function Buffets() {
       </div>
     </div>
   )
-                        }
+                }
