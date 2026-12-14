@@ -1,5 +1,5 @@
 // Buffets.jsx
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Phone,
@@ -38,9 +38,6 @@ const DEFAULT_BUFFET_TIERS = [
 const DEFAULT_OPEN_BUFFET_NOTES =
   'أطباق رئيسية متنوعة من اللحوم والدجاج مع رز مندي/بشاور/عسيري/مثلوثة، مقبلات وسلطات وإيدامات وحلى وسخانات، وتُعتمد التفاصيل النهائية بالاتفاق.'
 
-const DEFAULT_ROYAL_BANQUET_NOTES =
-  'سفر ملكية وولائم بتقديم منسّق وأرز متنوع وإضافات السفرة الأساسية حسب حجم الباقة، وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز.'
-
 function resolveBuffetConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const incomingTiers = Array.isArray(src.tiers) ? src.tiers : []
@@ -64,40 +61,21 @@ function resolveBuffetConfig(raw) {
     marketPromoLabel:
       typeof src.marketPromoLabel === 'string' && src.marketPromoLabel.trim()
         ? src.marketPromoLabel.trim()
-        : 'عرض السوق التنافسي',
+        : 'عرض حصري وتنافسي',
     tiers,
     openBuffetNotes:
       typeof src.openBuffetNotes === 'string' && src.openBuffetNotes.trim()
         ? src.openBuffetNotes.trim()
         : DEFAULT_OPEN_BUFFET_NOTES,
-    royalBanquetNotes:
-      typeof src.royalBanquetNotes === 'string' && src.royalBanquetNotes.trim()
-        ? src.royalBanquetNotes.trim()
-        : DEFAULT_ROYAL_BANQUET_NOTES,
   }
 }
 
-function buildPackageHighlights(guests, serviceType, cfg) {
-  const isRoyal = serviceType === 'سفرة ملكية'
+function buildPackageHighlights(guests, cfg) {
   const isLarge = guests >= 150
   const isMedium = guests >= 50 && guests < 150
-  const customNote = isRoyal ? cfg.royalBanquetNotes : cfg.openBuffetNotes
-
-  if (isRoyal) {
-    return [
-      customNote,
-      isLarge
-        ? 'ذبائح وسفر ملكية متعددة بتقديم منسّق يليق بالأعداد الكبيرة'
-        : isMedium
-          ? 'تشكيلة سفر ملكية ولحوم وأطباق رئيسية مناسبة للعزائم والولائم'
-          : 'سفرة ملكية متكاملة مناسبة للضيافة الخاصة والعزائم العائلية',
-      'أرز مندي / بشاور / عسيري / مثلوثة حسب الاتفاق والتجهيز',
-      'إضافات السفرة الأساسية وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز',
-    ]
-  }
 
   return [
-    customNote,
+    cfg.openBuffetNotes,
     isLarge
       ? 'بوفيه مفتوح متكامل للأعداد الكبيرة يشمل أطباقاً رئيسية متعددة من اللحوم والدجاج'
       : isMedium
@@ -118,17 +96,14 @@ export default function Buffets() {
     [settings?.buffetConfig]
   )
 
-  const [serviceType, setServiceType] = useState('بوفيه مفتوح')
   const [selectedGuests, setSelectedGuests] = useState(100)
-  const [marketPromo, setMarketPromo] = useState(buffetCfg.marketPromoEnabled)
   const [eventDate, setEventDate] = useState('')
   const [locationNote, setLocationNote] = useState('')
   const [notes, setNotes] = useState('')
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
-    setMarketPromo(buffetCfg.marketPromoEnabled)
-  }, [buffetCfg.marketPromoEnabled])
+  const isPromoActive = buffetCfg.marketPromoEnabled
+  const promoBadgeText = buffetCfg.marketPromoLabel || 'عرض حصري وتنافسي'
 
   const activePackage = useMemo(
     () =>
@@ -137,29 +112,29 @@ export default function Buffets() {
   )
 
   const highlights = useMemo(
-    () => buildPackageHighlights(activePackage.guests, serviceType, buffetCfg),
-    [activePackage.guests, serviceType, buffetCfg]
+    () => buildPackageHighlights(activePackage.guests, buffetCfg),
+    [activePackage.guests, buffetCfg]
   )
 
-  const unitPrice = marketPromo
-    ? activePackage.marketOfferPerGuest
-    : activePackage.regularPerGuest
+  const regularUnitPrice = activePackage.regularPerGuest
+  const offerUnitPrice = activePackage.marketOfferPerGuest
+  const hasDiscount = isPromoActive && offerUnitPrice < regularUnitPrice
 
+  const unitPrice = hasDiscount ? offerUnitPrice : regularUnitPrice
   const estimatedTotal = activePackage.guests * unitPrice
-  const regularTotal = activePackage.guests * activePackage.regularPerGuest
+  const regularTotal = activePackage.guests * regularUnitPrice
   const savedAmount = Math.max(0, regularTotal - estimatedTotal)
-  const activeModeLabel = marketPromo ? buffetCfg.marketPromoLabel : 'التسعير الأساسي'
+  const activeModeLabel = hasDiscount ? promoBadgeText : 'التسعير الأساسي'
 
   const summaryText = useMemo(() => {
     const lines = [
       `السلام عليكم، طلب استفسار بوفيه من ${settings?.restaurantName || BRAND?.name || 'مطاعم ومطابخ بيت الفخامة'}:`,
-      `• نوع الخدمة: ${serviceType}`,
-      `• باقة العدد: ${activePackage.label}`,
+      `• باقة البوفيه: ${activePackage.label}`,
       `• نظام التسعير: ${activeModeLabel}`,
-      `• سعر الفرد التقديري: ${money(unitPrice)}`,
-      `• الإجمالي التقديري: ${money(estimatedTotal)}`,
+      `• سعر الفرد: ${money(unitPrice)}${hasDiscount ? ` (بدلاً من ${money(regularUnitPrice)})` : ''}`,
+      `• الإجمالي التقديري: ${money(estimatedTotal)}${hasDiscount ? ` (بدلاً من ${money(regularTotal)})` : ''}`,
     ]
-    if (marketPromo && savedAmount > 0) {
+    if (hasDiscount && savedAmount > 0) {
       lines.push(`• قيمة التوفير التقديرية: ${money(savedAmount)}`)
     }
     if (eventDate) {
@@ -175,12 +150,13 @@ export default function Buffets() {
     return lines.join('\n')
   }, [
     settings?.restaurantName,
-    serviceType,
     activePackage.label,
     activeModeLabel,
     unitPrice,
+    regularUnitPrice,
     estimatedTotal,
-    marketPromo,
+    regularTotal,
+    hasDiscount,
     savedAmount,
     eventDate,
     locationNote,
@@ -215,7 +191,7 @@ export default function Buffets() {
   ]
 
   return (
-    <div className="max-w-5xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-32 md:pb-14">
+    <div className="max-w-5xl mx-auto w-full px-3 md:px-8 pt-3 md:pt-6 pb-40 md:pb-16">
       <div className="mb-4 flex items-center justify-between">
         <button
           type="button"
@@ -253,7 +229,7 @@ export default function Buffets() {
             بوفيهات وسفر ملكية
           </h1>
           <p className="mt-1.5 max-w-xl text-[12.5px] md:text-sm text-white/75 leading-relaxed">
-            نرتّب مناسباتك وولائمك بأعلى مستوى من الفخامة والجودة — اختر عدد الضيوف المناسب وتواصل لإتمام الحجز.
+            نرتّب مناسباتك وولائمك بأعلى مستوى من الفخامة والجودة — اختر باقة البوفيه المناسبة وتواصل لإتمام الحجز.
           </p>
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-3 w-full max-w-lg">
@@ -306,92 +282,77 @@ export default function Buffets() {
             </span>
             <div>
               <h2 className="font-display text-lg md:text-xl gold-text">
-                حاسبة باقات البوفيهات والولائم
+                حاسبة باقات البوفيهات
               </h2>
               <p className="text-[11px] text-white/50">
-                باقات محددة ومقفولة تناسب حجم المناسبة وحركة السوق
+                باقات محددة ومقفولة حسب عدد الضيوف وحالة العروض
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMarketPromo((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11.5px] font-extrabold transition active:scale-95 ${
-              marketPromo
-                ? 'border-amber-400/60 bg-amber-400/15 text-amber-300'
-                : 'border-white/15 bg-white/[0.04] text-white/70 hover:text-white'
-            }`}
-          >
-            <Tag size={13} />
-            <span>{marketPromo ? `مفعّل: ${buffetCfg.marketPromoLabel}` : 'الوضع: التسعير الأساسي'}</span>
-          </button>
+          {hasDiscount && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/55 bg-amber-400/15 px-3.5 py-1.5 text-[11.5px] font-extrabold text-amber-300">
+              <Tag size={13} />
+              <span>{promoBadgeText}</span>
+            </span>
+          )}
         </div>
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-[12px] font-bold text-white/80 mb-2">
-              نوع الضيافة
+        {/* 1. اختيار باقة البوفيه فقط */}
+        <div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <label className="text-[12px] font-bold text-white/80 flex items-center gap-1.5">
+              <Users size={14} className="text-primary" />
+              <span>اختر باقة البوفيه</span>
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              {['بوفيه مفتوح', 'سفرة ملكية'].map((type) => {
-                const active = serviceType === type
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setServiceType(type)}
-                    className={`rounded-xl border py-2.5 px-3 text-[12.5px] font-extrabold transition ${
-                      active
-                        ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a]'
-                        : 'border-white/12 bg-white/[0.03] text-white/75 hover:border-primary/40'
-                    }`}
-                  >
-                    {type}
-                  </button>
-                )
-              })}
-            </div>
+            <span className="text-[11px] font-bold text-amber-300/90">
+              {activePackage.label}
+            </span>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <label className="text-[12px] font-bold text-white/80 flex items-center gap-1.5">
-                <Users size={14} className="text-primary" />
-                <span>اختر باقة عدد الضيوف</span>
-              </label>
-              <span className="text-[11px] font-bold text-amber-300/90">
-                {activePackage.label}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-2">
-              {buffetCfg.tiers.map((pkg) => {
-                const active = pkg.guests === selectedGuests
-                return (
-                  <button
-                    key={pkg.guests}
-                    type="button"
-                    onClick={() => setSelectedGuests(pkg.guests)}
-                    className={`rounded-xl border py-2.5 px-2 text-[12.5px] font-extrabold transition tabular-nums ${
-                      active
-                        ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.65)]'
-                        : 'border-white/10 bg-white/[0.03] text-white/80 hover:border-primary/40'
-                    }`}
-                  >
-                    {pkg.label}
-                  </button>
-                )
-              })}
-            </div>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-2">
+            {buffetCfg.tiers.map((pkg) => {
+              const active = pkg.guests === selectedGuests
+              const pkgHasDiscount = isPromoActive && pkg.marketOfferPerGuest < pkg.regularPerGuest
+              const shownPerGuest = pkgHasDiscount ? pkg.marketOfferPerGuest : pkg.regularPerGuest
+              return (
+                <button
+                  key={pkg.guests}
+                  type="button"
+                  onClick={() => setSelectedGuests(pkg.guests)}
+                  className={`rounded-xl border py-2.5 px-2 text-center transition tabular-nums ${
+                    active
+                      ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.65)]'
+                      : 'border-white/10 bg-white/[0.03] text-white/80 hover:border-primary/40'
+                  }`}
+                >
+                  <div className="text-[12.5px] font-extrabold">{pkg.label}</div>
+                  <div className="mt-0.5 flex items-center justify-center gap-1 text-[10.5px] font-bold">
+                    {pkgHasDiscount && (
+                      <span
+                        className={`line-through ${
+                          active ? 'text-[#17130a]/60' : 'text-white/40'
+                        }`}
+                      >
+                        {pkg.regularPerGuest}
+                      </span>
+                    )}
+                    <span className={active ? 'text-[#17130a]' : 'text-amber-300'}>
+                      {shownPerGuest} ر.س
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
           </div>
         </div>
 
+        {/* 2. التصور المبدئي للباقة */}
         <div className="rounded-2xl border border-primary/20 bg-[#141310] p-4">
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-amber-300">
               <ListChecks size={16} />
-              <span>التصور المبدئي لباقة {activePackage.label} ({serviceType})</span>
+              <span>التصور المبدئي لباقة {activePackage.label}</span>
             </span>
             <span className="text-[11px] text-white/45">قابل للتخصيص</span>
           </div>
@@ -405,15 +366,24 @@ export default function Buffets() {
           </ul>
         </div>
 
+        {/* 3. السعر تحت التصور المبدئي مع إظهار السعر الأصلي مشطوب وقت العرض فقط */}
         <div className="rounded-2xl border border-primary/30 bg-[#16140f] p-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
               <Receipt size={16} className="text-primary" />
-              <span>التقدير المالي للباقة</span>
+              <span>سعر باقة {activePackage.label}</span>
             </span>
-            <span className="text-[11.5px] font-bold text-primary">
-              سعر الفرد: {money(unitPrice)}
-            </span>
+
+            <div className="flex items-center gap-2 text-[12px] font-extrabold tabular-nums">
+              {hasDiscount && (
+                <span className="line-through text-white/45">
+                  سعر الفرد {money(regularUnitPrice)}
+                </span>
+              )}
+              <span className="text-primary">
+                سعر الفرد {money(unitPrice)}
+              </span>
+            </div>
           </div>
 
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
@@ -425,11 +395,11 @@ export default function Buffets() {
             </div>
 
             <div className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5">
-              <div className="text-[11px] text-white/55">نظام التسعير</div>
+              <div className="text-[11px] text-white/55">حالة التسعير</div>
               <div className="mt-0.5 text-[12.5px] font-extrabold text-amber-300">
-                {marketPromo ? (
+                {hasDiscount ? (
                   <>
-                    {buffetCfg.marketPromoLabel}
+                    {promoBadgeText}
                     {savedAmount > 0 && (
                       <span className="text-emerald-300 mr-1.5">
                         (توفير {money(savedAmount)})
@@ -444,13 +414,21 @@ export default function Buffets() {
 
             <div className="rounded-xl border border-primary/35 bg-primary/10 px-3.5 py-2.5">
               <div className="text-[11px] text-amber-200/80">الإجمالي التقديري</div>
-              <div className="mt-0.5 text-xl font-black text-amber-300 tabular-nums">
-                {money(estimatedTotal)}
+              <div className="mt-0.5 flex items-baseline gap-2 tabular-nums">
+                {hasDiscount && (
+                  <span className="text-sm font-bold line-through text-white/45">
+                    {money(regularTotal)}
+                  </span>
+                )}
+                <span className="text-xl font-black text-amber-300">
+                  {money(estimatedTotal)}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
+        {/* 4. خانة تفاصيل الحجز والملخّص */}
         <div className="rounded-2xl border border-white/12 bg-[#131318] p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
