@@ -15,6 +15,7 @@ import {
   Copy,
   Check,
   Tag,
+  ListChecks,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -33,6 +34,36 @@ const GUEST_PACKAGES = [
   { guests: 300, label: '300 ضيف', regularPerGuest: 60, marketOfferPerGuest: 50 },
 ]
 
+function buildPackageHighlights(guests, serviceType) {
+  const isRoyal = serviceType === 'سفرة ملكية'
+  const isLarge = guests >= 150
+  const isMedium = guests >= 50 && guests < 150
+
+  if (isRoyal) {
+    return [
+      isLarge
+        ? 'ذبائح وسفر ملكية متعددة بتقديم منسّق يليق بالأعداد الكبيرة'
+        : isMedium
+          ? 'تشكيلة سفر ملكية ولحوم وأطباق رئيسية مناسبة للعزائم والولائم'
+          : 'سفرة ملكية متكاملة مناسبة للضيافة الخاصة والعزائم العائلية',
+      'أرز مندي / بشاور / عسيري / مثلوثة حسب الاتفاق والتجهيز',
+      'إضافات السفرة الأساسية (سلطات، صوصات/دقة، إيدامات، ومشروبات)',
+      'تجهيز وترتيب أنيق — وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز',
+    ]
+  }
+
+  return [
+    isLarge
+      ? 'بوفيه مفتوح متكامل للأعداد الكبيرة يشمل أطباقاً رئيسية متعددة من اللحوم والدجاج'
+      : isMedium
+        ? 'بوفيه مفتوح متنوع يجمع بين اللحوم والدجاج والأصناف الرئيسية'
+        : 'بوفيه مفتوح متوازن يضم أطباقاً رئيسية ومقبلات مناسبة للتجمعات',
+    'تشكيلة أرز متنوعة ومقبلات وسلطات وإيدامات وحلى حسب الباقة',
+    'تجهيز بسخانات تحافظ على حرارة الطعام وجودته طوال فترة الضيافة',
+    'تصور مبدئي مرن — يمكن تعديل أو تبديل الأصناف بالاتفاق مع الإدارة',
+  ]
+}
+
 export default function Buffets() {
   const navigate = useNavigate()
   const { settings } = useSettings()
@@ -49,6 +80,11 @@ export default function Buffets() {
   const activePackage = useMemo(
     () => GUEST_PACKAGES.find((p) => p.guests === selectedGuests) || GUEST_PACKAGES[2],
     [selectedGuests]
+  )
+
+  const highlights = useMemo(
+    () => buildPackageHighlights(activePackage.guests, serviceType),
+    [activePackage.guests, serviceType]
   )
 
   const unitPrice = marketPromo
@@ -80,7 +116,7 @@ export default function Buffets() {
     if (notes.trim()) {
       lines.push(`• ملاحظات: ${notes.trim()}`)
     }
-    lines.push('ملاحظة: السعر تقديري ويُعتمد نهائياً بعد تأكيد الأصناف والتفاصيل.')
+    lines.push('ملاحظة: المحتوى والكميات تقديرية وتُعتمد نهائياً بعد الاتفاق مع المطعم.')
     return lines.join('\n')
   }, [
     settings?.restaurantName,
@@ -293,6 +329,25 @@ export default function Buffets() {
                   )
                 })}
               </div>
+            </div>
+
+            {/* تصور مبدئي لما تشمله الباقة قبل التواصل */}
+            <div className="rounded-2xl border border-primary/20 bg-[#141310] p-3.5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-amber-300">
+                  <ListChecks size={15} />
+                  <span>تصور مبدئي لباقة {activePackage.label} ({serviceType})</span>
+                </span>
+                <span className="text-[10.5px] text-white/45">قابل للتخصيص</span>
+              </div>
+              <ul className="space-y-1.5 text-[11.5px] text-white/75 leading-relaxed">
+                {highlights.map((line) => (
+                  <li key={line} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
