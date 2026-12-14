@@ -19,6 +19,8 @@ import {
   Receipt,
   TrendingDown,
   Flame,
+  ClockAlert,
+  ShieldCheck,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -32,38 +34,40 @@ const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
 const PEAK_MONTH_DAYS = new Set([5, 11, 14, 18, 22, 25, 28])
 
 function checkPeakOrWeekendDate(dateStr) {
-  if (!dateStr) return { isPeak: false, reason: '' }
+  if (!dateStr) return { isPeak: false, reason: '', isUrgentSoon: false }
   const parts = String(dateStr).split('-')
-  if (parts.length !== 3) return { isPeak: false, reason: '' }
+  if (parts.length !== 3) return { isPeak: false, reason: '', isUrgentSoon: false }
   const year = Number(parts[0])
   const month = Number(parts[1])
   const day = Number(parts[2])
-  if (!year || !month || !day) return { isPeak: false, reason: '' }
+  if (!year || !month || !day) return { isPeak: false, reason: '', isUrgentSoon: false }
 
   const dt = new Date(year, month - 1, day)
   const weekday = dt.getDay() // 4 = الخميس، 5 = الجمعة
   const isWeekend = weekday === 4 || weekday === 5
   const isPeakDay = PEAK_MONTH_DAYS.has(day)
 
+  const today = new Date()
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const chosenStart = new Date(year, month - 1, day)
+  const diffDays = Math.round((chosenStart - todayStart) / (1000 * 60 * 60 * 24))
+  const isUrgentSoon = diffDays >= 0 && diffDays <= 3
+
+  let reason = ''
+  let isPeak = false
+
   if (isWeekend && isPeakDay) {
-    return {
-      isPeak: true,
-      reason: 'نهاية أسبوع ويوم ذروة وحجوزات مسبقة',
-    }
+    isPeak = true
+    reason = 'نهاية أسبوع ويوم ذروة وحجوزات مسبقة'
+  } else if (isWeekend) {
+    isPeak = true
+    reason = 'نهاية أسبوع — إقبال مرتفع وحجوزات مسبقة'
+  } else if (isPeakDay) {
+    isPeak = true
+    reason = 'يوم ذروة — ضغط حجوزات في المطبخ'
   }
-  if (isWeekend) {
-    return {
-      isPeak: true,
-      reason: 'نهاية أسبوع — إقبال مرتفع وحجوزات مسبقة',
-    }
-  }
-  if (isPeakDay) {
-    return {
-      isPeak: true,
-      reason: 'يوم ذروة — ضغط حجوزات في المطبخ',
-    }
-  }
-  return { isPeak: false, reason: '' }
+
+  return { isPeak, reason, isUrgentSoon }
 }
 
 const DEFAULT_BUFFET_TIERS = [
@@ -208,8 +212,11 @@ export default function Buffets() {
       lines.push(`• قيمة التوفير التقديرية: ${money(savedAmount)}`)
     }
     if (eventDate) {
+      const dateNotes = []
+      if (dateStatus.isPeak) dateNotes.push(dateStatus.reason)
+      if (dateStatus.isUrgentSoon) dateNotes.push('موعد قريب — يتطلب تنسيق سريع مع المطبخ')
       lines.push(
-        `• التاريخ: ${eventDate}${dateStatus.isPeak ? ` (${dateStatus.reason} — بانتظار تأكيد الإدارة)` : ''}`
+        `• التاريخ: ${eventDate}${dateNotes.length ? ` (${dateNotes.join(' • ')} — بانتظار تأكيد الإدارة)` : ''}`
       )
     }
     if (locationNote.trim()) {
@@ -218,6 +225,9 @@ export default function Buffets() {
     if (notes.trim()) {
       lines.push(`• ملاحظات: ${notes.trim()}`)
     }
+    lines.push(
+      `• حالة الطلب: ${hasDiscount ? 'استفادة من العرض التنافسي' : 'تسعير أساسي'} — نرجو تأكيد التوافر وتثبيت الحجز.`
+    )
     lines.push('ملاحظة: المحتوى والكميات تقديرية وتُعتمد نهائياً بعد الاتفاق مع المطعم.')
     return lines.join('\n')
   }, [
@@ -631,6 +641,15 @@ export default function Buffets() {
                   بعض أيام الشهر ونهايات الأسبوع تكون ذروة وحجوزات نشطة؛ راجع الإدارة للتأكيد.
                 </div>
               )}
+
+              {eventDate && dateStatus.isUrgentSoon && (
+                <div className="mt-2 flex items-start gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/12 px-3 py-2 text-[11px] font-bold text-cyan-200">
+                  <ClockAlert size={15} className="text-cyan-300 shrink-0 mt-0.5" />
+                  <span>
+                    موعد قريب خلال أيام قليلة: يُفضّل التواصل السريع مع المطبخ لتأكيد توفر الأصناف والجاهزية.
+                  </span>
+                </div>
+              )}
             </div>
 
             <div>
@@ -661,6 +680,13 @@ export default function Buffets() {
           <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-black/55 p-3 text-[11.5px] leading-relaxed text-white/80 font-sans">
             {summaryText}
           </pre>
+
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-white/70">
+            <ShieldCheck size={15} className="text-amber-300 shrink-0" />
+            <span>
+              <strong>احجز بثقة:</strong> التسعير تقديري ويُعتمد نهائياً بالاتفاق مع الإدارة، وتثبيت الموعد يتم بتأكيد الحجز عبر الواتساب أو الاتصال.
+            </span>
+          </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <a
