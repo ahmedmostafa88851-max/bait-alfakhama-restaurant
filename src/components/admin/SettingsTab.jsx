@@ -7,6 +7,8 @@ import { money } from '../../constants'
 
 export const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
 export const DELIVERY_FEE_TOGGLE_KEY = 'fakhama_delivery_fee_enabled_v1'
+export const PRIMARY_DELIVERY_WHATSAPP = '966558286866'
+const BLOCKED_WHATSAPP_NUMBERS = new Set(['966558286866', '966538496663'])
 
 export const DEFAULT_BUFFET_CONFIG = {
   marketPromoEnabled: true,
@@ -42,6 +44,16 @@ function writeLocalDeliveryFeeEnabled(enabled) {
   } catch {
     // ignore storage errors
   }
+}
+
+function sanitizeWhatsappList(rawList) {
+  const list = Array.isArray(rawList) ? rawList : []
+  const cleaned = list
+    .map((p) => String(p || '').replace(/\D/g, ''))
+    .filter((num) => Boolean(num) && !BLOCKED_WHATSAPP_NUMBERS.has(num))
+
+  const unique = Array.from(new Set(cleaned))
+  return unique.length > 0 ? unique : [PRIMARY_DELIVERY_WHATSAPP]
 }
 
 export function normalizeBuffetConfig(raw) {
@@ -126,6 +138,7 @@ export default function SettingsTab() {
         : normalizeBuffetConfig(localFallback)
 
       const initialFeeEnabled = readLocalDeliveryFeeEnabled(settings.deliveryFeeEnabled)
+      const safeWhatsapp = sanitizeWhatsappList(settings.whatsapp)
 
       setForm({
         restaurantName: settings.restaurantName || '',
@@ -144,7 +157,7 @@ export default function SettingsTab() {
         address: settings.address || '',
         closedMessage: settings.closedMessage || '',
         phones: [...(settings.phones || [])],
-        whatsapp: [...(settings.whatsapp || [])],
+        whatsapp: [safeWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP, '', ''],
         buffetConfig: initialBuffet,
       })
     }
@@ -211,6 +224,8 @@ export default function SettingsTab() {
         })),
       }
 
+      const finalWhatsapp = sanitizeWhatsappList(form.whatsapp)
+
       try {
         localStorage.setItem(BUFFET_STORAGE_KEY, JSON.stringify(cleanBuffet))
       } catch {
@@ -235,12 +250,16 @@ export default function SettingsTab() {
         address: form.address.trim(),
         closedMessage: form.closedMessage.trim(),
         phones: form.phones.map((p) => String(p).trim()).filter(Boolean),
-        whatsapp: form.whatsapp.map((p) => String(p).replace(/\D/g, '')).filter(Boolean),
+        whatsapp: finalWhatsapp,
         buffetConfig: cleanBuffet,
       })
 
-      setForm((p) => ({ ...p, buffetConfig: cleanBuffet }))
-      setMsg('تم حفظ الإعدادات وتحديث أسعار البوفيهات')
+      setForm((p) => ({
+        ...p,
+        whatsapp: [finalWhatsapp[0] || PRIMARY_DELIVERY_WHATSAPP, '', ''],
+        buffetConfig: cleanBuffet,
+      }))
+      setMsg('تم حفظ الإعدادات وتحديث رقم التوصيل')
       setTimeout(() => setMsg(''), 2500)
     } catch (e) {
       setErr(e?.say || 'تعذر الحفظ — تأكد من تسجيل دخول حساب المطعم')
@@ -506,14 +525,14 @@ export default function SettingsTab() {
       </div>
 
       <div className="panel p-3.5 space-y-2">
-        <div className="text-[12px] font-bold text-white/55">أرقام التواصل</div>
+        <div className="text-[12px] font-bold text-white/55">أرقام التواصل والواتساب</div>
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid grid-cols-2 gap-2">
             <input className="field" value={form.phones[i] || ''} onChange={(e) => setArr('phones', i, e.target.value)} placeholder={`جوال ${i + 1}`} />
-            <input className="field" value={form.whatsapp[i] || ''} onChange={(e) => setArr('whatsapp', i, e.target.value)} placeholder="واتساب دولي 966…" dir="ltr" />
+            <input className="field" value={form.whatsapp[i] || ''} onChange={(e) => setArr('whatsapp', i, e.target.value)} placeholder={i === 0 ? `واتساب التوصيل ${PRIMARY_DELIVERY_WHATSAPP}` : 'واتساب إضافي'} dir="ltr" />
           </div>
         ))}
-        <p className="text-[10px] text-white/30">رقم الواتساب بالصيغة الدولية بدون + مثال: 966538496663</p>
+        <p className="text-[10px] text-white/30">رقم التوصيل المعتمد: {PRIMARY_DELIVERY_WHATSAPP} (بالصيغة الدولية بدون +).</p>
       </div>
 
       {err && <div className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">{err}</div>}
@@ -524,4 +543,4 @@ export default function SettingsTab() {
       </button>
     </div>
   )
-        }
+      }
