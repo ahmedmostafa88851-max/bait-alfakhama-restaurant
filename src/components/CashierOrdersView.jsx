@@ -24,6 +24,7 @@ import { money } from '../constants'
 const ACCEPTED_STORAGE_KEY = 'fakhama_cashier_accepted_v1'
 const READY_STORAGE_KEY = 'fakhama_cashier_ready_v1'
 const DEFAULT_DISPATCH_WHATSAPP = '966558507929'
+const AUTO_POLL_MS = 5000
 
 function readIdSet(key) {
   try {
@@ -203,8 +204,58 @@ export default function CashierOrdersView() {
   const [acceptedIds, setAcceptedIds] = useState(() => readIdSet(ACCEPTED_STORAGE_KEY))
   const [readyIds, setReadyIds] = useState(() => readIdSet(READY_STORAGE_KEY))
   const [selectedOrderId, setSelectedOrderId] = useState(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => new Date())
 
   const audioCtxRef = useRef(null)
+  const refetchRef = useRef(refetch)
+  refetchRef.current = refetch
+
+  const triggerSync = useCallback(() => {
+    try {
+      const res = refetchRef.current?.()
+      if (res && typeof res.finally === 'function') {
+        res.finally(() => setLastSyncedAt(new Date()))
+      } else {
+        setLastSyncedAt(new Date())
+      }
+    } catch {
+      setLastSyncedAt(new Date())
+    }
+  }, [])
+
+  // تحديث تلقائي دوري + عند العودة للشاشة أو عودة الاتصال
+  useEffect(() => {
+    triggerSync()
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        triggerSync()
+      }
+    }, AUTO_POLL_MS)
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSync()
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityOrFocus)
+    window.addEventListener('focus', onVisibilityOrFocus)
+    window.addEventListener('online', onVisibilityOrFocus)
+
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus)
+      window.removeEventListener('focus', onVisibilityOrFocus)
+      window.removeEventListener('online', onVisibilityOrFocus)
+    }
+  }, [triggerSync])
+
+  useEffect(() => {
+    if (data !== undefined) {
+      setLastSyncedAt(new Date())
+    }
+  }, [data])
 
   const playAlertTone = useCallback(() => {
     try {
@@ -335,10 +386,15 @@ export default function CashierOrdersView() {
             <h1 className="font-display gold-text text-lg sm:text-2xl leading-tight truncate">
               شاشة استقبال الطلبات — الكاشير
             </h1>
-            <p className="text-[11.5px] sm:text-[12.5px] text-white/60">
-              {pendingOrders.length > 0
-                ? `يوجد ${pendingOrders.length} طلب جديد بانتظار القبول`
-                : 'لا توجد طلبات جديدة معلقة حاليًا'}
+            <p className="text-[11.5px] sm:text-[12.5px] text-white/60 flex items-center gap-2 flex-wrap">
+              <span>
+                {pendingOrders.length > 0
+                  ? `يوجد ${pendingOrders.length} طلب جديد بانتظار القبول`
+                  : 'لا توجد طلبات جديدة معلقة حاليًا'}
+              </span>
+              <span className="text-emerald-400/80">
+                • مزامنة تلقائية ({formatTimeShort(lastSyncedAt)})
+              </span>
             </p>
           </div>
         </div>
@@ -359,7 +415,7 @@ export default function CashierOrdersView() {
 
           <button
             type="button"
-            onClick={() => refetch?.()}
+            onClick={triggerSync}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2.5 text-[12.5px] font-bold text-white/85 hover:border-primary/45 hover:text-primary cursor-pointer"
           >
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
@@ -783,4 +839,4 @@ export default function CashierOrdersView() {
       )}
     </div>
   )
-      }
+                         }
