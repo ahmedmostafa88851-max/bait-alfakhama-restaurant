@@ -16,6 +16,7 @@ import {
   Check,
   Tag,
   ListChecks,
+  Receipt,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -242,7 +243,7 @@ export default function Buffets() {
         </div>
       </section>
 
-      <section className="mt-6 rounded-3xl border border-primary/30 bg-[#101015] p-4 md:p-6 shadow-[0_20px_50px_-28px_rgba(220,174,46,0.3)]">
+      <section className="mt-6 rounded-3xl border border-primary/30 bg-[#101015] p-4 md:p-6 shadow-[0_20px_50px_-28px_rgba(220,174,46,0.3)] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
             <span className="grid h-10 w-10 place-items-center rounded-xl border border-primary/35 bg-primary/12 text-primary">
@@ -272,173 +273,200 @@ export default function Buffets() {
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 space-y-4">
-            <div>
-              <label className="block text-[12px] font-bold text-white/80 mb-2">
-                نوع الضيافة
+        {/* 1. نوع الضيافة وباقة عدد الضيوف */}
+        <div className="space-y-4">
+          <div>
+            <label className="block text-[12px] font-bold text-white/80 mb-2">
+              نوع الضيافة
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {['بوفيه مفتوح', 'سفرة ملكية'].map((type) => {
+                const active = serviceType === type
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setServiceType(type)}
+                    className={`rounded-xl border py-2.5 px-3 text-[12.5px] font-extrabold transition ${
+                      active
+                        ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a]'
+                        : 'border-white/12 bg-white/[0.03] text-white/75 hover:border-primary/40'
+                    }`}
+                  >
+                    {type}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="text-[12px] font-bold text-white/80 flex items-center gap-1.5">
+                <Users size={14} className="text-primary" />
+                <span>اختر باقة عدد الضيوف</span>
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {['بوفيه مفتوح', 'سفرة ملكية'].map((type) => {
-                  const active = serviceType === type
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setServiceType(type)}
-                      className={`rounded-xl border py-2.5 px-3 text-[12.5px] font-extrabold transition ${
-                        active
-                          ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a]'
-                          : 'border-white/12 bg-white/[0.03] text-white/75 hover:border-primary/40'
-                      }`}
-                    >
-                      {type}
-                    </button>
-                  )
-                })}
+              <span className="text-[11px] font-bold text-amber-300/90">
+                {activePackage.label}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-2">
+              {GUEST_PACKAGES.map((pkg) => {
+                const active = pkg.guests === selectedGuests
+                return (
+                  <button
+                    key={pkg.guests}
+                    type="button"
+                    onClick={() => setSelectedGuests(pkg.guests)}
+                    className={`rounded-xl border py-2.5 px-2 text-[12.5px] font-extrabold transition tabular-nums ${
+                      active
+                        ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.65)]'
+                        : 'border-white/10 bg-white/[0.03] text-white/80 hover:border-primary/40'
+                    }`}
+                  >
+                    {pkg.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* 2. التصور المبدئي لما تشمله الباقة */}
+        <div className="rounded-2xl border border-primary/20 bg-[#141310] p-4">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-amber-300">
+              <ListChecks size={16} />
+              <span>التصور المبدئي لباقة {activePackage.label} ({serviceType})</span>
+            </span>
+            <span className="text-[11px] text-white/45">قابل للتخصيص</span>
+          </div>
+          <ul className="space-y-1.5 text-[12px] text-white/75 leading-relaxed">
+            {highlights.map((line) => (
+              <li key={line} className="flex items-start gap-2">
+                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* 3. السعر التقديري تحت التصور المبدئي مباشرة */}
+        <div className="rounded-2xl border border-primary/30 bg-[#16140f] p-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
+              <Receipt size={16} className="text-primary" />
+              <span>التقدير المالي للباقة</span>
+            </span>
+            <span className="text-[11.5px] font-bold text-primary">
+              سعر الفرد: {money(unitPrice)}
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+            <div className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5">
+              <div className="text-[11px] text-white/55">الباقة المختارة</div>
+              <div className="mt-0.5 text-[13.5px] font-extrabold text-white tabular-nums">
+                {activePackage.label}
               </div>
             </div>
 
+            <div className="rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5">
+              <div className="text-[11px] text-white/55">نظام التسعير</div>
+              <div className="mt-0.5 text-[12.5px] font-extrabold text-amber-300">
+                {marketPromo ? (
+                  <>
+                    عرض السوق
+                    {savedAmount > 0 && (
+                      <span className="text-emerald-300 mr-1.5">
+                        (توفير {money(savedAmount)})
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  'التسعير الأساسي'
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-primary/35 bg-primary/10 px-3.5 py-2.5">
+              <div className="text-[11px] text-amber-200/80">الإجمالي التقديري</div>
+              <div className="mt-0.5 text-xl font-black text-amber-300 tabular-nums">
+                {money(estimatedTotal)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 4. خانة تفاصيل الحجز والملخّص بالكامل في الأسفل */}
+        <div className="rounded-2xl border border-white/12 bg-[#131318] p-4 space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
+              <CalendarCheck size={16} className="text-primary" />
+              <span>تفاصيل الحجز وإرسال الملخّص</span>
+            </span>
+            <span className="text-[11px] text-white/45">اختياري قبل الإرسال</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <label className="text-[12px] font-bold text-white/80 flex items-center gap-1.5">
-                  <Users size={14} className="text-primary" />
-                  <span>اختر باقة عدد الضيوف</span>
-                </label>
-                <span className="text-[11px] font-bold text-amber-300/90">
-                  {activePackage.label}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {GUEST_PACKAGES.map((pkg) => {
-                  const active = pkg.guests === selectedGuests
-                  return (
-                    <button
-                      key={pkg.guests}
-                      type="button"
-                      onClick={() => setSelectedGuests(pkg.guests)}
-                      className={`rounded-xl border py-2.5 px-2 text-[12.5px] font-extrabold transition tabular-nums ${
-                        active
-                          ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.65)]'
-                          : 'border-white/10 bg-white/[0.03] text-white/80 hover:border-primary/40'
-                      }`}
-                    >
-                      {pkg.label}
-                    </button>
-                  )
-                })}
-              </div>
+              <label className="block text-[11.5px] text-white/60 mb-1">تاريخ المناسبة</label>
+              <input
+                type="date"
+                className="field"
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+              />
             </div>
-
-            {/* تصور مبدئي لما تشمله الباقة قبل التواصل */}
-            <div className="rounded-2xl border border-primary/20 bg-[#141310] p-3.5">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-amber-300">
-                  <ListChecks size={15} />
-                  <span>تصور مبدئي لباقة {activePackage.label} ({serviceType})</span>
-                </span>
-                <span className="text-[10.5px] text-white/45">قابل للتخصيص</span>
-              </div>
-              <ul className="space-y-1.5 text-[11.5px] text-white/75 leading-relaxed">
-                {highlights.map((line) => (
-                  <li key={line} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] text-white/55 mb-1">تاريخ المناسبة</label>
-                <input
-                  type="date"
-                  className="field"
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-white/55 mb-1">الحي أو الاستراحة</label>
-                <input
-                  type="text"
-                  className="field"
-                  value={locationNote}
-                  onChange={(e) => setLocationNote(e.target.value)}
-                  placeholder="مثال: حي الورود / استراحة..."
-                />
-              </div>
-            </div>
-
             <div>
-              <label className="block text-[11px] text-white/55 mb-1">
-                ملاحظات إضافية (أصناف مفضلة أو ترتيبات خاصة)
-              </label>
+              <label className="block text-[11.5px] text-white/60 mb-1">الحي أو الاستراحة</label>
               <input
                 type="text"
                 className="field"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="مثال: زيادة مندي لحم، سخانات ذهبية..."
+                value={locationNote}
+                onChange={(e) => setLocationNote(e.target.value)}
+                placeholder="مثال: حي الورود / استراحة..."
               />
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-primary/25 bg-[#151411] p-4">
-            <div>
-              <div className="flex items-center justify-between text-[12px] text-white/65 pb-2.5 border-b border-white/10">
-                <span>سعر الفرد الحالي</span>
-                <span className="text-[14px] font-extrabold text-primary">{money(unitPrice)}</span>
-              </div>
+          <div>
+            <label className="block text-[11.5px] text-white/60 mb-1">
+              ملاحظات إضافية (أصناف مفضلة أو ترتيبات خاصة)
+            </label>
+            <input
+              type="text"
+              className="field"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="مثال: زيادة مندي لحم، سخانات ذهبية..."
+            />
+          </div>
 
-              <div className="mt-3 space-y-2 text-[12px]">
-                <div className="flex items-center justify-between text-white/70">
-                  <span>الباقة المختارة</span>
-                  <span className="font-bold text-white tabular-nums">{activePackage.label}</span>
-                </div>
+          <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-black/55 p-3 text-[11.5px] leading-relaxed text-white/80 font-sans">
+            {summaryText}
+          </pre>
 
-                {marketPromo && savedAmount > 0 && (
-                  <div className="flex items-center justify-between text-emerald-300">
-                    <span>التوفير مقارنة بالسعر الأساسي</span>
-                    <span className="font-extrabold tabular-nums">-{money(savedAmount)}</span>
-                  </div>
-                )}
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-gold flex-1 py-2.5 px-4 rounded-xl text-[13px] font-extrabold inline-flex items-center justify-center gap-2 active:scale-95"
+            >
+              <MessageCircle size={17} />
+              <span>إرسال الملخّص واتساب</span>
+            </a>
 
-                <div className="pt-2 border-t border-white/10 flex items-center justify-between">
-                  <span className="text-[13px] font-extrabold text-white">الإجمالي التقديري</span>
-                  <span className="text-xl font-black text-amber-300 tabular-nums">
-                    {money(estimatedTotal)}
-                  </span>
-                </div>
-              </div>
-
-              <pre className="mt-3.5 whitespace-pre-wrap rounded-xl border border-white/10 bg-black/55 p-3 text-[11px] leading-relaxed text-white/75 font-sans">
-                {summaryText}
-              </pre>
-            </div>
-
-            <div className="mt-4 flex flex-col sm:flex-row gap-2">
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-gold flex-1 py-2.5 px-4 rounded-xl text-[12.5px] font-extrabold inline-flex items-center justify-center gap-2 active:scale-95"
-              >
-                <MessageCircle size={16} />
-                <span>إرسال الملخّص واتساب</span>
-              </a>
-
-              <button
-                type="button"
-                onClick={handleCopySummary}
-                className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 px-3.5 text-[12px] font-bold text-white/85 hover:border-primary/40 inline-flex items-center justify-center gap-1.5 active:scale-95"
-              >
-                {copied ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
-                <span>{copied ? 'تم النسخ' : 'نسخ'}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="rounded-xl border border-white/15 bg-white/[0.04] py-2.5 px-4 text-[12.5px] font-bold text-white/85 hover:border-primary/40 inline-flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              {copied ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
+              <span>{copied ? 'تم النسخ' : 'نسخ الملخّص'}</span>
+            </button>
           </div>
         </div>
       </section>
