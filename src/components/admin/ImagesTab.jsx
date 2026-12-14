@@ -1,3 +1,4 @@
+// ImagesTab.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Image as ImageIcon, Sparkles, UtensilsCrossed, Loader2, LayoutGrid, Frame, RotateCcw, ArrowDown } from 'lucide-react'
 import { useLiveShared } from '../../lib/useLive'
@@ -56,6 +57,22 @@ function writeLocalSettingsPatch(patch) {
   }
 }
 
+function normalizeBannerRow(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const nested = raw.data && typeof raw.data === 'object' ? raw.data : {}
+  const merged = { ...nested, ...raw }
+  const id = String(merged.id ?? raw.id ?? nested.id ?? '').trim()
+  if (!id) return null
+  return {
+    ...merged,
+    id,
+    title: String(merged.title ?? merged.name ?? 'بنر بدون عنوان').trim(),
+    image: String(merged.image ?? merged.imageUrl ?? '').trim(),
+    active: merged.active !== false,
+    sort: Number(merged.sort ?? 0) || 0,
+  }
+}
+
 export default function ImagesTab() {
   const { settings } = useSettings()
   const { data: bannersData } = useLiveShared('banners')
@@ -95,17 +112,18 @@ export default function ImagesTab() {
   const coverGradient = mergedSettings?.coverGradient !== false
 
   const banners = useMemo(() => {
-    const remoteList = Array.isArray(bannersData) ? bannersData.filter(Boolean) : []
+    const remoteList = Array.isArray(bannersData) ? bannersData.map(normalizeBannerRow).filter(Boolean) : []
+    const localList = Array.isArray(localBanners) ? localBanners.map(normalizeBannerRow).filter(Boolean) : []
     const map = new Map()
+
     for (const r of remoteList) {
-      if (r?.id) map.set(String(r.id), r)
+      map.set(r.id, r)
     }
-    for (const loc of localBanners) {
-      if (loc?.id) {
-        const prev = map.get(String(loc.id))
-        map.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
-      }
+    for (const loc of localList) {
+      const prev = map.get(loc.id)
+      map.set(loc.id, prev ? { ...prev, ...loc } : loc)
     }
+
     return Array.from(map.values()).sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
   }, [bannersData, localBanners])
 
@@ -195,9 +213,9 @@ export default function ImagesTab() {
       const target = banners.find((b) => String(b.id) === String(id))
       if (target) {
         const updated = { ...target, image: clean }
-        const exists = localBanners.some((x) => String(x.id) === String(id))
+        const exists = localBanners.some((x) => String(x?.id) === String(id))
         const nextList = exists
-          ? localBanners.map((x) => (String(x.id) === String(id) ? updated : x))
+          ? localBanners.map((x) => (String(x?.id) === String(id) ? { ...x, image: clean } : x))
           : [...localBanners, updated]
         writeLocalList(LOCAL_BANNERS_KEY, nextList)
         setLocalBanners(nextList)
@@ -413,7 +431,12 @@ export default function ImagesTab() {
           {banners.map((b) => (
             <div key={b.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-2.5">
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className={`text-[12px] font-bold truncate ${b.active === false ? 'text-white/35 line-through' : ''}`}>{b.title}</span>
+                <span className={`text-[12px] font-bold truncate ${b.active === false ? 'text-white/35 line-through' : ''}`}>
+                  {b.title}
+                </span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full shrink-0 ${b.active === false ? 'bg-white/10 text-white/40' : 'bg-emerald-500/15 text-emerald-300'}`}>
+                  {b.active === false ? 'غير مفعّل' : 'مفعّل'}
+                </span>
                 {saving === `banner-${b.id}` && <Loader2 size={12} className="animate-spin text-primary shrink-0" />}
               </div>
               <ImagePicker
@@ -452,4 +475,4 @@ export default function ImagesTab() {
       ))}
     </div>
   )
-}
+            }
