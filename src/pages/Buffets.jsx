@@ -24,6 +24,7 @@ import VideoShowcase from '../components/VideoShowcase'
 
 const DIRECT_PHONE = '0558507929'
 const DIRECT_WHATSAPP = '966558507929'
+const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
 
 const DEFAULT_BUFFET_TIERS = [
   { guests: 20, label: '20 ضيف', regularPerGuest: 100, marketOfferPerGuest: 90 },
@@ -38,8 +39,24 @@ const DEFAULT_BUFFET_TIERS = [
 const DEFAULT_OPEN_BUFFET_NOTES =
   'أطباق رئيسية متنوعة من اللحوم والدجاج مع رز مندي/بشاور/عسيري/مثلوثة، مقبلات وسلطات وإيدامات وحلى وسخانات، وتُعتمد التفاصيل النهائية بالاتفاق.'
 
-function resolveBuffetConfig(raw) {
-  const src = raw && typeof raw === 'object' ? raw : {}
+function readLocalBuffetConfig() {
+  try {
+    const raw = localStorage.getItem(BUFFET_STORAGE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+function resolveBuffetConfig(rawFromSettings) {
+  const localRaw = readLocalBuffetConfig()
+  const src =
+    rawFromSettings && typeof rawFromSettings === 'object'
+      ? rawFromSettings
+      : localRaw && typeof localRaw === 'object'
+        ? localRaw
+        : {}
+
   const incomingTiers = Array.isArray(src.tiers) ? src.tiers : []
 
   const tiers = DEFAULT_BUFFET_TIERS.map((defTier) => {
@@ -603,4 +620,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-              }
+      }
