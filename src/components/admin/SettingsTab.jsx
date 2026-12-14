@@ -1,11 +1,12 @@
 // SettingsTab.jsx
 import { useEffect, useState } from 'react'
-import { Loader2, Check, Store, Clock, Flame, Calculator, Tag } from 'lucide-react'
+import { Loader2, Check, Store, Clock, Flame, Calculator, Tag, Truck } from 'lucide-react'
 import { db } from '../../lib/db'
 import { useSettings } from '../../hooks/useSite'
 import { money } from '../../constants'
 
 export const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
+export const DELIVERY_FEE_TOGGLE_KEY = 'fakhama_delivery_fee_enabled_v1'
 
 export const DEFAULT_BUFFET_CONFIG = {
   marketPromoEnabled: true,
@@ -21,6 +22,26 @@ export const DEFAULT_BUFFET_CONFIG = {
   ],
   openBuffetNotes:
     'أطباق رئيسية متنوعة من اللحوم والدجاج مع رز مندي/بشاور/عسيري/مثلوثة، مقبلات وسلطات وإيدامات وحلى وسخانات، وتُعتمد التفاصيل النهائية بالاتفاق.',
+}
+
+function readLocalDeliveryFeeEnabled(fallbackVal) {
+  try {
+    const saved = localStorage.getItem(DELIVERY_FEE_TOGGLE_KEY)
+    if (saved === '1') return true
+    if (saved === '0') return false
+  } catch {
+    // ignore storage errors
+  }
+  return Boolean(fallbackVal)
+}
+
+function writeLocalDeliveryFeeEnabled(enabled) {
+  try {
+    localStorage.setItem(DELIVERY_FEE_TOGGLE_KEY, enabled ? '1' : '0')
+    window.dispatchEvent(new Event('storage'))
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function normalizeBuffetConfig(raw) {
@@ -104,6 +125,8 @@ export default function SettingsTab() {
         ? normalizeBuffetConfig(settings.buffetConfig)
         : normalizeBuffetConfig(localFallback)
 
+      const initialFeeEnabled = readLocalDeliveryFeeEnabled(settings.deliveryFeeEnabled)
+
       setForm({
         restaurantName: settings.restaurantName || '',
         tagline: settings.tagline || '',
@@ -112,6 +135,7 @@ export default function SettingsTab() {
         autoSchedule: settings.autoSchedule !== false,
         openTime: settings.openTime || '11:00',
         closeTime: settings.closeTime || '01:00',
+        deliveryFeeEnabled: initialFeeEnabled,
         deliveryFee: String(settings.deliveryFee ?? 0),
         minOrder: String(settings.minOrder ?? 0),
         deliveryTime: settings.deliveryTime || '',
@@ -166,6 +190,11 @@ export default function SettingsTab() {
       }
     })
 
+  const handleToggleDeliveryFee = (nextVal) => {
+    set('deliveryFeeEnabled', Boolean(nextVal))
+    writeLocalDeliveryFeeEnabled(Boolean(nextVal))
+  }
+
   const save = async () => {
     setSaving(true)
     setErr('')
@@ -187,6 +216,7 @@ export default function SettingsTab() {
       } catch {
         // ignore storage errors
       }
+      writeLocalDeliveryFeeEnabled(Boolean(form.deliveryFeeEnabled))
 
       await db.updateShared('settings', 'site', {
         restaurantName: form.restaurantName.trim(),
@@ -196,6 +226,7 @@ export default function SettingsTab() {
         autoSchedule: form.autoSchedule !== false,
         openTime: String(form.openTime || '11:00').trim(),
         closeTime: String(form.closeTime || '01:00').trim(),
+        deliveryFeeEnabled: Boolean(form.deliveryFeeEnabled),
         deliveryFee: Number(form.deliveryFee) || 0,
         minOrder: Number(form.minOrder) || 0,
         deliveryTime: form.deliveryTime.trim(),
@@ -221,6 +252,7 @@ export default function SettingsTab() {
   const isManuallyOpen = Boolean(form.isOpen)
   const isTempClosed = Boolean(form.tempClose)
   const autoScheduleEnabled = form.autoSchedule !== false
+  const isDeliveryFeeOpen = Boolean(form.deliveryFeeEnabled)
   const buffetCfg = normalizeBuffetConfig(form.buffetConfig)
   const promoEnabled = Boolean(buffetCfg.marketPromoEnabled)
 
@@ -434,6 +466,26 @@ export default function SettingsTab() {
 
       <div className="panel p-3.5 space-y-2.5">
         <div className="text-[12px] font-bold text-white/55">التوصيل والاستلام</div>
+
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Truck size={16} className="text-primary shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-bold">رسوم التوصيل (فتح / إغلاق)</div>
+              <div className="text-[10.5px] text-white/45 truncate">
+                {isDeliveryFeeOpen
+                  ? 'مفتوحة — تُحسب رسوم التوصيل للعميل'
+                  : 'مقفولة — التوصيل مجاني (0 ر.س)'}
+              </div>
+            </div>
+          </div>
+          <ToggleSwitch
+            checked={isDeliveryFeeOpen}
+            onChange={handleToggleDeliveryFee}
+            label="فتح أو إغلاق رسوم التوصيل"
+          />
+        </div>
+
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="text-[10.5px] text-white/40 mb-1 block">رسوم التوصيل (ر.س)</label>
@@ -472,4 +524,4 @@ export default function SettingsTab() {
       </button>
     </div>
   )
-}
+        }
