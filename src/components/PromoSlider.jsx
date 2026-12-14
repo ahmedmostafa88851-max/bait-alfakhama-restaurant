@@ -12,6 +12,7 @@ const FALLBACK_SLIDES = [
     cta: 'احسب الباقة',
     to: '/buffets',
     image: '/hero-facade.png',
+    sort: 1,
   },
   {
     id: 'hot-kitchen',
@@ -21,8 +22,17 @@ const FALLBACK_SLIDES = [
     cta: 'تصفح المنيو',
     to: '#cat-chicken',
     image: '/log.jpg',
+    sort: 2,
   },
 ]
+
+function unwrapBanner(raw) {
+  if (!raw || typeof raw !== 'object') return raw
+  if (raw.data && typeof raw.data === 'object') {
+    return { ...raw.data, ...raw, id: raw.id ?? raw.data.id }
+  }
+  return raw
+}
 
 function pickImageField(raw) {
   if (!raw || typeof raw !== 'object') return ''
@@ -44,7 +54,9 @@ function pickImageField(raw) {
   return ''
 }
 
-function normalizeSlide(raw, idx) {
+function normalizeSlide(input, idx) {
+  const raw = unwrapBanner(input)
+
   if (typeof raw === 'string' && raw.trim()) {
     return {
       id: `slide-${idx}`,
@@ -54,9 +66,11 @@ function normalizeSlide(raw, idx) {
       cta: 'اكتشف المزيد',
       to: '/buffets',
       image: raw.trim(),
+      sort: idx + 1,
     }
   }
   if (!raw || typeof raw !== 'object') return null
+  if (raw.active === false) return null
 
   const title = String(raw.title || raw.heading || raw.name || '').trim()
   const subtitle = String(
@@ -66,26 +80,39 @@ function normalizeSlide(raw, idx) {
   const cta = String(raw.cta || raw.buttonText || 'اكتشف المزيد').trim()
   const image = pickImageField(raw)
   const link = String(raw.link || raw.to || raw.href || '').trim()
+  const sort = Number(raw.sort ?? idx + 1) || idx + 1
 
   if (!title && !subtitle && !image) return null
 
   return {
-    id: raw.id || `slide-${idx}`,
+    id: String(raw.id || `slide-${idx}`),
     tag,
     title,
     subtitle,
     cta,
     to: link || '/buffets',
     image,
+    sort,
   }
 }
 
 export default function PromoSlider({ banners }) {
   const navigate = useNavigate()
+
   const slides = useMemo(() => {
     if (Array.isArray(banners) && banners.length) {
-      const normalized = banners.map(normalizeSlide).filter(Boolean)
-      if (normalized.length) return normalized
+      const seenIds = new Set()
+      const normalized = []
+      banners.forEach((item, idx) => {
+        const slide = normalizeSlide(item, idx)
+        if (!slide) return
+        if (seenIds.has(slide.id)) return
+        seenIds.add(slide.id)
+        normalized.push(slide)
+      })
+      if (normalized.length) {
+        return normalized.sort((a, b) => (a.sort || 0) - (b.sort || 0))
+      }
     }
     return FALLBACK_SLIDES
   }, [banners])
@@ -196,6 +223,12 @@ export default function PromoSlider({ banners }) {
           }}
         />
 
+        {slides.length > 1 && (
+          <div className="absolute top-2.5 right-3 z-20 rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[10.5px] font-extrabold text-amber-300 backdrop-blur-sm tabular-nums">
+            {index + 1} / {slides.length}
+          </div>
+        )}
+
         <div className="relative z-10 w-full p-3.5 sm:p-5 flex items-end justify-between gap-3">
           <div className="min-w-0 max-w-xl">
             {current.tag && (
@@ -230,7 +263,7 @@ export default function PromoSlider({ banners }) {
               type="button"
               onClick={nextSlide}
               aria-label="الشريحة التالية"
-              className="hidden sm:grid absolute left-2.5 top-3 z-20 h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/60 text-white/85 hover:border-primary/50 hover:text-primary"
+              className="grid absolute left-2.5 top-2.5 z-20 h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/65 text-white/85 hover:border-primary/50 hover:text-primary"
             >
               <ChevronLeft size={16} />
             </button>
@@ -238,7 +271,7 @@ export default function PromoSlider({ banners }) {
               type="button"
               onClick={prevSlide}
               aria-label="الشريحة السابقة"
-              className="hidden sm:grid absolute right-2.5 top-3 z-20 h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/60 text-white/85 hover:border-primary/50 hover:text-primary"
+              className="grid absolute right-20 top-2.5 z-20 h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/65 text-white/85 hover:border-primary/50 hover:text-primary"
             >
               <ChevronRight size={16} />
             </button>
@@ -265,4 +298,4 @@ export default function PromoSlider({ banners }) {
       )}
     </div>
   )
-}
+      }
