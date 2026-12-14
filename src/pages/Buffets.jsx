@@ -18,6 +18,7 @@ import {
   ListChecks,
   Receipt,
   TrendingDown,
+  Flame,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -26,6 +27,44 @@ import VideoShowcase from '../components/VideoShowcase'
 const DIRECT_PHONE = '0558507929'
 const DIRECT_WHATSAPP = '966558507929'
 const BUFFET_STORAGE_KEY = 'bait_alfakhama_buffet_config_v1'
+
+// أرقام أيام في الشهر تُعامل كأيام ذروة وحجوزات نشطة (مثال: 5, 11, 14, 18, 22, 25, 28)
+const PEAK_MONTH_DAYS = new Set([5, 11, 14, 18, 22, 25, 28])
+
+function checkPeakOrWeekendDate(dateStr) {
+  if (!dateStr) return { isPeak: false, reason: '' }
+  const parts = String(dateStr).split('-')
+  if (parts.length !== 3) return { isPeak: false, reason: '' }
+  const year = Number(parts[0])
+  const month = Number(parts[1])
+  const day = Number(parts[2])
+  if (!year || !month || !day) return { isPeak: false, reason: '' }
+
+  const dt = new Date(year, month - 1, day)
+  const weekday = dt.getDay() // 4 = الخميس، 5 = الجمعة
+  const isWeekend = weekday === 4 || weekday === 5
+  const isPeakDay = PEAK_MONTH_DAYS.has(day)
+
+  if (isWeekend && isPeakDay) {
+    return {
+      isPeak: true,
+      reason: 'نهاية أسبوع ويوم ذروة وحجوزات مسبقة',
+    }
+  }
+  if (isWeekend) {
+    return {
+      isPeak: true,
+      reason: 'نهاية أسبوع — إقبال مرتفع وحجوزات مسبقة',
+    }
+  }
+  if (isPeakDay) {
+    return {
+      isPeak: true,
+      reason: 'يوم ذروة — ضغط حجوزات في المطبخ',
+    }
+  }
+  return { isPeak: false, reason: '' }
+}
 
 const DEFAULT_BUFFET_TIERS = [
   { guests: 20, label: '20 ضيف', regularPerGuest: 100, marketOfferPerGuest: 90 },
@@ -123,6 +162,8 @@ export default function Buffets() {
   const isPromoActive = buffetCfg.marketPromoEnabled
   const promoBadgeText = buffetCfg.marketPromoLabel || 'عرض حصري وتنافسي'
 
+  const dateStatus = useMemo(() => checkPeakOrWeekendDate(eventDate), [eventDate])
+
   const activeIndex = useMemo(() => {
     const idx = buffetCfg.tiers.findIndex((p) => p.guests === selectedGuests)
     return idx >= 0 ? idx : 2
@@ -167,7 +208,9 @@ export default function Buffets() {
       lines.push(`• قيمة التوفير التقديرية: ${money(savedAmount)}`)
     }
     if (eventDate) {
-      lines.push(`• التاريخ: ${eventDate}`)
+      lines.push(
+        `• التاريخ: ${eventDate}${dateStatus.isPeak ? ` (${dateStatus.reason} — بانتظار تأكيد الإدارة)` : ''}`
+      )
     }
     if (locationNote.trim()) {
       lines.push(`• الموقع / الاستراحة: ${locationNote.trim()}`)
@@ -188,6 +231,7 @@ export default function Buffets() {
     hasDiscount,
     savedAmount,
     eventDate,
+    dateStatus,
     locationNote,
     notes,
   ])
@@ -420,7 +464,6 @@ export default function Buffets() {
             })}
           </div>
 
-          {/* حركة ذكية تشجّع العميل يرفع الباقة لو في نزول ملحوظ في سعر الفرد للباقة الأعلى */}
           {nextPackage && perGuestDropToNext > 0 && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2 text-[11.5px]">
               <span className="inline-flex items-center gap-1.5 font-bold text-cyan-200">
@@ -558,7 +601,27 @@ export default function Buffets() {
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
               />
+              {eventDate ? (
+                dateStatus.isPeak ? (
+                  <div className="mt-1.5 flex items-start gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/12 px-2.5 py-2 text-[11px] leading-relaxed text-amber-200">
+                    <Flame size={14} className="text-amber-300 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>{dateStatus.reason}:</strong> الأيام النشطة ونهايات الأسبوع تشهد
+                      حجوزات قائمة في المطبخ؛ راجع الإدارة لتأكيد الإمكانية أو تنسيق الموعد.
+                    </span>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-[10.5px] text-emerald-300/85">
+                    التاريخ متاح للاستفسار — راجع الإدارة لتأكيد الحجز وتجهيز المطبخ.
+                  </p>
+                )
+              ) : (
+                <p className="mt-1 text-[10.5px] text-white/45">
+                  بعض أيام الشهر ونهايات الأسبوع تكون ذروة وحجوزات نشطة؛ راجع الإدارة للتأكيد.
+                </p>
+              )}
             </div>
+
             <div>
               <label className="block text-[11.5px] text-white/60 mb-1">الحي أو الاستراحة</label>
               <input
@@ -653,4 +716,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-        }
+            }
