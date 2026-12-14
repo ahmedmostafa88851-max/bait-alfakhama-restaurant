@@ -21,16 +21,31 @@ import {
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
 import VideoShowcase from '../components/VideoShowcase'
-import { DEFAULT_BUFFET_CONFIG } from './admin/SettingsTab'
 
 const DIRECT_PHONE = '0558507929'
 const DIRECT_WHATSAPP = '966558507929'
+
+const DEFAULT_BUFFET_TIERS = [
+  { guests: 20, label: '20 ضيف', regularPerGuest: 100, marketOfferPerGuest: 90 },
+  { guests: 50, label: '50 ضيف', regularPerGuest: 90, marketOfferPerGuest: 75 },
+  { guests: 100, label: '100 ضيف', regularPerGuest: 80, marketOfferPerGuest: 65 },
+  { guests: 150, label: '150 ضيف', regularPerGuest: 75, marketOfferPerGuest: 60 },
+  { guests: 200, label: '200 ضيف', regularPerGuest: 70, marketOfferPerGuest: 55 },
+  { guests: 250, label: '250 ضيف', regularPerGuest: 65, marketOfferPerGuest: 52 },
+  { guests: 300, label: '300 ضيف', regularPerGuest: 60, marketOfferPerGuest: 50 },
+]
+
+const DEFAULT_OPEN_BUFFET_NOTES =
+  'أطباق رئيسية متنوعة من اللحوم والدجاج مع رز مندي/بشاور/عسيري/مثلوثة، مقبلات وسلطات وإيدامات وحلى وسخانات، وتُعتمد التفاصيل النهائية بالاتفاق.'
+
+const DEFAULT_ROYAL_BANQUET_NOTES =
+  'سفر ملكية وولائم بتقديم منسّق وأرز متنوع وإضافات السفرة الأساسية حسب حجم الباقة، وتُعتمد الكميات والأصناف النهائية عند تأكيد الحجز.'
 
 function resolveBuffetConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const incomingTiers = Array.isArray(src.tiers) ? src.tiers : []
 
-  const tiers = DEFAULT_BUFFET_CONFIG.tiers.map((defTier) => {
+  const tiers = DEFAULT_BUFFET_TIERS.map((defTier) => {
     const found = incomingTiers.find((t) => Number(t?.guests) === defTier.guests)
     const reg = Number(found?.regularPerGuest)
     const offer = Number(found?.marketOfferPerGuest)
@@ -45,22 +60,20 @@ function resolveBuffetConfig(raw) {
 
   return {
     marketPromoEnabled:
-      src.marketPromoEnabled !== undefined
-        ? Boolean(src.marketPromoEnabled)
-        : DEFAULT_BUFFET_CONFIG.marketPromoEnabled,
+      src.marketPromoEnabled !== undefined ? Boolean(src.marketPromoEnabled) : true,
     marketPromoLabel:
       typeof src.marketPromoLabel === 'string' && src.marketPromoLabel.trim()
         ? src.marketPromoLabel.trim()
-        : DEFAULT_BUFFET_CONFIG.marketPromoLabel,
+        : 'عرض السوق التنافسي',
     tiers,
     openBuffetNotes:
       typeof src.openBuffetNotes === 'string' && src.openBuffetNotes.trim()
         ? src.openBuffetNotes.trim()
-        : DEFAULT_BUFFET_CONFIG.openBuffetNotes,
+        : DEFAULT_OPEN_BUFFET_NOTES,
     royalBanquetNotes:
       typeof src.royalBanquetNotes === 'string' && src.royalBanquetNotes.trim()
         ? src.royalBanquetNotes.trim()
-        : DEFAULT_BUFFET_CONFIG.royalBanquetNotes,
+        : DEFAULT_ROYAL_BANQUET_NOTES,
   }
 }
 
@@ -315,7 +328,6 @@ export default function Buffets() {
           </button>
         </div>
 
-        {/* 1. نوع الضيافة وباقة عدد الضيوف */}
         <div className="space-y-4">
           <div>
             <label className="block text-[12px] font-bold text-white/80 mb-2">
@@ -375,7 +387,6 @@ export default function Buffets() {
           </div>
         </div>
 
-        {/* 2. التصور المبدئي لما تشمله الباقة */}
         <div className="rounded-2xl border border-primary/20 bg-[#141310] p-4">
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-amber-300">
@@ -394,7 +405,6 @@ export default function Buffets() {
           </ul>
         </div>
 
-        {/* 3. السعر التقديري تحت التصور المبدئي مباشرة */}
         <div className="rounded-2xl border border-primary/30 bg-[#16140f] p-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
@@ -441,7 +451,6 @@ export default function Buffets() {
           </div>
         </div>
 
-        {/* 4. خانة تفاصيل الحجز والملخّص بالكامل في الأسفل */}
         <div className="rounded-2xl border border-white/12 bg-[#131318] p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-white">
