@@ -569,6 +569,24 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [item?.options])
 
   const sizeRows = useMemo(() => {
+    if (isChicken) {
+      const unitFullPrice = basePrice > 0 ? basePrice : 30
+      const halfPrice = Math.round(unitFullPrice * 0.5)
+      const oneHalfPrice = Math.round(unitFullPrice * 1.5)
+      const twoPrice = Math.round(unitFullPrice * 2)
+      const twoHalfPrice = Math.round(unitFullPrice * 2.5)
+      const threePrice = Math.round(unitFullPrice * 3)
+
+      return [
+        { id: 'chicken-0.5', label: 'نصف حبة دجاج', price: halfPrice, mult: 0.5, maxQty: 3 },
+        { id: 'chicken-1', label: 'حبة دجاج', price: unitFullPrice, mult: 1, maxQty: 3 },
+        { id: 'chicken-1.5', label: 'حبة ونصف دجاج', price: oneHalfPrice, mult: 1.5, maxQty: 3 },
+        { id: 'chicken-2', label: 'حبتين دجاج', price: twoPrice, mult: 2, maxQty: 3 },
+        { id: 'chicken-2.5', label: 'حبتين ونص دجاج', price: twoHalfPrice, mult: 2.5, maxQty: 3 },
+        { id: 'chicken-3', label: '3 حبات دجاج', price: threePrice, mult: 3, maxQty: 3 },
+      ]
+    }
+
     const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
     if (optionSizes.length > 0) {
       return optionSizes.map((o, idx) => {
@@ -580,6 +598,7 @@ export default function ItemSheet({ item, image, onClose }) {
           label,
           price,
           mult,
+          maxQty: 50,
           note: o.note || '',
         }
       })
@@ -596,47 +615,35 @@ export default function ItemSheet({ item, image, onClose }) {
           label,
           price: computedPrice,
           mult,
+          maxQty: 50,
         }
       })
     }
 
     if (basePrice > 0) {
-      if (isGrillOnly) {
+      if (isGrillOnly || isMeatDish) {
         return [
-          { id: 'nafar', label: 'نفر', price: basePrice, mult: 1 },
-          { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2 },
-          { id: 'one-kg', label: 'كيلو', price: Math.round(basePrice * 4), mult: 4 },
+          { id: 'nafar', label: 'نفر', price: basePrice, mult: 1, maxQty: 50 },
+          { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2, maxQty: 50 },
+          { id: 'one-kg', label: 'كيلو', price: Math.round(basePrice * 4), mult: 4, maxQty: 50 },
         ]
       }
-      if (isMeatDish) {
-        return [
-          { id: 'nafar', label: 'نفر', price: basePrice, mult: 1 },
-          { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2 },
-          { id: 'one-kg', label: 'كيلو', price: Math.round(basePrice * 4), mult: 4 },
-        ]
-      }
-      if (isChicken) {
-        return [
-          { id: 'full-portion', label: 'حبة دجاج', price: basePrice, mult: 1 },
-          { id: 'half-portion', label: 'نصف دجاج', price: Math.round(basePrice * 0.5), mult: 0.5 },
-        ]
-      }
-      return [{ id: 'std', label: 'طلب', price: basePrice, mult: 1 }]
+      return [{ id: 'std', label: 'طلب', price: basePrice, mult: 1, maxQty: 50 }]
     }
 
     return []
   }, [itemOptions, item?.sizes, basePrice, isChicken, isMeatDish, isGrillOnly])
 
   const quickPortions = useMemo(() => {
-    if (sizeRows.length > 0 && !isChicken) {
+    if (isChicken) {
+      return CHICKEN_QUICK_PORTIONS
+    }
+    if (sizeRows.length > 0) {
       return sizeRows.map((r) => ({
         id: r.id,
         label: compactMeatQuickLabel(r.label),
         mult: r.mult,
       }))
-    }
-    if (isChicken) {
-      return CHICKEN_QUICK_PORTIONS
     }
     return []
   }, [sizeRows, isChicken])
@@ -739,7 +746,9 @@ export default function ItemSheet({ item, image, onClose }) {
   useEffect(() => {
     if (!item) return
     const initialSizes = {}
-    if (sizeRows.length > 0) {
+    if (isChicken) {
+      initialSizes['chicken-1'] = 1
+    } else if (sizeRows.length > 0) {
       initialSizes[sizeRows[0].id] = 1
     }
     setSizeCounts(initialSizes)
@@ -762,8 +771,8 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (!item) return null
 
-  const setMapCount = (setter, id, nextVal) => {
-    const clean = Math.max(0, Math.min(99, toNumber(nextVal, 0)))
+  const setMapCount = (setter, id, nextVal, maxLimit = 99) => {
+    const clean = Math.max(0, Math.min(maxLimit, toNumber(nextVal, 0)))
     setter((prev) => {
       const copy = { ...prev }
       if (clean <= 0) delete copy[id]
@@ -791,38 +800,17 @@ export default function ItemSheet({ item, image, onClose }) {
     setActiveQuickId(qp.id)
     if (sizeRows.length === 0) return
 
-    if (!isChicken) {
-      const matched = sizeRows.find((r) => r.id === qp.id) || sizeRows[0]
-      setSizeCounts(matched ? { [matched.id]: 1 } : {})
+    if (isChicken) {
+      const targetRow =
+        sizeRows.find((r) => r.id === `chicken-${qp.id}`) ||
+        sizeRows.find((r) => toNumber(r.mult, 0) === toNumber(qp.mult, 0)) ||
+        sizeRows[0]
+      setSizeCounts(targetRow ? { [targetRow.id]: 1 } : {})
       return
     }
 
-    const fullRow = sizeRows.find((r) => toNumber(r.mult, 1) >= 1) || sizeRows[0]
-    const halfRow =
-      sizeRows.find((r) => toNumber(r.mult, 0) > 0 && toNumber(r.mult, 0) < 1) ||
-      sizeRows.find((r) => isHalfLabel(r.label)) ||
-      null
-
-    const next = {}
-    if (qp.id === '0.5') {
-      if (halfRow) next[halfRow.id] = 1
-      else next[fullRow.id] = 1
-    } else if (qp.id === '1') {
-      next[fullRow.id] = 1
-    } else if (qp.id === '1.5' && halfRow) {
-      next[fullRow.id] = 1
-      next[halfRow.id] = 1
-    } else if (qp.id === '2') {
-      next[fullRow.id] = 2
-    } else if (qp.id === '2.5' && halfRow) {
-      next[fullRow.id] = 2
-      next[halfRow.id] = 1
-    } else if (qp.id === '3') {
-      next[fullRow.id] = 3
-    } else {
-      next[fullRow.id] = Math.max(1, Math.round(qp.mult))
-    }
-    setSizeCounts(next)
+    const matched = sizeRows.find((r) => r.id === qp.id) || sizeRows[0]
+    setSizeCounts(matched ? { [matched.id]: 1 } : {})
   }
 
   const sizesSubtotal = useMemo(() => {
@@ -833,9 +821,16 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [sizeRows, sizeCounts])
 
   const totalPortionsCount = useMemo(() => {
+    if (isChicken) {
+      const totalChickens = sizeRows.reduce((acc, row) => {
+        const c = toNumber(sizeCounts[row.id], 0)
+        return acc + toNumber(row.mult, 1) * c
+      }, 0)
+      return totalChickens > 0 ? totalChickens : 1
+    }
     const sum = Object.values(sizeCounts).reduce((acc, v) => acc + toNumber(v, 0), 0)
     return sum > 0 ? sum : 1
-  }, [sizeCounts])
+  }, [sizeRows, sizeCounts, isChicken])
 
   const riceSubtotal = useMemo(() => {
     return riceOptions.reduce((sum, r) => {
@@ -1006,7 +1001,7 @@ export default function ItemSheet({ item, image, onClose }) {
               <SectionCard
                 icon={UtensilsCrossed}
                 title="الحجم والكمية"
-                hint={isChicken ? 'يمكن دمج حبة + نصف' : 'اختر الحجم والكمية'}
+                hint={isChicken ? 'من نصف حبة إلى 3 حبات' : 'اختر الحجم والكمية'}
               >
                 {quickPortions.length > 1 && (
                   <div className="grid grid-cols-3 gap-1.5 mb-3">
@@ -1034,6 +1029,7 @@ export default function ItemSheet({ item, image, onClose }) {
                   {sizeRows.map((row) => {
                     const count = toNumber(sizeCounts[row.id], 0)
                     const active = count > 0
+                    const rowMax = toNumber(row.maxQty, 50)
                     return (
                       <div
                         key={row.id}
@@ -1055,10 +1051,10 @@ export default function ItemSheet({ item, image, onClose }) {
                         <QuantityStepper
                           value={count}
                           min={0}
-                          max={50}
+                          max={rowMax}
                           onChange={(val) => {
                             setActiveQuickId('')
-                            setMapCount(setSizeCounts, row.id, val)
+                            setMapCount(setSizeCounts, row.id, val, rowMax)
                           }}
                         />
                       </div>
@@ -1277,4 +1273,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-        }
+    }
