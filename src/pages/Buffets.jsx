@@ -17,6 +17,7 @@ import {
   Tag,
   ListChecks,
   Receipt,
+  TrendingDown,
 } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useSettings } from '../hooks/useSite'
@@ -122,11 +123,14 @@ export default function Buffets() {
   const isPromoActive = buffetCfg.marketPromoEnabled
   const promoBadgeText = buffetCfg.marketPromoLabel || 'عرض حصري وتنافسي'
 
-  const activePackage = useMemo(
-    () =>
-      buffetCfg.tiers.find((p) => p.guests === selectedGuests) || buffetCfg.tiers[2],
-    [buffetCfg.tiers, selectedGuests]
-  )
+  const activeIndex = useMemo(() => {
+    const idx = buffetCfg.tiers.findIndex((p) => p.guests === selectedGuests)
+    return idx >= 0 ? idx : 2
+  }, [buffetCfg.tiers, selectedGuests])
+
+  const activePackage = buffetCfg.tiers[activeIndex]
+  const nextPackage =
+    activeIndex < buffetCfg.tiers.length - 1 ? buffetCfg.tiers[activeIndex + 1] : null
 
   const highlights = useMemo(
     () => buildPackageHighlights(activePackage.guests, buffetCfg),
@@ -142,6 +146,14 @@ export default function Buffets() {
   const regularTotal = activePackage.guests * regularUnitPrice
   const savedAmount = Math.max(0, regularTotal - estimatedTotal)
   const activeModeLabel = hasDiscount ? promoBadgeText : 'التسعير الأساسي'
+
+  const nextUnitPrice = nextPackage
+    ? isPromoActive && nextPackage.marketOfferPerGuest < nextPackage.regularPerGuest
+      ? nextPackage.marketOfferPerGuest
+      : nextPackage.regularPerGuest
+    : null
+  const perGuestDropToNext =
+    nextUnitPrice !== null && nextUnitPrice < unitPrice ? unitPrice - nextUnitPrice : 0
 
   const summaryText = useMemo(() => {
     const lines = [
@@ -407,6 +419,27 @@ export default function Buffets() {
               )
             })}
           </div>
+
+          {/* حركة ذكية تشجّع العميل يرفع الباقة لو في نزول ملحوظ في سعر الفرد للباقة الأعلى */}
+          {nextPackage && perGuestDropToNext > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-2 text-[11.5px]">
+              <span className="inline-flex items-center gap-1.5 font-bold text-cyan-200">
+                <TrendingDown size={15} className="text-cyan-300 shrink-0" />
+                <span>
+                  في باقة <strong>{nextPackage.label}</strong> ينزل سعر الفرد{' '}
+                  <strong className="text-emerald-300">{perGuestDropToNext} ر.س</strong> ليصبح{' '}
+                  <strong className="text-amber-300">{money(nextUnitPrice)}</strong> / فرد
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedGuests(nextPackage.guests)}
+                className="rounded-lg border border-cyan-300/45 bg-cyan-400/15 px-2.5 py-1 text-[11px] font-black text-cyan-200 hover:bg-cyan-400/25 active:scale-95"
+              >
+                جرّب {nextPackage.label}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="rounded-2xl border border-primary/20 bg-[#141310] p-4">
@@ -620,4 +653,4 @@ export default function Buffets() {
       </section>
     </div>
   )
-      }
+        }
