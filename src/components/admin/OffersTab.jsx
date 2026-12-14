@@ -1,3 +1,4 @@
+// OffersTab.jsx
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Pencil, Trash2, X, Loader2, Check, Tag, Sparkles } from 'lucide-react'
@@ -24,6 +25,7 @@ function readLocalList(key) {
 function writeLocalList(key, list) {
   try {
     localStorage.setItem(key, JSON.stringify(list))
+    window.dispatchEvent(new Event('storage'))
   } catch {
     // تجاهل أخطاء التخزين المحلي
   }
@@ -51,7 +53,7 @@ const BANNER_TYPES = [
 ]
 
 export default function OffersTab() {
-  const { allBanners, banners: activeBanners } = useBanners()
+  const { allBanners, banners: activeBanners, refetch: refetchBanners } = useBanners()
   const { coupons: baseCoupons } = useCoupons()
 
   const [localBanners, setLocalBanners] = useState(() => readLocalList(LOCAL_BANNERS_KEY))
@@ -134,11 +136,17 @@ export default function OffersTab() {
     setSaving(true)
     try {
       if (kind === 'banner') {
+        const isEdit = Boolean(draft.id)
         const bannerId = draft.id || `banner_${Date.now().toString(36)}`
         const cleanImg = String(draft.image || '').trim()
         if (cleanImg.startsWith('blob:')) {
           throw new Error('الرابط مؤقت (blob:) — انتظر اكتمال رفع الصورة أو استخدم رابطاً دائماً')
         }
+
+        const maxSort = banners.reduce((max, b) => Math.max(max, Number(b?.sort) || 0), 0)
+        const resolvedSort = isEdit
+          ? (Number(draft.sort) || 1)
+          : (Number(draft.sort) > 0 ? Number(draft.sort) : maxSort + 1)
 
         const payload = {
           id: bannerId,
@@ -148,25 +156,43 @@ export default function OffersTab() {
           type: draft.type || 'buffet',
           image: cleanImg,
           overlay: Number(draft.overlay ?? 42),
-          sort: Number(draft.sort) || 0,
+          sort: resolvedSort,
           active: draft.active !== false,
         }
         if (!payload.title) throw new Error('اكتب عنوان الشريحة')
 
-        const exists = localBanners.some((x) => String(x.id) === String(bannerId))
-        const updated = exists
-          ? localBanners.map((x) => (String(x.id) === String(bannerId) ? { ...x, ...payload } : x))
-          : [...localBanners, payload]
-        writeLocalList(LOCAL_BANNERS_KEY, updated)
-        setLocalBanners(updated)
+        // الحفاظ على جميع البنرات السابقة دون استبدال أو حذف
+        const mergedLocalMap = new Map()
+        for (const existingBanner of banners) {
+          if (existingBanner?.id != null) {
+            mergedLocalMap.set(String(existingBanner.id), existingBanner)
+          }
+        }
+        for (const loc of localBanners) {
+          if (loc?.id != null) {
+            const prev = mergedLocalMap.get(String(loc.id))
+            mergedLocalMap.set(String(loc.id), prev ? { ...prev, ...loc } : loc)
+          }
+        }
+        mergedLocalMap.set(String(bannerId), {
+          ...(mergedLocalMap.get(String(bannerId)) || {}),
+          ...payload,
+        })
+
+        const updatedLocalList = Array.from(mergedLocalMap.values()).sort(
+          (a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0)
+        )
+        writeLocalList(LOCAL_BANNERS_KEY, updatedLocalList)
+        setLocalBanners(updatedLocalList)
 
         const nextDeleted = deletedBannerIds.filter((x) => String(x) !== String(bannerId))
         writeLocalList(DELETED_BANNERS_KEY, nextDeleted)
         setDeletedBannerIds(nextDeleted)
 
         try {
-          if (draft.id) await db.updateShared('banners', draft.id, payload)
+          if (isEdit) await db.updateShared('banners', draft.id, payload)
           else await db.insertShared('banners', payload, bannerId, { visibleTo: 'public' })
+          await refetchBanners?.()
         } catch (dbErr) {
           throw new Error(`تم الحفظ على جهازك فقط، لكن تعذر التحديث للعملاء: ${dbErr?.message || 'تحقق من الاتصال أو الصلاحيات'}`)
         }
@@ -233,6 +259,7 @@ export default function OffersTab() {
 
     try {
       await db.deleteShared(coll, row.id)
+      if (coll === 'banners') await refetchBanners?.()
       flash('تم الحذف من التطبيق للعملاء')
     } catch (dbErr) {
       setErr(`تم الحذف من جهازك فقط، لكن تعذر الحذف من السيرفر: ${dbErr?.message || 'تحقق من الصلاحيات'}`)
@@ -249,10 +276,15 @@ export default function OffersTab() {
       {/* الشرائح */}
       <div className="panel p-3">
         <div className="flex items-center justify-between mb-2">
-          <div className="text-[12.5px] font-bold text-white/70 flex items-center gap-1.5"><Sparkles size={14} className="text-primary" /> شرائح البوفيهات والسفر الملكية</div>
+          <div className="text-[12.5px] font-bold text-white/70 flex items-center gap-1.5"><Sparkles size={14} className="text-primary" /> شرائح البوفيهات والسفر الملكية ({banners.length})</div>
           <button
             type="button"
-            onClick={() => { setKind('banner'); setErr(''); setDraft({ title: '', subtitle: '', cta: 'احجز الآن', type: 'buffet', image: '', overlay: 42, sort: banners.length + 1, active: true }) }}
+            onClick={() => {
+              const maxSort = banners.reduce((max, b) => Math.max(max, Number(b?.sort) || 0), 0)
+              setKind('banner')
+              setErr('')
+              setDraft({ title: '', subtitle: '', cta: 'احجز الآن', type: 'buffet', image: '', overlay: 42, sort: maxSort + 1, active: true })
+            }}
             className="btn-gold px-2.5 py-1 text-[11px] flex items-center gap-1"
           >
             <Plus size={12} /> جديد
@@ -401,4 +433,4 @@ export default function OffersTab() {
       )}
     </div>
   )
-      }
+                                            }
