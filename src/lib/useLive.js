@@ -1,3 +1,4 @@
+// useLive.js
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react'
 import { db } from './db'
 import { LIST_DEFAULT_LIMIT } from './_list-limit'
@@ -7,10 +8,10 @@ import { dropCachedReads } from './_live-refresh'
 import { earliestLinkExpiry, LINK_RENEW_MARGIN_MS } from './_private-files'
 import { includeOf, linkedCollections, linkedIds, linkedChangeMatters } from './_include'
 
-const DEBOUNCE_MS = 350
-const MAX_WAIT_MS = 2200
-const MIN_READ_GAP_MS = 2000
-const RECOVERY_MIN_GAP_MS = 6000
+const DEBOUNCE_MS = 120
+const MAX_WAIT_MS = 1200
+const MIN_READ_GAP_MS = 250
+const RECOVERY_MIN_GAP_MS = 3000
 const CACHE_PREFIX = 'fakhama_live_cache_v1:'
 
 function normalizeRows(rows) {
@@ -109,9 +110,13 @@ function createLiveHook(selectFn, subscribeFn, shared) {
       }
 
       const run = async (fresh = false) => {
-        lastRunAt = Date.now()
+        const now = Date.now()
+        if (!fresh && lastRunAt > 0 && now - lastRunAt < MIN_READ_GAP_MS) {
+          return
+        }
+        lastRunAt = now
         const p = paramsRef.current
-        if (fresh) dropCachedReads(p.collection, lastNoticeAt)
+        if (fresh) dropCachedReads(p.collection, lastNoticeAt || now)
         try {
           const rawRows = await selectFn(
             p.collection,
@@ -136,7 +141,7 @@ function createLiveHook(selectFn, subscribeFn, shared) {
       }
       runRef.current = run
 
-      run(false)
+      run(true)
 
       let timer = null
       let firstPendingAt = 0
