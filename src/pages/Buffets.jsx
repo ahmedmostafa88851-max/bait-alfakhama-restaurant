@@ -613,6 +613,7 @@ export default function Buffets() {
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
               />
+
               {eventDate ? (
                 dateStatus.isPeak ? (
                   <div className="mt-2.5 rounded-2xl border-2 border-amber-400/75 bg-gradient-to-br from-amber-500/20 via-orange-500/15 to-rose-500/10 p-3.5 shadow-[0_12px_30px_-12px_rgba(251,191,36,0.45)]">
@@ -637,13 +638,19 @@ export default function Buffets() {
                   </div>
                 )
               ) : (
-                <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11.5px] text-white/60">
-                  بعض أيام الشهر ونهايات الأسبوع تكون ذروة وحجوزات نشطة؛ راجع الإدارة للتأكيد.
+                <div className="mt-2 space-y-1.5">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11.5px] text-white/65">
+                    بعض أيام الشهر ونهايات الأسبوع تكون ذروة وحجوزات نشطة؛ راجع الإدارة للتأكيد.
+                  </div>
+                  <div className="flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-bold text-cyan-200">
+                    <ClockAlert size={14} className="text-cyan-300 shrink-0" />
+                    <span>للمناسبات خلال أيام قليلة: راجع المطبخ سريعاً لتأكيد الجاهزية والأصناف.</span>
+                  </div>
                 </div>
               )}
 
               {eventDate && dateStatus.isUrgentSoon && (
-                <div className="mt-2 flex items-start gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/12 px-3 py-2 text-[11px] font-bold text-cyan-200">
+                <div className="mt-2 flex items-start gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/15 px-3 py-2 text-[11.5px] font-extrabold text-cyan-200">
                   <ClockAlert size={15} className="text-cyan-300 shrink-0 mt-0.5" />
                   <span>
                     موعد قريب خلال أيام قليلة: يُفضّل التواصل السريع مع المطبخ لتأكيد توفر الأصناف والجاهزية.
