@@ -9,6 +9,7 @@ import { money, BRAND } from './constants'
 import Header from './components/Header'
 import BottomNav from './components/BottomNav'
 import WelcomeIntroModal from './components/WelcomeIntroModal'
+import CashierOrdersView from './components/CashierOrdersView'
 import HomePage from './pages/Home'
 
 const OffersPage = lazy(() => import('./pages/Offers'))
@@ -221,14 +222,19 @@ function SecretAdminTrigger() {
 function Shell() {
   const scrollRef = useRef(null)
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { settings } = useSettings()
   const isOwner = useIsAppOwner()
+
+  const isCashierScreen = pathname.toLowerCase() === '/cashier'
 
   useEffect(() => {
     document.documentElement.lang = 'ar'
     document.documentElement.dir = 'rtl'
-    document.title = settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
-  }, [settings?.restaurantName])
+    document.title = isCashierScreen
+      ? `شاشة الكاشير — ${settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'}`
+      : settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
+  }, [settings?.restaurantName, isCashierScreen])
 
   const handleStartMenu = () => {
     navigate('/')
@@ -243,6 +249,14 @@ function Shell() {
       'السلام عليكم، أرغب بالاستفسار عن بناء وتطوير منصة طلبات وتسويق رقمي لمشروعي بعد مشاهدة تطبيق بيت الفخامة.'
     )
     window.open(`https://wa.me/${WHATSAPP_MARKETING_PHONE}?text=${text}`, '_blank', 'noopener,noreferrer')
+  }
+
+  if (isCashierScreen) {
+    return (
+      <div id="app-shell" className="min-h-dvh bg-[#08080a] text-[#f3ecdd]">
+        <CashierOrdersView />
+      </div>
+    )
   }
 
   return (
@@ -275,6 +289,7 @@ function Shell() {
               <Route path="/orders" element={<MyOrdersPage />} />
               <Route path="/booking" element={<BookingPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/cashier" element={<CashierOrdersView />} />
               <Route path="*" element={<HomePage />} />
             </Routes>
           </Suspense>
