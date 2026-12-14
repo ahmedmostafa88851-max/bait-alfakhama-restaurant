@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
 import {
-  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, Clock,
+  Bike, Store, MapPin, Navigation, Loader2, Wallet, CreditCard, Check, UserCheck, X, Clock, ToggleLeft, ToggleRight,
 } from 'lucide-react'
 import { db } from '../lib/db'
 import { auth } from '../lib/auth'
@@ -16,11 +16,61 @@ import { useSettings } from '../hooks/useSite'
 
 const LOCAL_ORDERS_KEY = 'fakhama_local_orders_v1'
 const CUSTOMER_PROFILE_KEY = 'fakhama_customer_profile_v1'
+const DELIVERY_FEE_TOGGLE_KEY = 'fakhama_delivery_fee_enabled_v1'
 const DELIVERY_SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const DELIVERY_SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 
 const DEFAULT_OPEN_MINUTES = 11 * 60 // 660 دقيقة (11:00)
 const DEFAULT_CLOSE_MINUTES = 1 * 60 // 60 دقيقة (01:00 اليوم التالي)
+
+// عدّل أسماء الأحياء هنا وقت ما تجهز القوائم (0 = مجاني، 5 = متوسط، 10 = بعيد)
+const FREE_DELIVERY_DISTRICTS = []
+const MEDIUM_DELIVERY_DISTRICTS = []
+const FAR_DELIVERY_DISTRICTS = []
+const DEFAULT_OUT_OF_LIST_FEE = 10
+
+const DISTRICT_FEE_MAP = new Map([
+  ...FREE_DELIVERY_DISTRICTS.map((d) => [String(d || '').trim().toLowerCase(), 0]),
+  ...MEDIUM_DELIVERY_DISTRICTS.map((d) => [String(d || '').trim().toLowerCase(), 5]),
+  ...FAR_DELIVERY_DISTRICTS.map((d) => [String(d || '').trim().toLowerCase(), 10]),
+])
+
+const KNOWN_DISTRICTS = [
+  ...FREE_DELIVERY_DISTRICTS,
+  ...MEDIUM_DELIVERY_DISTRICTS,
+  ...FAR_DELIVERY_DISTRICTS,
+]
+  .map((d) => String(d || '').trim())
+  .filter(Boolean)
+
+function getDistrictDeliveryFee(districtName) {
+  const clean = String(districtName || '').trim().toLowerCase()
+  if (!clean) return DEFAULT_OUT_OF_LIST_FEE
+  if (DISTRICT_FEE_MAP.has(clean)) {
+    return DISTRICT_FEE_MAP.get(clean)
+  }
+  return DEFAULT_OUT_OF_LIST_FEE
+}
+
+function readFeeEnabledDefault() {
+  try {
+    const saved = localStorage.getItem(DELIVERY_FEE_TOGGLE_KEY)
+    if (saved === '1') return true
+    if (saved === '0') return false
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+  // افتراضياً مقفول (توصيل مجاني) حتى يتم فتحه أو ضبط الأحياء
+  return false
+}
+
+function writeFeeEnabled(enabled) {
+  try {
+    localStorage.setItem(DELIVERY_FEE_TOGGLE_KEY, enabled ? '1' : '0')
+  } catch {
+    // تجاهل أخطاء التخزين المحلي
+  }
+}
 
 function parseTimeToMinutes(timeStr, fallbackMinutes) {
   if (typeof timeStr !== 'string') return fallbackMinutes
@@ -258,6 +308,7 @@ export default function Checkout() {
   const [gpsErr, setGpsErr] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
+  const [feeEnabled, setFeeEnabled] = useState(() => readFeeEnabledDefault())
 
   useEffect(() => {
     const unsub = auth.onAuthChange((u) => {
@@ -289,7 +340,12 @@ export default function Checkout() {
     }
   }, [user?.id])
 
-  const deliveryFee = orderType === 'delivery' ? Math.max(0, Number(settings?.deliveryFee) || 0) : 0
+  const districtFee = useMemo(() => {
+    if (!feeEnabled) return 0
+    return getDistrictDeliveryFee(district)
+  }, [feeEnabled, district])
+
+  const deliveryFee = orderType === 'delivery' ? districtFee : 0
   const grandTotal = Math.max(0, (Number(total) || 0) + deliveryFee)
 
   const hasAddressProgress = Boolean(district.trim() || street.trim() || location)
@@ -306,6 +362,14 @@ export default function Checkout() {
         <Link to="/" className="btn-gold inline-flex px-5 py-3 mt-5 text-[14px]">تصفح المنيو</Link>
       </div>
     )
+  }
+
+  const toggleDeliveryFee = () => {
+    setFeeEnabled((prev) => {
+      const next = !prev
+      writeFeeEnabled(next)
+      return next
+    })
   }
 
   const grabLocation = async () => {
@@ -411,7 +475,7 @@ export default function Checkout() {
     const cleanPhone = normalizePhone(phone)
     if (!name.trim()) return setError('الرجاء كتابة الاسم')
     if (!/^05\d{8}$/.test(cleanPhone)) return setError('رقم الجوال غير صحيح — اكتبه بصيغة 05xxxxxxxx')
-    if (orderType === 'delivery' && !district.trim()) return setError('الرجاء كتابة الحي')
+    if (orderType === 'delivery' && !district.trim()) return setError('الرجاء كتابة الحي أو اختياره')
     if (orderType === 'delivery' && !street.trim()) return setError('الرجاء كتابة الشارع أو رقم المبنى')
 
     setSending(true)
@@ -584,6 +648,30 @@ export default function Checkout() {
         </button>
       </div>
 
+      {/* زرار فتح / قفل رسوم التوصيل */}
+      {orderType === 'delivery' && (
+        <div className="panel p-3 mt-3 flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[12px] font-bold text-white/75">حالة رسوم التوصيل</div>
+            <div className="text-[11px] text-white/45">
+              {feeEnabled ? 'مفعّلة (تُحسب حسب الحي)' : 'مقفولة حالياً — التوصيل مجاني'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={toggleDeliveryFee}
+            className={`rounded-xl border px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1.5 transition ${
+              feeEnabled
+                ? 'border-primary/60 bg-primary/15 text-primary'
+                : 'border-emerald-400/40 bg-emerald-500/12 text-emerald-300'
+            }`}
+          >
+            {feeEnabled ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+            {feeEnabled ? 'مفتوحة (إيقاف)' : 'مقفولة / مجاني (فتح)'}
+          </button>
+        </div>
+      )}
+
       {/* بيانات العميل */}
       <div className="panel p-3.5 mt-3 space-y-2.5">
         <div className="text-[12px] font-bold text-white/55">بيانات العميل</div>
@@ -592,7 +680,27 @@ export default function Checkout() {
 
         {orderType === 'delivery' && (
           <>
-            <input className="field" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="الحي" />
+            <div className="space-y-1">
+              <input
+                list="tabuk-districts-list"
+                className="field"
+                value={district}
+                onChange={(e) => setDistrict(e.target.value)}
+                placeholder="الحي (اختر من القائمة أو اكتب اسم الحي)"
+              />
+              <datalist id="tabuk-districts-list">
+                {KNOWN_DISTRICTS.map((d) => (
+                  <option key={d} value={d} />
+                ))}
+              </datalist>
+              {feeEnabled && district.trim() && (
+                <div className="text-[11px] text-primary/90 px-1">
+                  {districtFee === 0
+                    ? 'توصيل مجاني لهذا الحي (0 ر.س)'
+                    : `رسوم التوصيل لهذا الحي: ${money(districtFee)}`}
+                </div>
+              )}
+            </div>
             <input className="field" value={street} onChange={(e) => setStreet(e.target.value)} placeholder="الشارع / رقم المبنى / علامة مميزة" />
 
             <div className="flex items-center gap-2">
@@ -674,7 +782,12 @@ export default function Checkout() {
       <div className="panel p-3.5 mt-3 space-y-1.5 text-[13px]">
         <div className="flex justify-between text-white/60"><span>المجموع الفرعي</span><span>{money(subtotal)}</span></div>
         {discount > 0 && <div className="flex justify-between text-emerald-300"><span>الخصم {coupon?.code ? `(${coupon.code})` : ''}</span><span>-{money(discount)}</span></div>}
-        {orderType === 'delivery' && <div className="flex justify-between text-white/60"><span>رسوم التوصيل</span><span>{money(deliveryFee)}</span></div>}
+        {orderType === 'delivery' && (
+          <div className="flex justify-between text-white/60">
+            <span>رسوم التوصيل{feeEnabled && district.trim() ? ` (${district.trim()})` : ''}</span>
+            <span>{money(deliveryFee)}</span>
+          </div>
+        )}
         <div className="h-px bg-white/10 my-1" />
         <div className="flex justify-between items-center">
           <span className="font-bold">الإجمالي</span>
@@ -707,4 +820,4 @@ export default function Checkout() {
       </p>
     </div>
   )
-                                       }
+}
