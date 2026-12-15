@@ -215,7 +215,18 @@ function compactMeatQuickLabel(label = '') {
   return txt.length > 14 ? `${txt.slice(0, 13)}…` : txt
 }
 
+function isSamosaOrAppetizerItem(item) {
+  if (!item) return false
+  const cat = String(item?.category || '').toLowerCase()
+  if (/appetizer|appetizers|starter|starters|samosa|مقبلات|سمبوسة|سمبوسه/i.test(cat)) {
+    return true
+  }
+  const nameOrTitle = `${item?.name || ''} ${item?.title || ''}`
+  return /سمبوسة|سمبوسه|مقبلات/i.test(nameOrTitle)
+}
+
 function isGrillOnlyItem(item) {
+  if (isSamosaOrAppetizerItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/grill|grills|bbq|مشاوي|مشويات|كباب/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
@@ -223,6 +234,7 @@ function isGrillOnlyItem(item) {
 }
 
 function isEdamOrSideItem(item) {
+  if (isSamosaOrAppetizerItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/edam|edams|side|sides|appetizer|appetizers|starter|starters|salad|salads|soup|soups|dessert|desserts|drink|drinks|إيدام|ايدام|إيدامات|ايدامات|مقبلات|سلطات|شوربة|حلى|مشروبات/i.test(cat)) {
     return true
@@ -236,7 +248,7 @@ function isNonMainCourseItem(item) {
 }
 
 function isMeatDishItem(item) {
-  if (isNonMainCourseItem(item)) return false
+  if (isSamosaOrAppetizerItem(item) || isNonMainCourseItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/meat|لحم|لحوم|ذبايح|ذبائح/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
@@ -244,14 +256,15 @@ function isMeatDishItem(item) {
 }
 
 function isChickenItem(item) {
-  if (!item) return false
+  if (!item || isSamosaOrAppetizerItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه/i.test(cat)) return true
+  if (item?.isChicken === true) return true
   const text = `${item?.name || ''} ${item?.desc || ''} ${item?.title || ''}`
   if (/لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|أوصال|اوصال|كباب|مشويات|مشوي/i.test(text) && !/دجاج|فروج/i.test(text)) {
     return false
   }
-  return /دجاج|فروج|حبة دجاج|نصف دجاج|شواية|شوايه/i.test(text)
+  return /حبة دجاج|نصف دجاج|شواية|شوايه/i.test(text)
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
@@ -495,11 +508,12 @@ export default function ItemSheet({ item, image, onClose }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  const isSamosa = useMemo(() => isSamosaOrAppetizerItem(item), [item])
   const isChicken = useMemo(() => isChickenItem(item), [item])
   const isMeatDish = useMemo(() => isMeatDishItem(item), [item])
   const isGrillOnly = useMemo(() => isGrillOnlyItem(item), [item])
   const isEdamOrSide = useMemo(() => isEdamOrSideItem(item), [item])
-  const supportsRice = !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
+  const supportsRice = !isSamosa && !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
 
   const managedSideExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
@@ -588,9 +602,12 @@ export default function ItemSheet({ item, image, onClose }) {
     const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
     if (optionSizes.length > 0) {
       return optionSizes
-        .filter((o) => !/دجاج|فروج/i.test(o.label))
+        .filter((o) => isSamosa || !/دجاج|فروج/i.test(o.label))
         .map((o, idx) => {
-          const label = o.label.trim()
+          const rawLabel = o.label.trim()
+          const label = isSamosa
+            ? rawLabel.replace(/\s*دجاج\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
+            : rawLabel
           const price = toNumber(o.price, 0)
           const mult = isHalfLabel(label) ? 0.5 : 1
           return {
@@ -606,9 +623,12 @@ export default function ItemSheet({ item, image, onClose }) {
 
     if (Array.isArray(item?.sizes) && item.sizes.length) {
       return item.sizes
-        .filter((sz) => !/دجاج|فروج/i.test(sz?.label || sz?.name || ''))
+        .filter((sz) => isSamosa || !/دجاج|فروج/i.test(sz?.label || sz?.name || ''))
         .map((sz, idx) => {
-          const label = sz?.label || sz?.name || 'حجم'
+          const rawLabel = sz?.label || sz?.name || 'حجم'
+          const label = isSamosa
+            ? String(rawLabel).replace(/\s*دجاج\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
+            : rawLabel
           const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
           const mult = toNumber(sz?.mult, isHalfLabel(label) ? 0.5 : 1)
           const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
@@ -634,11 +654,14 @@ export default function ItemSheet({ item, image, onClose }) {
     }
 
     return []
-  }, [itemOptions, item?.sizes, basePrice, isChicken, isMeatDish, isGrillOnly])
+  }, [itemOptions, item?.sizes, basePrice, isChicken, isMeatDish, isGrillOnly, isSamosa])
 
   const quickPortions = useMemo(() => {
     if (isChicken) {
       return CHICKEN_QUICK_PORTIONS
+    }
+    if (isSamosa) {
+      return []
     }
     if (sizeRows.length > 0) {
       return sizeRows.map((r) => ({
@@ -648,7 +671,7 @@ export default function ItemSheet({ item, image, onClose }) {
       }))
     }
     return []
-  }, [sizeRows, isChicken])
+  }, [sizeRows, isChicken, isSamosa])
 
   const riceOptions = useMemo(() => {
     if (!supportsRice) return []
@@ -1275,4 +1298,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-          }
+    }
