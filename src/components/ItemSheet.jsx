@@ -331,21 +331,12 @@ function resolveItemPrice(item) {
 }
 
 const CHICKEN_TILE_PORTIONS = [
-  { id: 'chicken-0.5', label: 'نصف حبة', mult: 0.5 },
-  { id: 'chicken-1', label: 'حبة', mult: 1 },
-  { id: 'chicken-1.5', label: 'حبة ونصف', mult: 1.5 },
-  { id: 'chicken-2', label: 'حبتين', mult: 2 },
-  { id: 'chicken-2.5', label: 'حبتين ونص', mult: 2.5 },
-  { id: 'chicken-3', label: '3 حبات', mult: 3 },
-]
-
-const CHICKEN_RICE_TILES = [
-  { id: 'chicken-plain', label: 'سادة', price: 0, isPlain: true },
-  { id: 'rice-peshawar', label: 'رز بشاور', price: 7 },
-  { id: 'rice-mandi', label: 'رز مندي', price: 7 },
-  { id: 'rice-asiri', label: 'رز عسيري', price: 7 },
-  { id: 'rice-mathlootha-peshawar', label: 'رز مثلوثة بشاور', price: 9 },
-  { id: 'rice-mathlootha-mandi', label: 'رز مثلوثة مندي', price: 9 },
+  { id: 'chicken-0.5', label: 'نصف حبة سادة', mult: 0.5 },
+  { id: 'chicken-1', label: 'حبة سادة', mult: 1 },
+  { id: 'chicken-1.5', label: 'حبة ونصف سادة', mult: 1.5 },
+  { id: 'chicken-2', label: 'حبتين سادة', mult: 2 },
+  { id: 'chicken-2.5', label: 'حبتين ونص سادة', mult: 2.5 },
+  { id: 'chicken-3', label: '3 حبات سادة', mult: 3 },
 ]
 
 const DEFAULT_RICE_OPTIONS = [
@@ -691,34 +682,28 @@ export default function ItemSheet({ item, image, onClose }) {
 
     const optionChoices = itemOptions.filter((o) => o.group === 'choice')
     if (optionChoices.length > 0) {
-      const mapped = optionChoices.map((o, idx) => ({
-        id: o.id || `choice-${idx}`,
-        label: fixRiceLabel(o.label.trim()),
-        price: toNumber(o.price, 0),
-        image: resolveImageUrl(o, o.image, o.imageUrl),
-        isPlain: /سادة|ساده|بدون رز/i.test(o.label),
-      }))
-      if (isChicken && !mapped.some((m) => m.isPlain)) {
-        return [{ id: 'chicken-plain', label: 'سادة', price: 0, isPlain: true }, ...mapped]
-      }
-      return mapped
+      return optionChoices
+        .filter((o) => !/سادة|ساده|بدون رز/i.test(o.label))
+        .map((o, idx) => ({
+          id: o.id || `choice-${idx}`,
+          label: fixRiceLabel(o.label.trim()),
+          price: toNumber(o.price, 0),
+          image: resolveImageUrl(o, o.image, o.imageUrl),
+        }))
     }
 
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
-      const mapped = item.riceOptions.map((r, idx) => ({
-        id: r?.id || r?.label || `rice-${idx}`,
-        label: fixRiceLabel(r?.label || r?.name || 'رز'),
-        price: toNumber(r?.price ?? r?.amount, 0),
-        image: resolveImageUrl(r, r?.image, r?.imageUrl),
-        isPlain: /سادة|ساده|بدون رز/i.test(r?.label || r?.name || ''),
-      }))
-      if (isChicken && !mapped.some((m) => m.isPlain)) {
-        return [{ id: 'chicken-plain', label: 'سادة', price: 0, isPlain: true }, ...mapped]
-      }
-      return mapped
+      return item.riceOptions
+        .filter((r) => !/سادة|ساده|بدون رز/i.test(r?.label || r?.name || ''))
+        .map((r, idx) => ({
+          id: r?.id || r?.label || `rice-${idx}`,
+          label: fixRiceLabel(r?.label || r?.name || 'رز'),
+          price: toNumber(r?.price ?? r?.amount, 0),
+          image: resolveImageUrl(r, r?.image, r?.imageUrl),
+        }))
     }
 
-    if (isChicken) return CHICKEN_RICE_TILES
+    if (isChicken) return DEFAULT_RICE_OPTIONS
     if (isMeatDish) {
       return DEFAULT_RICE_OPTIONS.map((r) => ({ ...r, price: 0 }))
     }
@@ -801,8 +786,8 @@ export default function ItemSheet({ item, image, onClose }) {
       initialSizes[sizeRows[0].id] = 1
     }
     setSizeCounts(initialSizes)
-    setRiceCounts(isChicken ? { 'chicken-plain': 1 } : {})
-    setLastRiceId(isChicken ? 'chicken-plain' : '')
+    setRiceCounts({})
+    setLastRiceId('')
     setExtraCounts({})
     setOrderQty(1)
     setNotes('')
@@ -1056,7 +1041,7 @@ export default function ItemSheet({ item, image, onClose }) {
                 title="الحجم والكمية"
                 hint={
                   isChicken
-                    ? 'اختيار حجم واحد مع تغيير اللون والعدد'
+                    ? 'دجاج سادة – اختر رزاً بالأسفل حسب رغبتك'
                     : useGridSizesForAll
                       ? 'أحجام مستقلة بالأسعار والعدد'
                       : 'اختر الحجم والكمية'
@@ -1094,7 +1079,7 @@ export default function ItemSheet({ item, image, onClose }) {
                             )}
 
                             <span
-                              className={`text-[13px] font-extrabold leading-snug ${
+                              className={`text-[12.5px] font-extrabold leading-snug ${
                                 active ? 'text-emerald-100' : 'text-[#f8e6ae]'
                               }`}
                             >
@@ -1147,7 +1132,7 @@ export default function ItemSheet({ item, image, onClose }) {
                     <div className="mt-3 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.07] px-3.5 py-2">
                       <span className="text-[12px] font-bold text-primary">
                         إجمالي الكمية: {totalPortionsCount}{' '}
-                        {totalPortionsCount === 1 ? 'دجاجة' : 'دجاجات'}
+                        {totalPortionsCount === 1 ? 'دجاجة سادة' : 'دجاجات سادة'}
                       </span>
                       <span className="text-[13.5px] font-extrabold text-primary tabular-nums">
                         {money(sizesSubtotal)}
@@ -1293,7 +1278,7 @@ export default function ItemSheet({ item, image, onClose }) {
                 title="الرز"
                 hint={
                   isChicken
-                    ? 'سادة أو أنواع الرز – مربعات بلون مميز'
+                    ? 'اختياري – اختر النوع والكمية حسب رغبتك'
                     : isMeatDish
                       ? 'مشمول مع اللحم – اختياري'
                       : 'اختياري – دمج أنواع وكميات'
@@ -1338,14 +1323,10 @@ export default function ItemSheet({ item, image, onClose }) {
 
                           <span
                             className={`mt-1 text-[11.5px] font-bold tabular-nums ${
-                              active
-                                ? 'text-sky-300'
-                                : rice.price > 0
-                                  ? 'text-sky-300/90'
-                                  : 'text-emerald-300/90'
+                              active ? 'text-sky-300' : 'text-sky-300/90'
                             }`}
                           >
-                            {rice.price > 0 ? `+${money(rice.price)}` : 'مشمول'}
+                            +{money(rice.price)}
                           </span>
 
                           {active && (
