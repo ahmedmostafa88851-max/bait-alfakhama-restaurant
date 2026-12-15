@@ -204,17 +204,6 @@ function isHalfLabel(label = '') {
   return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
 }
 
-function compactMeatQuickLabel(label = '') {
-  const txt = String(label).trim()
-  if (!txt) return 'حجم'
-  if (/ربع/.test(txt)) return 'ربع'
-  if (/نصف|نص/.test(txt)) return 'نص'
-  if (/كامل|تيس|ذبيحة|ذبايح/.test(txt)) return 'تيس كامل'
-  if (/نفر/.test(txt)) return 'نفر'
-  if (/كيلو/.test(txt)) return txt.length > 14 ? 'كيلو' : txt
-  return txt.length > 14 ? `${txt.slice(0, 13)}…` : txt
-}
-
 function isSamosaOrAppetizerItem(item) {
   if (!item) return false
   const cat = String(item?.category || '').toLowerCase()
@@ -225,8 +214,23 @@ function isSamosaOrAppetizerItem(item) {
   return /سمبوسة|سمبوسه|مقبلات/i.test(nameOrTitle)
 }
 
-function isChickenItem(item) {
+function isGrillOnlyItem(item) {
   if (!item || isSamosaOrAppetizerItem(item)) return false
+  const cat = String(item?.category || '').toLowerCase()
+  if (/grill|grills|bbq|مشاوي|مشويات|كباب/.test(cat)) return true
+  const nameAndCat = `${item?.name || ''} ${item?.category || ''}`
+  if (/مشويات|مشوي|مشاوي|كباب|أوصال|اوصال|شيش|ريش|طرب/i.test(nameAndCat)) {
+    return true
+  }
+  const descOnly = String(item?.desc || '')
+  if (/مشويات|كباب|شيش طاووق|أوصال|اوصال/i.test(descOnly) && !/دجاج|فروج/i.test(nameAndCat)) {
+    return true
+  }
+  return false
+}
+
+function isChickenItem(item) {
+  if (!item || isSamosaOrAppetizerItem(item) || isGrillOnlyItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه/i.test(cat)) return true
   if (item?.isChicken === true) return true
@@ -237,41 +241,48 @@ function isChickenItem(item) {
   return false
 }
 
-function isGrillOnlyItem(item) {
-  if (isSamosaOrAppetizerItem(item) || isChickenItem(item)) return false
-  const cat = String(item?.category || '').toLowerCase()
-  if (/grill|grills|bbq|مشاوي|مشويات|كباب/.test(cat)) return true
-  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /مشويات|مشوي|مشاوي|كباب|أوصال|اوصال|شيش|ريش|طرب/i.test(combined)
-}
-
 function isEdamOrSideItem(item) {
-  if (isSamosaOrAppetizerItem(item) || isChickenItem(item)) return false
+  if (isSamosaOrAppetizerItem(item) || isChickenItem(item) || isGrillOnlyItem(item)) {
+    return false
+  }
   const cat = String(item?.category || '').toLowerCase()
-  if (/edam|edams|side|sides|appetizer|appetizers|starter|starters|salad|salads|soup|soups|dessert|desserts|drink|drinks|إيدام|ايدام|إيدامات|ايدامات|مقبلات|سلطات|شوربة|حلى|مشروبات/i.test(cat)) {
+  if (
+    /edam|edams|side|sides|salad|salads|soup|soups|dessert|desserts|drink|drinks|إيدام|ايدام|إيدامات|ايدامات|سلطات|شوربة|حلى|مشروبات/i.test(
+      cat,
+    )
+  ) {
     return true
   }
   const combined = `${item?.name || ''} ${item?.category || ''}`
-  return /إيدام|ايدام|إيدامات|ايدامات|مرق|مقبلات|سلطة|سلطه|شوربة|شوربه|حلى|مشروب|عصير/i.test(combined)
-}
-
-function isNonMainCourseItem(item) {
-  return isGrillOnlyItem(item) || isEdamOrSideItem(item)
+  return /إيدام|ايدام|إيدامات|ايدامات|مرق|سلطة|سلطه|شوربة|شوربه|حلى|مشروب|عصير/i.test(
+    combined,
+  )
 }
 
 function isMeatDishItem(item) {
-  if (isSamosaOrAppetizerItem(item) || isNonMainCourseItem(item) || isChickenItem(item)) return false
+  if (
+    isSamosaOrAppetizerItem(item) ||
+    isChickenItem(item) ||
+    isGrillOnlyItem(item) ||
+    isEdamOrSideItem(item)
+  ) {
+    return false
+  }
   const cat = String(item?.category || '').toLowerCase()
   if (/meat|لحم|لحوم|ذبايح|ذبائح/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
-  return /لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|مندي|مظبي|مضغوط|حنيذ|وليمة|وليمه|بوفيه/i.test(combined)
+  return /لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|مندي|مظبي|مضغوط|حنيذ|وليمة|وليمه|بوفيه/i.test(
+    combined,
+  )
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
   const dishText = canonicalName(`${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`)
   const extraText = canonicalName(extraLabel)
 
-  const wantsMeatPairings = /(لحم|حاشي|نعيمي|هرفي|تيس|ذبيح|مندي|مظبي|مضغوط|حنيذ|وليم|بوفيه)/.test(dishText)
+  const wantsMeatPairings = /(لحم|حاشي|نعيمي|هرفي|تيس|ذبيح|مندي|مظبي|مضغوط|حنيذ|وليم|بوفيه)/.test(
+    dishText,
+  )
   const wantsGrillPairings = /(مشو|كباب|اوصال|شيش|ريش|طرب|دجاج|فحم|شواي)/.test(dishText)
 
   if (wantsMeatPairings) {
@@ -326,6 +337,15 @@ const CHICKEN_TILE_PORTIONS = [
   { id: 'chicken-2', label: 'حبتين', mult: 2 },
   { id: 'chicken-2.5', label: 'حبتين ونص', mult: 2.5 },
   { id: 'chicken-3', label: '3 حبات', mult: 3 },
+]
+
+const CHICKEN_RICE_TILES = [
+  { id: 'chicken-plain', label: 'سادة', price: 0, isPlain: true },
+  { id: 'rice-peshawar', label: 'رز بشاور', price: 7 },
+  { id: 'rice-mandi', label: 'رز مندي', price: 7 },
+  { id: 'rice-asiri', label: 'رز عسيري', price: 7 },
+  { id: 'rice-mathlootha-peshawar', label: 'رز مثلوثة بشاور', price: 9 },
+  { id: 'rice-mathlootha-mandi', label: 'رز مثلوثة مندي', price: 9 },
 ]
 
 const DEFAULT_RICE_OPTIONS = [
@@ -513,7 +533,7 @@ export default function ItemSheet({ item, image, onClose }) {
   const isMeatDish = useMemo(() => isMeatDishItem(item), [item])
   const isGrillOnly = useMemo(() => isGrillOnlyItem(item), [item])
   const isEdamOrSide = useMemo(() => isEdamOrSideItem(item), [item])
-  const supportsRice = !isSamosa && !isEdamOrSide && (isChicken || isMeatDish || isGrillOnly)
+  const supportsRice = !isSamosa && !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
 
   const managedSideExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
@@ -647,6 +667,13 @@ export default function ItemSheet({ item, image, onClose }) {
           { id: 'nafar', label: 'نفر', price: basePrice, mult: 1, maxQty: 50 },
           { id: 'half-kg', label: 'نص كيلو', price: Math.round(basePrice * 2), mult: 2, maxQty: 50 },
           { id: 'one-kg', label: 'كيلو', price: Math.round(basePrice * 4), mult: 4, maxQty: 50 },
+          {
+            id: 'one-half-kg',
+            label: 'كيلو ونص',
+            price: Math.round(basePrice * 6),
+            mult: 6,
+            maxQty: 50,
+          },
         ]
       }
       return [{ id: 'std', label: 'طلب', price: basePrice, mult: 1, maxQty: 50 }]
@@ -655,46 +682,48 @@ export default function ItemSheet({ item, image, onClose }) {
     return []
   }, [itemOptions, item?.sizes, basePrice, isChicken, isMeatDish, isGrillOnly, isSamosa])
 
-  const quickPortions = useMemo(() => {
-    if (isChicken || isSamosa) {
-      return []
-    }
-    if (sizeRows.length > 0) {
-      return sizeRows.map((r) => ({
-        id: r.id,
-        label: compactMeatQuickLabel(r.label),
-        mult: r.mult,
-      }))
-    }
-    return []
-  }, [sizeRows, isChicken, isSamosa])
+  const useGridSizesForAll = useMemo(() => {
+    return !isChicken && !isSamosa && sizeRows.length > 1
+  }, [isChicken, isSamosa, sizeRows.length])
 
   const riceOptions = useMemo(() => {
     if (!supportsRice) return []
 
     const optionChoices = itemOptions.filter((o) => o.group === 'choice')
     if (optionChoices.length > 0) {
-      return optionChoices.map((o, idx) => ({
+      const mapped = optionChoices.map((o, idx) => ({
         id: o.id || `choice-${idx}`,
         label: fixRiceLabel(o.label.trim()),
         price: toNumber(o.price, 0),
         image: resolveImageUrl(o, o.image, o.imageUrl),
+        isPlain: /سادة|ساده|بدون رز/i.test(o.label),
       }))
+      if (isChicken && !mapped.some((m) => m.isPlain)) {
+        return [{ id: 'chicken-plain', label: 'سادة', price: 0, isPlain: true }, ...mapped]
+      }
+      return mapped
     }
+
     if (Array.isArray(item?.riceOptions) && item.riceOptions.length) {
-      return item.riceOptions.map((r, idx) => ({
+      const mapped = item.riceOptions.map((r, idx) => ({
         id: r?.id || r?.label || `rice-${idx}`,
         label: fixRiceLabel(r?.label || r?.name || 'رز'),
         price: toNumber(r?.price ?? r?.amount, 0),
         image: resolveImageUrl(r, r?.image, r?.imageUrl),
+        isPlain: /سادة|ساده|بدون رز/i.test(r?.label || r?.name || ''),
       }))
+      if (isChicken && !mapped.some((m) => m.isPlain)) {
+        return [{ id: 'chicken-plain', label: 'سادة', price: 0, isPlain: true }, ...mapped]
+      }
+      return mapped
     }
+
+    if (isChicken) return CHICKEN_RICE_TILES
     if (isMeatDish) {
       return DEFAULT_RICE_OPTIONS.map((r) => ({ ...r, price: 0 }))
     }
-    if (isChicken || isGrillOnly) return DEFAULT_RICE_OPTIONS
     return []
-  }, [supportsRice, itemOptions, item?.riceOptions, isMeatDish, isChicken, isGrillOnly])
+  }, [supportsRice, itemOptions, item?.riceOptions, isMeatDish, isChicken])
 
   const sideExtras = useMemo(() => {
     const findManagedMatch = (id, label) => {
@@ -757,7 +786,6 @@ export default function ItemSheet({ item, image, onClose }) {
   }, [itemOptions, item?.extras, managedSideExtras, item])
 
   const [sizeCounts, setSizeCounts] = useState({})
-  const [activeQuickId, setActiveQuickId] = useState('')
   const [riceCounts, setRiceCounts] = useState({})
   const [lastRiceId, setLastRiceId] = useState('')
   const [extraCounts, setExtraCounts] = useState({})
@@ -773,9 +801,8 @@ export default function ItemSheet({ item, image, onClose }) {
       initialSizes[sizeRows[0].id] = 1
     }
     setSizeCounts(initialSizes)
-    setActiveQuickId(isChicken ? 'chicken-1' : sizeRows[0]?.id || '')
-    setRiceCounts({})
-    setLastRiceId('')
+    setRiceCounts(isChicken ? { 'chicken-plain': 1 } : {})
+    setLastRiceId(isChicken ? 'chicken-plain' : '')
     setExtraCounts({})
     setOrderQty(1)
     setNotes('')
@@ -802,22 +829,17 @@ export default function ItemSheet({ item, image, onClose }) {
     })
   }
 
-  // اختيار حجم واحد حصرياً في الدجاج مثل السلوك السابق مع دعم زيادة العدد عند الضغط على نفس الحجم
+  // اختيار حجم واحد حصرياً في الدجاج مع إلغاء السابق وزيادة عدده عند إعادة الضغط عليه
   const selectExclusiveChickenSize = (rowId, rowMax = 10) => {
-    setActiveQuickId(rowId)
     setSizeCounts((prev) => {
       const currentCount = toNumber(prev[rowId], 0)
-      const isAlreadyOnlySelected =
-        currentCount > 0 && Object.keys(prev).length === 1
-      const nextCount = isAlreadyOnlySelected
-        ? Math.min(rowMax, currentCount + 1)
-        : 1
+      const isAlreadyOnlySelected = currentCount > 0 && Object.keys(prev).length === 1
+      const nextCount = isAlreadyOnlySelected ? Math.min(rowMax, currentCount + 1) : 1
       return { [rowId]: nextCount }
     })
   }
 
   const stepExclusiveChickenSize = (rowId, delta, rowMax = 10) => {
-    setActiveQuickId(rowId)
     setSizeCounts((prev) => {
       const currentCount = toNumber(prev[rowId], 0)
       const nextCount = currentCount + delta
@@ -842,13 +864,6 @@ export default function ItemSheet({ item, image, onClose }) {
     } else if (lastRiceId === riceId) {
       setLastRiceId('')
     }
-  }
-
-  const handleQuickPortion = (qp) => {
-    setActiveQuickId(qp.id)
-    if (sizeRows.length === 0) return
-    const matched = sizeRows.find((r) => r.id === qp.id) || sizeRows[0]
-    setSizeCounts(matched ? { [matched.id]: 1 } : {})
   }
 
   const sizesSubtotal = useMemo(() => {
@@ -1039,7 +1054,13 @@ export default function ItemSheet({ item, image, onClose }) {
               <SectionCard
                 icon={UtensilsCrossed}
                 title="الحجم والكمية"
-                hint={isChicken ? 'اختيار حجم واحد مع تغيير اللون والعدد' : 'اختر الحجم والكمية'}
+                hint={
+                  isChicken
+                    ? 'اختيار حجم واحد مع تغيير اللون والعدد'
+                    : useGridSizesForAll
+                      ? 'أحجام مستقلة بالأسعار والعدد'
+                      : 'اختر الحجم والكمية'
+                }
               >
                 {isChicken ? (
                   <>
@@ -1133,31 +1154,9 @@ export default function ItemSheet({ item, image, onClose }) {
                       </span>
                     </div>
                   </>
-                ) : (
+                ) : useGridSizesForAll ? (
                   <>
-                    {quickPortions.length > 1 && (
-                      <div className="grid grid-cols-3 gap-1.5 mb-3">
-                        {quickPortions.map((qp) => {
-                          const active = activeQuickId === qp.id
-                          return (
-                            <button
-                              key={qp.id}
-                              type="button"
-                              onClick={() => handleQuickPortion(qp)}
-                              className={`rounded-xl border px-2 py-2 text-[11.5px] font-extrabold transition active:scale-95 ${
-                                active
-                                  ? 'border-emerald-300 bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 text-[#062119] shadow-[0_6px_18px_-6px_rgba(16,185,129,0.75)]'
-                                  : 'border-[#e6be4a]/45 bg-gradient-to-b from-[#2b2009] to-[#141007] text-[#f8e6ae] hover:border-[#f7e5ab]'
-                              }`}
-                            >
-                              {qp.label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {sizeRows.map((row) => {
                         const count = toNumber(sizeCounts[row.id], 0)
                         const active = count > 0
@@ -1165,30 +1164,75 @@ export default function ItemSheet({ item, image, onClose }) {
                         return (
                           <div
                             key={row.id}
-                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                            onClick={() =>
+                              setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                            }
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                              }
+                            }}
+                            className={`relative rounded-2xl border px-2.5 py-2.5 flex flex-col items-center justify-center text-center transition cursor-pointer select-none active:scale-[0.97] ${
                               active
-                                ? 'border-emerald-400/80 bg-emerald-950/35'
-                                : 'border-white/10 bg-white/[0.025]'
+                                ? 'border-emerald-300 bg-gradient-to-b from-[#114838] via-[#0b3126] to-[#071f18] shadow-[0_10px_24px_-6px_rgba(16,185,129,0.55)] ring-2 ring-emerald-400/60'
+                                : 'border-[#e6be4a]/50 bg-gradient-to-b from-[#2b2009] via-[#1c1507] to-[#120e06] shadow-[0_6px_18px_-8px_rgba(220,174,46,0.35)] hover:border-[#f7e5ab] hover:brightness-110'
                             }`}
                           >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[13px] font-extrabold text-white truncate">
-                                {row.label}
+                            {active && (
+                              <span className="absolute -top-2 right-2 rounded-full bg-gradient-to-l from-emerald-300 to-emerald-500 px-2 py-0.5 text-[10px] font-black text-[#062119] shadow tabular-nums">
+                                ×{count}
                               </span>
-                              <span className="shrink-0 text-[12.5px] font-bold text-primary">
-                                +{money(row.price)}
-                              </span>
-                            </div>
+                            )}
 
-                            <QuantityStepper
-                              value={count}
-                              min={0}
-                              max={rowMax}
-                              onChange={(val) => {
-                                setActiveQuickId('')
-                                setMapCount(setSizeCounts, row.id, val, rowMax)
-                              }}
-                            />
+                            <span
+                              className={`text-[12.5px] font-extrabold leading-snug ${
+                                active ? 'text-emerald-100' : 'text-[#f8e6ae]'
+                              }`}
+                            >
+                              {row.label}
+                            </span>
+
+                            <span
+                              className={`mt-1 text-[11.5px] font-bold tabular-nums ${
+                                active ? 'text-emerald-300' : 'text-amber-300'
+                              }`}
+                            >
+                              {money(row.price)}
+                            </span>
+
+                            {active && (
+                              <div
+                                className="mt-2 inline-flex items-center gap-1.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={`تقليل ${row.label}`}
+                                  onClick={() =>
+                                    setMapCount(setSizeCounts, row.id, count - 1, rowMax)
+                                  }
+                                  className="grid h-6 w-6 place-items-center rounded-lg border border-emerald-300/40 bg-black/45 text-emerald-100 hover:bg-emerald-500/25 active:scale-95 transition"
+                                >
+                                  <Minus size={11} strokeWidth={2.6} />
+                                </button>
+                                <span className="min-w-4 text-[11.5px] font-extrabold text-emerald-200 tabular-nums">
+                                  {count}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`زيادة ${row.label}`}
+                                  onClick={() =>
+                                    setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                                  }
+                                  className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-b from-emerald-200 to-emerald-400 text-[#062119] active:scale-95 transition"
+                                >
+                                  <Plus size={11} strokeWidth={2.6} />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         )
                       })}
@@ -1199,11 +1243,47 @@ export default function ItemSheet({ item, image, onClose }) {
                         {totalPortionsCount}{' '}
                         {totalPortionsCount === 1 ? 'وجبة مختارة' : 'وجبات مختارة'}
                       </span>
-                      <span className="text-[13px] font-extrabold text-primary">
+                      <span className="text-[13px] font-extrabold text-primary tabular-nums">
                         {money(sizesSubtotal)}
                       </span>
                     </div>
                   </>
+                ) : (
+                  <div className="space-y-2">
+                    {sizeRows.map((row) => {
+                      const count = toNumber(sizeCounts[row.id], 0)
+                      const active = count > 0
+                      const rowMax = toNumber(row.maxQty, 50)
+                      return (
+                        <div
+                          key={row.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                            active
+                              ? 'border-emerald-400/80 bg-emerald-950/35'
+                              : 'border-white/10 bg-white/[0.025]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13px] font-extrabold text-white truncate">
+                              {row.label}
+                            </span>
+                            <span className="shrink-0 text-[12.5px] font-bold text-primary">
+                              {money(row.price)}
+                            </span>
+                          </div>
+
+                          <QuantityStepper
+                            value={count}
+                            min={0}
+                            max={rowMax}
+                            onChange={(val) =>
+                              setMapCount(setSizeCounts, row.id, val, rowMax)
+                            }
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
                 )}
               </SectionCard>
             )}
@@ -1211,42 +1291,129 @@ export default function ItemSheet({ item, image, onClose }) {
             {supportsRice && riceOptions.length > 0 && (
               <SectionCard
                 title="الرز"
-                hint={isMeatDish ? 'مشمول مع اللحم – اختياري' : 'اختياري – دمج أنواع وكميات'}
+                hint={
+                  isChicken
+                    ? 'سادة أو أنواع الرز – مربعات بلون مميز'
+                    : isMeatDish
+                      ? 'مشمول مع اللحم – اختياري'
+                      : 'اختياري – دمج أنواع وكميات'
+                }
               >
-                <div className="space-y-2">
-                  {riceOptions.map((rice) => {
-                    const count = toNumber(riceCounts[rice.id], 0)
-                    const active = count > 0
-                    return (
-                      <div
-                        key={rice.id}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
-                          active
-                            ? 'border-primary/65 bg-primary/10'
-                            : 'border-white/10 bg-white/[0.025]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[13px] font-extrabold text-white truncate">
-                            {rice.label}
-                          </span>
-                          {rice.price > 0 && (
-                            <span className="shrink-0 text-[12px] font-bold text-primary">
-                              +{money(rice.price)}
+                {isChicken ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {riceOptions.map((rice) => {
+                      const count = toNumber(riceCounts[rice.id], 0)
+                      const active = count > 0
+                      return (
+                        <div
+                          key={rice.id}
+                          onClick={() => handleRiceChange(rice.id, count + 1)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              handleRiceChange(rice.id, count + 1)
+                            }
+                          }}
+                          className={`relative rounded-2xl border px-2.5 py-2.5 flex flex-col items-center justify-center text-center transition cursor-pointer select-none active:scale-[0.97] ${
+                            active
+                              ? 'border-sky-300 bg-gradient-to-b from-[#133b63] via-[#0c2742] to-[#08192b] shadow-[0_10px_24px_-6px_rgba(56,189,248,0.5)] ring-2 ring-sky-400/60'
+                              : 'border-indigo-400/35 bg-gradient-to-b from-[#172038] via-[#101729] to-[#0b0f1c] hover:border-sky-400/60'
+                          }`}
+                        >
+                          {active && (
+                            <span className="absolute -top-2 right-2 rounded-full bg-gradient-to-l from-sky-300 to-sky-500 px-2 py-0.5 text-[10px] font-black text-[#061829] shadow tabular-nums">
+                              ×{count}
                             </span>
                           )}
-                        </div>
 
-                        <QuantityStepper
-                          value={count}
-                          min={0}
-                          max={50}
-                          onChange={(val) => handleRiceChange(rice.id, val)}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
+                          <span
+                            className={`text-[12.5px] font-extrabold leading-snug ${
+                              active ? 'text-sky-100' : 'text-slate-100'
+                            }`}
+                          >
+                            {rice.label}
+                          </span>
+
+                          <span
+                            className={`mt-1 text-[11.5px] font-bold tabular-nums ${
+                              active
+                                ? 'text-sky-300'
+                                : rice.price > 0
+                                  ? 'text-sky-300/90'
+                                  : 'text-emerald-300/90'
+                            }`}
+                          >
+                            {rice.price > 0 ? `+${money(rice.price)}` : 'مشمول'}
+                          </span>
+
+                          {active && (
+                            <div
+                              className="mt-2 inline-flex items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label={`تقليل ${rice.label}`}
+                                onClick={() => handleRiceChange(rice.id, count - 1)}
+                                className="grid h-6 w-6 place-items-center rounded-lg border border-sky-300/40 bg-black/45 text-sky-100 hover:bg-sky-500/25 active:scale-95 transition"
+                              >
+                                <Minus size={11} strokeWidth={2.6} />
+                              </button>
+                              <span className="min-w-4 text-[11.5px] font-extrabold text-sky-200 tabular-nums">
+                                {count}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`زيادة ${rice.label}`}
+                                onClick={() => handleRiceChange(rice.id, count + 1)}
+                                className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-b from-sky-200 to-sky-400 text-[#061829] active:scale-95 transition"
+                              >
+                                <Plus size={11} strokeWidth={2.6} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {riceOptions.map((rice) => {
+                      const count = toNumber(riceCounts[rice.id], 0)
+                      const active = count > 0
+                      return (
+                        <div
+                          key={rice.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
+                            active
+                              ? 'border-primary/65 bg-primary/10'
+                              : 'border-white/10 bg-white/[0.025]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[13px] font-extrabold text-white truncate">
+                              {rice.label}
+                            </span>
+                            {rice.price > 0 && (
+                              <span className="shrink-0 text-[12px] font-bold text-primary">
+                                +{money(rice.price)}
+                              </span>
+                            )}
+                          </div>
+
+                          <QuantityStepper
+                            value={count}
+                            min={0}
+                            max={50}
+                            onChange={(val) => handleRiceChange(rice.id, val)}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </SectionCard>
             )}
 
@@ -1408,4 +1575,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-        }
+   }
