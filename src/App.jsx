@@ -22,6 +22,27 @@ const BookingPage = lazy(() => import('./pages/Booking'))
 const AdminPage = lazy(() => import('./pages/Admin'))
 
 const WHATSAPP_MARKETING_PHONE = '966558507929'
+const CASHIER_MODE_KEY = 'fakhama_cashier_mode_v1'
+
+function readCashierMode() {
+  try {
+    return localStorage.getItem(CASHIER_MODE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeCashierMode(enabled) {
+  try {
+    if (enabled) {
+      localStorage.setItem(CASHIER_MODE_KEY, '1')
+    } else {
+      localStorage.removeItem(CASHIER_MODE_KEY)
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function useIsAppOwner() {
   const [isOwner, setIsOwner] = useState(() => {
@@ -222,11 +243,24 @@ function SecretAdminTrigger() {
 function Shell() {
   const scrollRef = useRef(null)
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { settings } = useSettings()
   const isOwner = useIsAppOwner()
 
-  const isCashierScreen = pathname.toLowerCase() === '/cashier'
+  const [cashierMode, setCashierMode] = useState(() => readCashierMode())
+
+  const isCashierRoute =
+    pathname.toLowerCase() === '/cashier' ||
+    new URLSearchParams(search || window.location.search || '').get('cashier') === '1'
+
+  useEffect(() => {
+    if (isCashierRoute) {
+      setCashierMode(true)
+      writeCashierMode(true)
+    }
+  }, [isCashierRoute])
+
+  const isCashierScreen = isCashierRoute || cashierMode
 
   useEffect(() => {
     document.documentElement.lang = 'ar'
@@ -251,9 +285,27 @@ function Shell() {
     window.open(`https://wa.me/${WHATSAPP_MARKETING_PHONE}?text=${text}`, '_blank', 'noopener,noreferrer')
   }
 
+  const exitCashierMode = () => {
+    setCashierMode(false)
+    writeCashierMode(false)
+    navigate('/')
+  }
+
   if (isCashierScreen) {
     return (
       <div id="app-shell" className="min-h-dvh bg-[#08080a] text-[#f3ecdd]">
+        <div className="flex items-center justify-between border-b border-primary/20 bg-[#0c0c10] px-3 sm:px-5 py-2 text-[11.5px]">
+          <span className="text-amber-300/90 font-bold">
+            وضع الكاشير مفعّل على هذا الجهاز
+          </span>
+          <button
+            type="button"
+            onClick={exitCashierMode}
+            className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-white/70 hover:text-white cursor-pointer"
+          >
+            العودة لواجهة العملاء
+          </button>
+        </div>
         <CashierOrdersView />
       </div>
     )
@@ -308,4 +360,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-        }
+              }
