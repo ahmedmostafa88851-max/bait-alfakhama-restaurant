@@ -1,3 +1,4 @@
+// ImagePicker.jsx
 import { useRef, useState } from 'react'
 import { ImagePlus, Loader2, Link2, Trash2, Upload, Check } from 'lucide-react'
 import { storage } from '../lib/storage'
@@ -6,7 +7,7 @@ const SUPABASE_URL = 'https://hgvdfxwryrgiltjeojiw.supabase.co'
 const SUPABASE_KEY = 'sb_publishable_22uvtFKPYNze_6kRmn-ilg_CL5FlJt8'
 const BUCKET_NAME = 'menu-images'
 
-async function prepare(file) {
+async function prepare(file, maxDimension = 1600, quality = 0.85) {
   if (!file || !String(file.type || '').startsWith('image/')) {
     return {
       blob: file,
@@ -18,7 +19,7 @@ async function prepare(file) {
   const keepOriginal = ['image/gif', 'image/svg+xml', 'image/webp'].includes(
     String(file.type || '').toLowerCase()
   )
-  if (keepOriginal) {
+  if (keepOriginal && quality >= 0.85) {
     return {
       blob: file,
       name: file.name || 'image',
@@ -34,21 +35,23 @@ async function prepare(file) {
       i.onerror = () => reject(new Error('decode'))
       i.src = objectUrl
     })
-    const max = 1600
-    const scale = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
-    if (scale >= 1 && file.size < 900 * 1024) {
+
+    const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
+    if (scale >= 1 && quality >= 0.85 && file.size < 900 * 1024) {
       return {
         blob: file,
         name: file.name || 'image.jpg',
         contentType: file.type || 'image/jpeg',
       }
     }
+
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale))
     canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale))
     const ctx = canvas.getContext('2d')
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85))
+
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality))
     if (!blob) {
       return {
         blob: file,
@@ -56,6 +59,7 @@ async function prepare(file) {
         contentType: file.type || 'image/jpeg',
       }
     }
+
     const base = String(file.name || 'image').replace(/\.[^.]+$/, '')
     return {
       blob,
@@ -98,8 +102,15 @@ async function uploadToSupabaseBucket(blob, originalName, contentType) {
   })
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => '')
-    throw new Error(errText || `Upload failed (${res.status})`)
+    let detail = `رمز الخطأ ${res.status}`
+    try {
+      const errJson = await res.json()
+      detail = errJson?.message || errJson?.error || detail
+    } catch {
+      const errText = await res.text().catch(() => '')
+      if (errText) detail = errText.slice(0, 140)
+    }
+    throw new Error(detail)
   }
 
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${objectPath}`
@@ -127,10 +138,13 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
     setBusy(true)
     setErr('')
     setWarn('')
-    try {
-      const { blob, name, contentType } = await prepare(file)
 
-      // 1) المحاولة الأساسية المباشرة على Supabase Storage bucket: menu-images
+    let lastReason = ''
+
+    try {
+      const { blob, name, contentType } = await prepare(file, 1600, 0.85)
+
+      // 1) المحاولة الأساسية على Supabase Storage bucket: menu-images
       try {
         const publicUrl = await uploadToSupabaseBucket(blob, name, contentType)
         if (publicUrl) {
@@ -140,10 +154,30 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
           return
         }
       } catch (supaErr) {
-        console.warn('Supabase bucket upload error:', supaErr)
+        lastReason = supaErr?.message || 'رفض من Supabase Storage'
       }
 
-      // 2) محاولة احتياطية عبر storage.upload لو كان مهيأ
+      // 2) محاولة ثانية بضغط أخف في حال كان حجم الملف كبيراً
+      if (file.size > 700 * 1024) {
+        try {
+          const compressed = await prepare(file, 1100, 0.72)
+          const publicUrl = await uploadToSupabaseBucket(
+            compressed.blob,
+            compressed.name,
+            compressed.contentType
+          )
+          if (publicUrl) {
+            setBroken(false)
+            setWarn('')
+            onChange(publicUrl)
+            return
+          }
+        } catch (retryErr) {
+          lastReason = retryErr?.message || lastReason
+        }
+      }
+
+      // 3) محاولة احتياطية عبر storage.upload لو كان مهيأ
       try {
         const res = await storage?.upload?.(blob, name)
         if (res?.url) {
@@ -152,13 +186,16 @@ export default function ImagePicker({ value, onChange, label, hint, square = fal
           onChange(res.url)
           return
         }
-      } catch {
-        // تجاهل والانتقال للتنبيه
+      } catch (stErr) {
+        if (!lastReason && stErr?.message) lastReason = stErr.message
       }
 
-      setErr('تعذر رفع الصورة كرابط دائم على السيرفر. جرّب مرة أخرى أو الصق رابط صورة مباشر (https://...).')
+      const reasonSuffix = lastReason ? ` (${lastReason})` : ''
+      setErr(
+        `تعذر رفع الصورة كرابط دائم على السيرفر${reasonSuffix}. جرّب مرة أخرى أو الصق رابط صورة مباشر (https://...).`
+      )
     } catch (e2) {
-      setErr(e2?.say || 'تعذر تجهيز الصورة، جرّب صورة أخرى أو أدخل رابطًا مباشرًا')
+      setErr(e2?.say || e2?.message || 'تعذر تجهيز الصورة، جرّب صورة أخرى أو أدخل رابطًا مباشرًا')
     } finally {
       setBusy(false)
     }
