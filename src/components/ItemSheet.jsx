@@ -204,14 +204,24 @@ function isHalfLabel(label = '') {
   return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
 }
 
-function isSamosaOrAppetizerItem(item) {
+function isSamosaItem(item) {
   if (!item) return false
+  const text = `${item?.name || ''} ${item?.title || ''} ${item?.category || ''}`
+  return /سمبوسة|سمبوسه|samosa/i.test(text)
+}
+
+function isAppetizerCategoryItem(item) {
+  if (!item || isSamosaItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
-  if (/appetizer|appetizers|starter|starters|samosa|مقبلات|سمبوسة|سمبوسه/i.test(cat)) {
+  if (/appetizer|appetizers|starter|starters|مقبلات/i.test(cat)) {
     return true
   }
   const nameOrTitle = `${item?.name || ''} ${item?.title || ''}`
-  return /سمبوسة|سمبوسه|مقبلات/i.test(nameOrTitle)
+  return /مقبلات/i.test(nameOrTitle)
+}
+
+function isSamosaOrAppetizerItem(item) {
+  return isSamosaItem(item) || isAppetizerCategoryItem(item)
 }
 
 function isGrillOnlyItem(item) {
@@ -337,6 +347,12 @@ const CHICKEN_TILE_PORTIONS = [
   { id: 'chicken-2', label: 'حبتين سادة', mult: 2 },
   { id: 'chicken-2.5', label: 'حبتين ونص سادة', mult: 2.5 },
   { id: 'chicken-3', label: '3 حبات سادة', mult: 3 },
+]
+
+const SAMOSA_THREE_TILES = [
+  { id: 'samosa-meat', label: 'لحم' },
+  { id: 'samosa-chicken', label: 'دجاج' },
+  { id: 'samosa-cheese', label: 'جبن' },
 ]
 
 const DEFAULT_RICE_OPTIONS = [
@@ -519,12 +535,15 @@ export default function ItemSheet({ item, image, onClose }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  const isSamosa = useMemo(() => isSamosaOrAppetizerItem(item), [item])
+  const isSamosa = useMemo(() => isSamosaItem(item), [item])
+  const isAppetizer = useMemo(() => isAppetizerCategoryItem(item), [item])
+  const isSamosaOrAppetizer = isSamosa || isAppetizer
   const isChicken = useMemo(() => isChickenItem(item), [item])
   const isMeatDish = useMemo(() => isMeatDishItem(item), [item])
   const isGrillOnly = useMemo(() => isGrillOnlyItem(item), [item])
   const isEdamOrSide = useMemo(() => isEdamOrSideItem(item), [item])
-  const supportsRice = !isSamosa && !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
+  const supportsRice =
+    !isSamosaOrAppetizer && !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
 
   const managedSideExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
@@ -609,47 +628,66 @@ export default function ItemSheet({ item, image, onClose }) {
       }))
     }
 
+    if (isSamosa) {
+      const unitPrice = basePrice > 0 ? basePrice : 12
+      const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
+      const pickPriceByType = (typeKey) => {
+        const matched = optionSizes.find((o) => {
+          const lbl = String(o.label || '')
+          if (typeKey === 'meat') return /لحم/i.test(lbl)
+          if (typeKey === 'chicken') return /دجاج|فروج/i.test(lbl)
+          if (typeKey === 'cheese') return /جبن|جبنة|جبنه/i.test(lbl)
+          return false
+        })
+        const p = toNumber(matched?.price, 0)
+        return p > 0 ? p : unitPrice
+      }
+
+      return SAMOSA_THREE_TILES.map((t) => ({
+        id: t.id,
+        label: t.label,
+        price:
+          t.id === 'samosa-meat'
+            ? pickPriceByType('meat')
+            : t.id === 'samosa-chicken'
+              ? pickPriceByType('chicken')
+              : pickPriceByType('cheese'),
+        mult: 1,
+        maxQty: 50,
+      }))
+    }
+
     const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
     if (optionSizes.length > 0) {
-      return optionSizes
-        .filter((o) => isSamosa || !/دجاج|فروج/i.test(o.label))
-        .map((o, idx) => {
-          const rawLabel = o.label.trim()
-          const label = isSamosa
-            ? rawLabel.replace(/\s*دجاج\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
-            : rawLabel
-          const price = toNumber(o.price, 0)
-          const mult = isHalfLabel(label) ? 0.5 : 1
-          return {
-            id: o.id || `opt-size-${idx}`,
-            label,
-            price,
-            mult,
-            maxQty: 50,
-            note: o.note || '',
-          }
-        })
+      return optionSizes.map((o, idx) => {
+        const rawLabel = o.label.trim()
+        const price = toNumber(o.price, 0)
+        const mult = isHalfLabel(rawLabel) ? 0.5 : 1
+        return {
+          id: o.id || `opt-size-${idx}`,
+          label: rawLabel,
+          price,
+          mult,
+          maxQty: 50,
+          note: o.note || '',
+        }
+      })
     }
 
     if (Array.isArray(item?.sizes) && item.sizes.length) {
-      return item.sizes
-        .filter((sz) => isSamosa || !/دجاج|فروج/i.test(sz?.label || sz?.name || ''))
-        .map((sz, idx) => {
-          const rawLabel = sz?.label || sz?.name || 'حجم'
-          const label = isSamosa
-            ? String(rawLabel).replace(/\s*دجاج\s*/g, ' ').replace(/\s{2,}/g, ' ').trim()
-            : rawLabel
-          const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
-          const mult = toNumber(sz?.mult, isHalfLabel(label) ? 0.5 : 1)
-          const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
-          return {
-            id: sz?.id || label || `size-${idx}`,
-            label,
-            price: computedPrice,
-            mult,
-            maxQty: 50,
-          }
-        })
+      return item.sizes.map((sz, idx) => {
+        const rawLabel = sz?.label || sz?.name || 'حجم'
+        const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
+        const mult = toNumber(sz?.mult, isHalfLabel(rawLabel) ? 0.5 : 1)
+        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
+        return {
+          id: sz?.id || rawLabel || `size-${idx}`,
+          label: rawLabel,
+          price: computedPrice,
+          mult,
+          maxQty: 50,
+        }
+      })
     }
 
     if (basePrice > 0) {
@@ -671,11 +709,19 @@ export default function ItemSheet({ item, image, onClose }) {
     }
 
     return []
-  }, [itemOptions, item?.sizes, basePrice, isChicken, isMeatDish, isGrillOnly, isSamosa])
+  }, [itemOptions, item?.sizes, basePrice, isChicken, isSamosa, isMeatDish, isGrillOnly])
 
-  const useGridSizesForAll = useMemo(() => {
-    return !isChicken && !isSamosa && sizeRows.length > 1
-  }, [isChicken, isSamosa, sizeRows.length])
+  const useThreeColGrid = useMemo(() => {
+    return isChicken || isSamosa
+  }, [isChicken, isSamosa])
+
+  const useFourColGrid = useMemo(() => {
+    return !useThreeColGrid && !isAppetizer && sizeRows.length > 1
+  }, [useThreeColGrid, isAppetizer, sizeRows.length])
+
+  const useAppetizerGrid = useMemo(() => {
+    return !useThreeColGrid && isAppetizer && sizeRows.length > 0
+  }, [useThreeColGrid, isAppetizer, sizeRows.length])
 
   const riceOptions = useMemo(() => {
     if (!supportsRice) return []
@@ -782,6 +828,8 @@ export default function ItemSheet({ item, image, onClose }) {
     const initialSizes = {}
     if (isChicken) {
       initialSizes['chicken-1'] = 1
+    } else if (isSamosa) {
+      initialSizes['samosa-meat'] = 1
     } else if (sizeRows.length > 0) {
       initialSizes[sizeRows[0].id] = 1
     }
@@ -791,7 +839,7 @@ export default function ItemSheet({ item, image, onClose }) {
     setExtraCounts({})
     setOrderQty(1)
     setNotes('')
-  }, [item?.id, sizeRows, isChicken])
+  }, [item?.id, sizeRows, isChicken, isSamosa])
 
   useEffect(() => {
     if (!item) return
@@ -912,7 +960,7 @@ export default function ItemSheet({ item, image, onClose }) {
       .filter((r) => toNumber(sizeCounts[r.id], 0) > 0)
       .map((r) => ({
         id: r.id,
-        label: r.label,
+        label: isSamosa ? `سمبوسة ${r.label}` : r.label,
         qty: toNumber(sizeCounts[r.id], 0),
         price: r.price,
       }))
@@ -945,6 +993,10 @@ export default function ItemSheet({ item, image, onClose }) {
       .map((r) => (r.qty > 1 ? `${r.label} ×${r.qty}` : r.label))
       .join(' + ')
 
+    const finalNotes = isSamosa
+      ? [normalizeText(notes), 'الصحن 6 حبات'].filter(Boolean).join(' – ')
+      : normalizeText(notes)
+
     add({
       id: item.id,
       itemId: item.id,
@@ -961,7 +1013,7 @@ export default function ItemSheet({ item, image, onClose }) {
       rice: riceSummary,
       riceOptions: chosenRice,
       extras: chosenExtras,
-      notes: normalizeText(notes),
+      notes: finalNotes,
     })
 
     onClose?.()
@@ -1038,13 +1090,17 @@ export default function ItemSheet({ item, image, onClose }) {
             {sizeRows.length > 0 && (
               <SectionCard
                 icon={UtensilsCrossed}
-                title="الحجم والكمية"
+                title={isSamosa ? 'اختر نوع السمبوسة' : 'الحجم والكمية'}
                 hint={
                   isChicken
                     ? 'دجاج سادة – اختر رزاً بالأسفل حسب رغبتك'
-                    : useGridSizesForAll
-                      ? 'أحجام مستقلة بالأسعار والعدد'
-                      : 'اختر الحجم والكمية'
+                    : isSamosa
+                      ? 'لحم / دجاج / جبن'
+                      : isAppetizer
+                        ? 'مربعات المقبلات'
+                        : useFourColGrid
+                          ? 'أحجام مستقلة بالأسعار والعدد'
+                          : 'اختر الحجم والكمية'
                 }
               >
                 {isChicken ? (
@@ -1139,9 +1195,111 @@ export default function ItemSheet({ item, image, onClose }) {
                       </span>
                     </div>
                   </>
-                ) : useGridSizesForAll ? (
+                ) : isSamosa ? (
                   <>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      {sizeRows.map((row) => {
+                        const count = toNumber(sizeCounts[row.id], 0)
+                        const active = count > 0
+                        const rowMax = toNumber(row.maxQty, 50)
+                        return (
+                          <div
+                            key={row.id}
+                            onClick={() =>
+                              setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                            }
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                              }
+                            }}
+                            className={`relative rounded-2xl border px-2.5 py-3 flex flex-col items-center justify-center text-center transition cursor-pointer select-none active:scale-[0.97] ${
+                              active
+                                ? 'border-emerald-300 bg-gradient-to-b from-[#114838] via-[#0b3126] to-[#071f18] shadow-[0_10px_24px_-6px_rgba(16,185,129,0.55)] ring-2 ring-emerald-400/60'
+                                : 'border-[#e6be4a]/50 bg-gradient-to-b from-[#2b2009] via-[#1c1507] to-[#120e06] shadow-[0_6px_18px_-8px_rgba(220,174,46,0.35)] hover:border-[#f7e5ab] hover:brightness-110'
+                            }`}
+                          >
+                            {active && (
+                              <span className="absolute -top-2 right-2 rounded-full bg-gradient-to-l from-emerald-300 to-emerald-500 px-2 py-0.5 text-[10px] font-black text-[#062119] shadow tabular-nums">
+                                ×{count}
+                              </span>
+                            )}
+
+                            <span
+                              className={`text-[13.5px] font-extrabold leading-snug ${
+                                active ? 'text-emerald-100' : 'text-[#f8e6ae]'
+                              }`}
+                            >
+                              {row.label}
+                            </span>
+
+                            <span
+                              className={`mt-1 text-[12px] font-bold tabular-nums ${
+                                active ? 'text-emerald-300' : 'text-amber-300'
+                              }`}
+                            >
+                              {money(row.price)}
+                            </span>
+
+                            {active && (
+                              <div
+                                className="mt-2 inline-flex items-center gap-1.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={`تقليل ${row.label}`}
+                                  onClick={() =>
+                                    setMapCount(setSizeCounts, row.id, count - 1, rowMax)
+                                  }
+                                  className="grid h-6 w-6 place-items-center rounded-lg border border-emerald-300/40 bg-black/45 text-emerald-100 hover:bg-emerald-500/25 active:scale-95 transition"
+                                >
+                                  <Minus size={11} strokeWidth={2.6} />
+                                </button>
+                                <span className="min-w-4 text-[11.5px] font-extrabold text-emerald-200 tabular-nums">
+                                  {count}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`زيادة ${row.label}`}
+                                  onClick={() =>
+                                    setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                                  }
+                                  className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-b from-emerald-200 to-emerald-400 text-[#062119] active:scale-95 transition"
+                                >
+                                  <Plus size={11} strokeWidth={2.6} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div className="mt-2.5 rounded-xl border border-amber-400/30 bg-amber-400/[0.08] px-3 py-2 text-center text-[12px] font-bold text-amber-200">
+                      ملحوظة: الصحن 6 حبات
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between rounded-xl border border-primary/25 bg-primary/[0.07] px-3.5 py-2">
+                      <span className="text-[12px] font-bold text-primary">
+                        {totalPortionsCount}{' '}
+                        {totalPortionsCount === 1 ? 'صحن مختار' : 'صحون مختارة'}
+                      </span>
+                      <span className="text-[13.5px] font-extrabold text-primary tabular-nums">
+                        {money(sizesSubtotal)}
+                      </span>
+                    </div>
+                  </>
+                ) : useFourColGrid || useAppetizerGrid ? (
+                  <>
+                    <div
+                      className={`grid gap-2 ${
+                        useAppetizerGrid ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
+                      }`}
+                    >
                       {sizeRows.map((row) => {
                         const count = toNumber(sizeCounts[row.id], 0)
                         const active = count > 0
@@ -1556,4 +1714,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-   }
+          }
