@@ -1,7 +1,7 @@
 // App.jsx
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Home, ShoppingBag, User, ShieldCheck, Sparkles, Phone, Video } from 'lucide-react'
+import { Home, ShoppingBag, User, ShieldCheck, Sparkles, Phone, Video, Monitor, Edit3, Check, X } from 'lucide-react'
 import { CartProvider, useCart } from './hooks/useCart'
 import { useSettings } from './hooks/useSite'
 import { auth } from './lib/auth'
@@ -24,6 +24,7 @@ const AdminPage = lazy(() => import('./pages/Admin'))
 const WHATSAPP_MARKETING_PHONE = '966558507929'
 const CASHIER_MODE_KEY = 'fakhama_cashier_mode_v1'
 const TEMP_CUSTOMER_VIEW_KEY = 'fakhama_temp_customer_view_v1'
+const DEVICE_NAME_KEY = 'fakhama_device_name_v1'
 
 function readCashierMode() {
   try {
@@ -63,6 +64,25 @@ function writeTempCustomerView(enabled) {
   } catch {
     // ignore storage errors
   }
+}
+
+function readDeviceName() {
+  try {
+    const saved = localStorage.getItem(DEVICE_NAME_KEY)
+    return saved && saved.trim() ? saved.trim() : 'جهاز الكاشير'
+  } catch {
+    return 'جهاز الكاشير'
+  }
+}
+
+function writeDeviceName(name) {
+  const clean = String(name || '').trim() || 'جهاز الكاشير'
+  try {
+    localStorage.setItem(DEVICE_NAME_KEY, clean)
+  } catch {
+    // ignore storage quota errors
+  }
+  return clean
 }
 
 function useIsAppOwner() {
@@ -270,10 +290,22 @@ function Shell() {
 
   const [cashierMode, setCashierMode] = useState(() => readCashierMode())
   const [tempCustomerView, setTempCustomerView] = useState(() => readTempCustomerView())
+  const [deviceName, setDeviceName] = useState(() => readDeviceName())
+  const [editingDevice, setEditingDevice] = useState(false)
+  const [deviceDraft, setDeviceDraft] = useState(() => readDeviceName())
 
+  const params = new URLSearchParams(search || window.location.search || '')
   const isExplicitCashierRoute =
-    pathname.toLowerCase() === '/cashier' ||
-    new URLSearchParams(search || window.location.search || '').get('cashier') === '1'
+    pathname.toLowerCase() === '/cashier' || params.get('cashier') === '1'
+  const queryDevice = params.get('device')
+
+  useEffect(() => {
+    if (queryDevice && queryDevice.trim()) {
+      const saved = writeDeviceName(decodeURIComponent(queryDevice))
+      setDeviceName(saved)
+      setDeviceDraft(saved)
+    }
+  }, [queryDevice])
 
   useEffect(() => {
     if (isExplicitCashierRoute) {
@@ -290,9 +322,16 @@ function Shell() {
     document.documentElement.lang = 'ar'
     document.documentElement.dir = 'rtl'
     document.title = isCashierScreen
-      ? `شاشة الكاشير — ${settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'}`
+      ? `${deviceName} — ${settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'}`
       : settings?.restaurantName || BRAND.name || 'مطاعم بيت الفخامة'
-  }, [settings?.restaurantName, isCashierScreen])
+  }, [settings?.restaurantName, isCashierScreen, deviceName])
+
+  const handleSaveDeviceName = () => {
+    const saved = writeDeviceName(deviceDraft)
+    setDeviceName(saved)
+    setDeviceDraft(saved)
+    setEditingDevice(false)
+  }
 
   const handleStartMenu = () => {
     navigate('/')
@@ -323,20 +362,91 @@ function Shell() {
     navigate('/cashier')
   }
 
+  const disableCashierMode = () => {
+    setCashierMode(false)
+    writeCashierMode(false)
+    setTempCustomerView(false)
+    writeTempCustomerView(false)
+    navigate('/')
+  }
+
   if (isCashierScreen) {
     return (
       <div id="app-shell" className="min-h-dvh bg-[#08080a] text-[#f3ecdd]">
-        <div className="flex items-center justify-between border-b border-primary/20 bg-[#0c0c10] px-3 sm:px-5 py-2 text-[11.5px]">
-          <span className="text-amber-300/90 font-bold">
-            وضع الكاشير مفعّل على هذا الجهاز
-          </span>
-          <button
-            type="button"
-            onClick={previewCustomerMenu}
-            className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-white/70 hover:text-white cursor-pointer"
-          >
-            معاينة واجهة العملاء
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/20 bg-[#0c0c10] px-3 sm:px-5 py-2 text-[11.5px]">
+          <div className="flex items-center gap-2 min-w-0">
+            <Monitor size={14} className="text-amber-300 shrink-0" />
+            {editingDevice ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={deviceDraft}
+                  onChange={(e) => setDeviceDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveDeviceName()
+                    if (e.key === 'Escape') {
+                      setDeviceDraft(deviceName)
+                      setEditingDevice(false)
+                    }
+                  }}
+                  placeholder="مثال: كاشير 1"
+                  className="rounded-lg border border-primary/40 bg-[#14141b] px-2 py-0.5 text-[11.5px] text-white focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveDeviceName}
+                  className="rounded-md bg-primary/20 p-1 text-primary hover:bg-primary/30 cursor-pointer"
+                  aria-label="حفظ اسم الجهاز"
+                >
+                  <Check size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeviceDraft(deviceName)
+                    setEditingDevice(false)
+                  }}
+                  className="rounded-md bg-white/10 p-1 text-white/60 hover:text-white cursor-pointer"
+                  aria-label="إلغاء"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-amber-300 font-bold truncate">{deviceName}</span>
+                <span className="text-white/35 hidden sm:inline">• وضع الكاشير مفعّل</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeviceDraft(deviceName)
+                    setEditingDevice(true)
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10.5px] text-white/70 hover:text-primary cursor-pointer"
+                >
+                  <Edit3 size={11} /> اسم الجهاز
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={previewCustomerMenu}
+              className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-white/75 hover:text-white cursor-pointer"
+            >
+              معاينة المنيو
+            </button>
+            <button
+              type="button"
+              onClick={disableCashierMode}
+              className="rounded-lg border border-rose-400/25 bg-rose-500/10 px-2 py-1 text-[10.5px] text-rose-200/85 hover:text-rose-200 cursor-pointer"
+            >
+              إلغاء الكاشير
+            </button>
+          </div>
         </div>
         <CashierOrdersView />
       </div>
@@ -349,9 +459,9 @@ function Shell() {
       className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]"
     >
       {cashierMode && (
-        <div className="flex items-center justify-between border-b border-amber-400/25 bg-[#141007] px-3 sm:px-5 py-2 text-[11.5px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/25 bg-[#141007] px-3 sm:px-5 py-2 text-[11.5px]">
           <span className="text-amber-300 font-bold">
-            أنت الآن في معاينة العملاء (وضع الكاشير محفوظ لهذا الجهاز)
+            معاينة العملاء ({deviceName} محفوظ كوضع كاشير)
           </span>
           <button
             type="button"
@@ -406,4 +516,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-        }
+}
