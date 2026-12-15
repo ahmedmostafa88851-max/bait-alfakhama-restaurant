@@ -264,7 +264,7 @@ function isChickenItem(item) {
   if (/لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|أوصال|اوصال|كباب|مشويات|مشوي/i.test(text) && !/دجاج|فروج/i.test(text)) {
     return false
   }
-  return /حبة دجاج|نصف دجاج|شواية|شوايه/i.test(text)
+  return /حبة دجاج|نصف دجاج|شواية|شوايه|فحم|ع الفحم|على الفحم/i.test(text)
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
@@ -1298,4 +1298,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-    }
+      }
