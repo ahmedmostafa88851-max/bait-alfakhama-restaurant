@@ -23,6 +23,7 @@ const AdminPage = lazy(() => import('./pages/Admin'))
 
 const WHATSAPP_MARKETING_PHONE = '966558507929'
 const CASHIER_MODE_KEY = 'fakhama_cashier_mode_v1'
+const TEMP_CUSTOMER_VIEW_KEY = 'fakhama_temp_customer_view_v1'
 
 function readCashierMode() {
   try {
@@ -41,6 +42,26 @@ function writeCashierMode(enabled) {
     }
   } catch {
     // ignore storage quota errors
+  }
+}
+
+function readTempCustomerView() {
+  try {
+    return sessionStorage.getItem(TEMP_CUSTOMER_VIEW_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeTempCustomerView(enabled) {
+  try {
+    if (enabled) {
+      sessionStorage.setItem(TEMP_CUSTOMER_VIEW_KEY, '1')
+    } else {
+      sessionStorage.removeItem(TEMP_CUSTOMER_VIEW_KEY)
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -248,19 +269,22 @@ function Shell() {
   const isOwner = useIsAppOwner()
 
   const [cashierMode, setCashierMode] = useState(() => readCashierMode())
+  const [tempCustomerView, setTempCustomerView] = useState(() => readTempCustomerView())
 
-  const isCashierRoute =
+  const isExplicitCashierRoute =
     pathname.toLowerCase() === '/cashier' ||
     new URLSearchParams(search || window.location.search || '').get('cashier') === '1'
 
   useEffect(() => {
-    if (isCashierRoute) {
+    if (isExplicitCashierRoute) {
       setCashierMode(true)
       writeCashierMode(true)
+      setTempCustomerView(false)
+      writeTempCustomerView(false)
     }
-  }, [isCashierRoute])
+  }, [isExplicitCashierRoute])
 
-  const isCashierScreen = isCashierRoute || cashierMode
+  const isCashierScreen = isExplicitCashierRoute || (cashierMode && !tempCustomerView)
 
   useEffect(() => {
     document.documentElement.lang = 'ar'
@@ -285,10 +309,18 @@ function Shell() {
     window.open(`https://wa.me/${WHATSAPP_MARKETING_PHONE}?text=${text}`, '_blank', 'noopener,noreferrer')
   }
 
-  const exitCashierMode = () => {
-    setCashierMode(false)
-    writeCashierMode(false)
+  const previewCustomerMenu = () => {
+    setTempCustomerView(true)
+    writeTempCustomerView(true)
     navigate('/')
+  }
+
+  const returnToCashier = () => {
+    setCashierMode(true)
+    writeCashierMode(true)
+    setTempCustomerView(false)
+    writeTempCustomerView(false)
+    navigate('/cashier')
   }
 
   if (isCashierScreen) {
@@ -300,10 +332,10 @@ function Shell() {
           </span>
           <button
             type="button"
-            onClick={exitCashierMode}
+            onClick={previewCustomerMenu}
             className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-white/70 hover:text-white cursor-pointer"
           >
-            العودة لواجهة العملاء
+            معاينة واجهة العملاء
           </button>
         </div>
         <CashierOrdersView />
@@ -316,6 +348,20 @@ function Shell() {
       id="app-shell"
       className="min-h-dvh flex flex-col bg-[#08080a] text-[#f3ecdd]"
     >
+      {cashierMode && (
+        <div className="flex items-center justify-between border-b border-amber-400/25 bg-[#141007] px-3 sm:px-5 py-2 text-[11.5px]">
+          <span className="text-amber-300 font-bold">
+            أنت الآن في معاينة العملاء (وضع الكاشير محفوظ لهذا الجهاز)
+          </span>
+          <button
+            type="button"
+            onClick={returnToCashier}
+            className="rounded-lg border border-amber-400/40 bg-amber-400/15 px-2.5 py-1 font-bold text-amber-200 hover:bg-amber-400/25 cursor-pointer"
+          >
+            العودة لشاشة الكاشير
+          </button>
+        </div>
+      )}
       <SecretAdminTrigger />
       <WelcomeIntroModal
         onStartMenu={handleStartMenu}
@@ -360,4 +406,4 @@ export default function App() {
       </CartProvider>
     </HashRouter>
   )
-              }
+        }
