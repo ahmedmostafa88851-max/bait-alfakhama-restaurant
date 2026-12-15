@@ -225,8 +225,20 @@ function isSamosaOrAppetizerItem(item) {
   return /سمبوسة|سمبوسه|مقبلات/i.test(nameOrTitle)
 }
 
+function isChickenItem(item) {
+  if (!item || isSamosaOrAppetizerItem(item)) return false
+  const cat = String(item?.category || '').toLowerCase()
+  if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه/i.test(cat)) return true
+  if (item?.isChicken === true) return true
+  const text = `${item?.name || ''} ${item?.desc || ''} ${item?.title || ''}`
+  if (/دجاج|فروج|شواية|شوايه|فحم|ع الفحم|على الفحم/i.test(text)) {
+    return true
+  }
+  return false
+}
+
 function isGrillOnlyItem(item) {
-  if (isSamosaOrAppetizerItem(item)) return false
+  if (isSamosaOrAppetizerItem(item) || isChickenItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/grill|grills|bbq|مشاوي|مشويات|كباب/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
@@ -234,7 +246,7 @@ function isGrillOnlyItem(item) {
 }
 
 function isEdamOrSideItem(item) {
-  if (isSamosaOrAppetizerItem(item)) return false
+  if (isSamosaOrAppetizerItem(item) || isChickenItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/edam|edams|side|sides|appetizer|appetizers|starter|starters|salad|salads|soup|soups|dessert|desserts|drink|drinks|إيدام|ايدام|إيدامات|ايدامات|مقبلات|سلطات|شوربة|حلى|مشروبات/i.test(cat)) {
     return true
@@ -248,23 +260,11 @@ function isNonMainCourseItem(item) {
 }
 
 function isMeatDishItem(item) {
-  if (isSamosaOrAppetizerItem(item) || isNonMainCourseItem(item)) return false
+  if (isSamosaOrAppetizerItem(item) || isNonMainCourseItem(item) || isChickenItem(item)) return false
   const cat = String(item?.category || '').toLowerCase()
   if (/meat|لحم|لحوم|ذبايح|ذبائح/.test(cat)) return true
   const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''}`
   return /لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|مندي|مظبي|مضغوط|حنيذ|وليمة|وليمه|بوفيه/i.test(combined)
-}
-
-function isChickenItem(item) {
-  if (!item || isSamosaOrAppetizerItem(item)) return false
-  const cat = String(item?.category || '').toLowerCase()
-  if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه/i.test(cat)) return true
-  if (item?.isChicken === true) return true
-  const text = `${item?.name || ''} ${item?.desc || ''} ${item?.title || ''}`
-  if (/لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|أوصال|اوصال|كباب|مشويات|مشوي/i.test(text) && !/دجاج|فروج/i.test(text)) {
-    return false
-  }
-  return /حبة دجاج|نصف دجاج|شواية|شوايه|فحم|ع الفحم|على الفحم/i.test(text)
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
@@ -513,7 +513,7 @@ export default function ItemSheet({ item, image, onClose }) {
   const isMeatDish = useMemo(() => isMeatDishItem(item), [item])
   const isGrillOnly = useMemo(() => isGrillOnlyItem(item), [item])
   const isEdamOrSide = useMemo(() => isEdamOrSideItem(item), [item])
-  const supportsRice = !isSamosa && !isGrillOnly && !isEdamOrSide && (isChicken || isMeatDish)
+  const supportsRice = !isSamosa && !isEdamOrSide && (isChicken || isMeatDish || isGrillOnly)
 
   const managedSideExtras = useMemo(() => {
     const deletedSet = new Set(deletedExtraIds.map(String))
@@ -692,9 +692,9 @@ export default function ItemSheet({ item, image, onClose }) {
     if (isMeatDish) {
       return DEFAULT_RICE_OPTIONS.map((r) => ({ ...r, price: 0 }))
     }
-    if (isChicken) return DEFAULT_RICE_OPTIONS
+    if (isChicken || isGrillOnly) return DEFAULT_RICE_OPTIONS
     return []
-  }, [supportsRice, itemOptions, item?.riceOptions, isMeatDish, isChicken])
+  }, [supportsRice, itemOptions, item?.riceOptions, isMeatDish, isChicken, isGrillOnly])
 
   const sideExtras = useMemo(() => {
     const findManagedMatch = (id, label) => {
@@ -799,6 +799,33 @@ export default function ItemSheet({ item, image, onClose }) {
       if (clean <= 0) delete copy[id]
       else copy[id] = clean
       return copy
+    })
+  }
+
+  // اختيار حجم واحد حصرياً في الدجاج مثل السلوك السابق مع دعم زيادة العدد عند الضغط على نفس الحجم
+  const selectExclusiveChickenSize = (rowId, rowMax = 10) => {
+    setActiveQuickId(rowId)
+    setSizeCounts((prev) => {
+      const currentCount = toNumber(prev[rowId], 0)
+      const isAlreadyOnlySelected =
+        currentCount > 0 && Object.keys(prev).length === 1
+      const nextCount = isAlreadyOnlySelected
+        ? Math.min(rowMax, currentCount + 1)
+        : 1
+      return { [rowId]: nextCount }
+    })
+  }
+
+  const stepExclusiveChickenSize = (rowId, delta, rowMax = 10) => {
+    setActiveQuickId(rowId)
+    setSizeCounts((prev) => {
+      const currentCount = toNumber(prev[rowId], 0)
+      const nextCount = currentCount + delta
+      if (nextCount <= 0) {
+        const fallbackRow = sizeRows.find((r) => r.id !== rowId) || sizeRows[0]
+        return fallbackRow ? { [fallbackRow.id]: 1 } : {}
+      }
+      return { [rowId]: Math.min(rowMax, nextCount) }
     })
   }
 
@@ -1012,7 +1039,7 @@ export default function ItemSheet({ item, image, onClose }) {
               <SectionCard
                 icon={UtensilsCrossed}
                 title="الحجم والكمية"
-                hint={isChicken ? 'اضغط لتحديد أو زيادة العدد' : 'اختر الحجم والكمية'}
+                hint={isChicken ? 'اختيار حجم واحد مع تغيير اللون والعدد' : 'اختر الحجم والكمية'}
               >
                 {isChicken ? (
                   <>
@@ -1024,34 +1051,30 @@ export default function ItemSheet({ item, image, onClose }) {
                         return (
                           <div
                             key={row.id}
-                            onClick={() => {
-                              setActiveQuickId(row.id)
-                              setMapCount(setSizeCounts, row.id, count + 1, rowMax)
-                            }}
+                            onClick={() => selectExclusiveChickenSize(row.id, rowMax)}
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
-                                setActiveQuickId(row.id)
-                                setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                                selectExclusiveChickenSize(row.id, rowMax)
                               }
                             }}
                             className={`relative rounded-2xl border px-2.5 py-3 flex flex-col items-center justify-center text-center transition cursor-pointer select-none active:scale-[0.97] ${
                               active
-                                ? 'border-[#f7e5ab] bg-gradient-to-b from-[#2a210c] via-[#1c1608] to-[#131008] shadow-[0_8px_22px_-6px_rgba(220,174,46,0.55)] ring-1 ring-[#f6e3a6]/50'
-                                : 'border-white/10 bg-white/[0.03] hover:border-primary/40 hover:bg-white/[0.05]'
+                                ? 'border-emerald-300 bg-gradient-to-b from-[#114838] via-[#0b3126] to-[#071f18] shadow-[0_10px_24px_-6px_rgba(16,185,129,0.55)] ring-2 ring-emerald-400/60'
+                                : 'border-[#e6be4a]/50 bg-gradient-to-b from-[#2b2009] via-[#1c1507] to-[#120e06] shadow-[0_6px_18px_-8px_rgba(220,174,46,0.35)] hover:border-[#f7e5ab] hover:brightness-110'
                             }`}
                           >
                             {active && (
-                              <span className="absolute -top-2 right-2 rounded-full bg-gradient-to-l from-[#f6e3a6] to-[#dcae2e] px-2 py-0.5 text-[10px] font-extrabold text-[#17130a] shadow tabular-nums">
+                              <span className="absolute -top-2 right-2 rounded-full bg-gradient-to-l from-emerald-300 to-emerald-500 px-2 py-0.5 text-[10px] font-black text-[#062119] shadow tabular-nums">
                                 ×{count}
                               </span>
                             )}
 
                             <span
                               className={`text-[13px] font-extrabold leading-snug ${
-                                active ? 'text-[#f8e6ae]' : 'text-white'
+                                active ? 'text-emerald-100' : 'text-[#f8e6ae]'
                               }`}
                             >
                               {row.label}
@@ -1059,7 +1082,7 @@ export default function ItemSheet({ item, image, onClose }) {
 
                             <span
                               className={`mt-1 text-[12px] font-bold tabular-nums ${
-                                active ? 'text-amber-300' : 'text-primary'
+                                active ? 'text-emerald-300' : 'text-amber-300'
                               }`}
                             >
                               {money(row.price)}
@@ -1074,22 +1097,22 @@ export default function ItemSheet({ item, image, onClose }) {
                                   type="button"
                                   aria-label={`تقليل ${row.label}`}
                                   onClick={() =>
-                                    setMapCount(setSizeCounts, row.id, count - 1, rowMax)
+                                    stepExclusiveChickenSize(row.id, -1, rowMax)
                                   }
-                                  className="grid h-6 w-6 place-items-center rounded-lg border border-primary/35 bg-black/50 text-amber-200 hover:bg-primary/20 active:scale-95 transition"
+                                  className="grid h-6 w-6 place-items-center rounded-lg border border-emerald-300/40 bg-black/45 text-emerald-100 hover:bg-emerald-500/25 active:scale-95 transition"
                                 >
                                   <Minus size={11} strokeWidth={2.6} />
                                 </button>
-                                <span className="min-w-4 text-[11.5px] font-extrabold text-amber-200 tabular-nums">
+                                <span className="min-w-4 text-[11.5px] font-extrabold text-emerald-200 tabular-nums">
                                   {count}
                                 </span>
                                 <button
                                   type="button"
                                   aria-label={`زيادة ${row.label}`}
                                   onClick={() =>
-                                    setMapCount(setSizeCounts, row.id, count + 1, rowMax)
+                                    stepExclusiveChickenSize(row.id, 1, rowMax)
                                   }
-                                  className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-b from-[#f6e3a6] to-[#dcae2e] text-[#17130a] active:scale-95 transition"
+                                  className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-b from-emerald-200 to-emerald-400 text-[#062119] active:scale-95 transition"
                                 >
                                   <Plus size={11} strokeWidth={2.6} />
                                 </button>
@@ -1123,8 +1146,8 @@ export default function ItemSheet({ item, image, onClose }) {
                               onClick={() => handleQuickPortion(qp)}
                               className={`rounded-xl border px-2 py-2 text-[11.5px] font-extrabold transition active:scale-95 ${
                                 active
-                                  ? 'border-[#f7e5ab] bg-gradient-to-b from-[#f6e3a6] via-[#dcae2e] to-[#c49212] text-[#17130a] shadow-[0_6px_18px_-6px_rgba(220,174,46,0.75)]'
-                                  : 'border-white/10 bg-white/[0.03] text-white/75 hover:border-primary/35 hover:text-white'
+                                  ? 'border-emerald-300 bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 text-[#062119] shadow-[0_6px_18px_-6px_rgba(16,185,129,0.75)]'
+                                  : 'border-[#e6be4a]/45 bg-gradient-to-b from-[#2b2009] to-[#141007] text-[#f8e6ae] hover:border-[#f7e5ab]'
                               }`}
                             >
                               {qp.label}
@@ -1144,7 +1167,7 @@ export default function ItemSheet({ item, image, onClose }) {
                             key={row.id}
                             className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
                               active
-                                ? 'border-primary/65 bg-primary/10'
+                                ? 'border-emerald-400/80 bg-emerald-950/35'
                                 : 'border-white/10 bg-white/[0.025]'
                             }`}
                           >
@@ -1385,4 +1408,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-                                           }
+        }
