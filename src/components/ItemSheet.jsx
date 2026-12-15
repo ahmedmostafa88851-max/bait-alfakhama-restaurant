@@ -246,9 +246,12 @@ function isMeatDishItem(item) {
 function isChickenItem(item) {
   if (!item) return false
   const cat = String(item?.category || '').toLowerCase()
-  if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه|فحم/.test(cat)) return true
-  const combined = `${item?.name || ''} ${item?.category || ''} ${item?.desc || ''} ${item?.title || ''}`
-  return /دجاج|فروج|حبة دجاج|نصف دجاج|شواية|شوايه|فحم/i.test(combined)
+  if (cat === 'chicken' || /chicken|دجاج|فروج|شواية|شوايه/i.test(cat)) return true
+  const text = `${item?.name || ''} ${item?.desc || ''} ${item?.title || ''}`
+  if (/لحم|لحوم|تيس|حاشي|نعيمي|هرفي|ذبيحة|ذبايح|أوصال|اوصال|كباب|مشويات|مشوي/i.test(text) && !/دجاج|فروج/i.test(text)) {
+    return false
+  }
+  return /دجاج|فروج|حبة دجاج|نصف دجاج|شواية|شوايه/i.test(text)
 }
 
 function getSmartExtraRank(item, extraLabel = '') {
@@ -584,35 +587,39 @@ export default function ItemSheet({ item, image, onClose }) {
 
     const optionSizes = itemOptions.filter((o) => (o.group || 'size') === 'size')
     if (optionSizes.length > 0) {
-      return optionSizes.map((o, idx) => {
-        const label = o.label.trim()
-        const price = toNumber(o.price, 0)
-        const mult = isHalfLabel(label) ? 0.5 : 1
-        return {
-          id: o.id || `opt-size-${idx}`,
-          label,
-          price,
-          mult,
-          maxQty: 50,
-          note: o.note || '',
-        }
-      })
+      return optionSizes
+        .filter((o) => !/دجاج|فروج/i.test(o.label))
+        .map((o, idx) => {
+          const label = o.label.trim()
+          const price = toNumber(o.price, 0)
+          const mult = isHalfLabel(label) ? 0.5 : 1
+          return {
+            id: o.id || `opt-size-${idx}`,
+            label,
+            price,
+            mult,
+            maxQty: 50,
+            note: o.note || '',
+          }
+        })
     }
 
     if (Array.isArray(item?.sizes) && item.sizes.length) {
-      return item.sizes.map((sz, idx) => {
-        const label = sz?.label || sz?.name || 'حجم'
-        const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
-        const mult = toNumber(sz?.mult, isHalfLabel(label) ? 0.5 : 1)
-        const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
-        return {
-          id: sz?.id || label || `size-${idx}`,
-          label,
-          price: computedPrice,
-          mult,
-          maxQty: 50,
-        }
-      })
+      return item.sizes
+        .filter((sz) => !/دجاج|فروج/i.test(sz?.label || sz?.name || ''))
+        .map((sz, idx) => {
+          const label = sz?.label || sz?.name || 'حجم'
+          const rawP = toNumber(sz?.price ?? sz?.amount ?? sz?.cost, 0)
+          const mult = toNumber(sz?.mult, isHalfLabel(label) ? 0.5 : 1)
+          const computedPrice = rawP > 0 ? rawP : Math.round(basePrice * mult)
+          return {
+            id: sz?.id || label || `size-${idx}`,
+            label,
+            price: computedPrice,
+            mult,
+            maxQty: 50,
+          }
+        })
     }
 
     if (basePrice > 0) {
@@ -1268,4 +1275,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-        }
+          }
