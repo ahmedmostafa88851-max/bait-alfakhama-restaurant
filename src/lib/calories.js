@@ -1,4 +1,3 @@
-
 // src/lib/calories.js
 
 function toNum(v, fallback = 0) {
@@ -27,7 +26,7 @@ export function formatCalories(cal) {
   return `${n.toLocaleString('en-US')} سعرة`
 }
 
-// تقدير سعرات وحدة واحدة من الصنف حسب نوعه واسمه
+// تقدير سعرات وحدة واحدة من الصنف حسب نوعه، طريقة تحضيره، والحجم
 export function estimateUnitCalories(item, sizeLabel = '', mult = 1) {
   if (!item) return 0
   const explicit = toNum(item?.calories ?? item?.kcal, 0)
@@ -51,9 +50,17 @@ export function estimateUnitCalories(item, sizeLabel = '', mult = 1) {
     return Math.round(680 * m)
   }
 
-  // دجاج
-  if (/دجاج|فروج|شواي|فحم/.test(text)) {
-    return Math.round(1050 * m)
+  // دجاج (900 جرام للدجاجة الكاملة حسب طريقة التحضير)
+  if (/دجاج|فروج|شواي|شوايه|فحم/.test(text)) {
+    let fullChickenCalories = 1250
+    if (/مضغوط|مقلي|بروست|سمن/.test(text)) {
+      fullChickenCalories = 1450
+    } else if (/مندي|حنيذ/.test(text)) {
+      fullChickenCalories = 1300
+    } else if (/مظبي|شواي|شوايه|فحم|مشو/.test(text)) {
+      fullChickenCalories = 1150
+    }
+    return Math.round(fullChickenCalories * m)
   }
 
   // أطباق اللحوم
