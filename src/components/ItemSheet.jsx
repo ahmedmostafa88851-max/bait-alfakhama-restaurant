@@ -204,6 +204,26 @@ function isHalfLabel(label = '') {
   return txt.includes('نصف') || txt.includes('نص') || txt.includes('0.5')
 }
 
+function extractRiceLimitFromRow(row, count = 1) {
+  const safeCount = Math.max(1, toNumber(count, 1))
+  const directLimit = toNumber(row?.riceLimit ?? row?.maxRice ?? row?.riceCount, 0)
+  if (directLimit > 0) return directLimit * safeCount
+
+  const label = String(row?.label || row?.name || '').trim()
+  const numMatch = label.match(/(\d+)\s*(?:نفر|انفار|أنفار|حصص|حصة|صحن|صحون)/i)
+  if (numMatch) {
+    return toNumber(numMatch[1], 1) * safeCount
+  }
+
+  if (/تيس|ذبيح|كامل|وليم/i.test(label)) return 16 * safeCount
+  if (isHalfLabel(label)) return 8 * safeCount
+  if (/ربع/i.test(label)) return 4 * safeCount
+  if (/نفر/i.test(label)) return 1 * safeCount
+
+  const mult = toNumber(row?.mult, 1)
+  return Math.max(1, Math.round(mult * safeCount))
+}
+
 function isSamosaItem(item) {
   if (!item) return false
   const text = `${item?.name || ''} ${item?.title || ''} ${item?.category || ''}`
@@ -823,6 +843,44 @@ export default function ItemSheet({ item, image, onClose }) {
   const [orderQty, setOrderQty] = useState(1)
   const [notes, setNotes] = useState('')
 
+  const meatRiceLimit = useMemo(() => {
+    if (!isMeatDish) return 0
+    let totalLimit = 0
+    for (const row of sizeRows) {
+      const c = toNumber(sizeCounts[row.id], 0)
+      if (c > 0) {
+        totalLimit += extractRiceLimitFromRow(row, c)
+      }
+    }
+    return totalLimit > 0 ? totalLimit : 1
+  }, [isMeatDish, sizeRows, sizeCounts])
+
+  const selectedRiceTotal = useMemo(() => {
+    return riceOptions.reduce((sum, r) => sum + toNumber(riceCounts[r.id], 0), 0)
+  }, [riceOptions, riceCounts])
+
+  useEffect(() => {
+    if (!isMeatDish || meatRiceLimit <= 0) return
+    if (selectedRiceTotal <= meatRiceLimit) return
+
+    let excess = selectedRiceTotal - meatRiceLimit
+    setRiceCounts((prev) => {
+      const next = { ...prev }
+      for (const r of riceOptions) {
+        if (excess <= 0) break
+        const current = toNumber(next[r.id], 0)
+        if (current > 0) {
+          const take = Math.min(current, excess)
+          const left = current - take
+          excess -= take
+          if (left <= 0) delete next[r.id]
+          else next[r.id] = left
+        }
+      }
+      return next
+    })
+  }, [isMeatDish, meatRiceLimit, selectedRiceTotal, riceOptions])
+
   useEffect(() => {
     if (!item) return
     const initialSizes = {}
@@ -862,7 +920,6 @@ export default function ItemSheet({ item, image, onClose }) {
     })
   }
 
-  // اختيار حجم واحد حصرياً في الدجاج مع إلغاء السابق وزيادة عدده عند إعادة الضغط عليه
   const selectExclusiveChickenSize = (rowId, rowMax = 10) => {
     setSizeCounts((prev) => {
       const currentCount = toNumber(prev[rowId], 0)
@@ -885,7 +942,15 @@ export default function ItemSheet({ item, image, onClose }) {
   }
 
   const handleRiceChange = (riceId, nextVal) => {
-    const clean = Math.max(0, Math.min(99, toNumber(nextVal, 0)))
+    const currentVal = toNumber(riceCounts[riceId], 0)
+    let clean = Math.max(0, Math.min(99, toNumber(nextVal, 0)))
+
+    if (isMeatDish && meatRiceLimit > 0 && clean > currentVal) {
+      const otherRiceTotal = Math.max(0, selectedRiceTotal - currentVal)
+      const maxAllowedForThisRice = Math.max(0, meatRiceLimit - otherRiceTotal)
+      clean = Math.min(clean, maxAllowedForThisRice)
+    }
+
     setRiceCounts((prev) => {
       const copy = { ...prev }
       if (clean <= 0) delete copy[riceId]
@@ -1438,10 +1503,28 @@ export default function ItemSheet({ item, image, onClose }) {
                   isChicken
                     ? 'اختياري – اختر النوع والكمية حسب رغبتك'
                     : isMeatDish
-                      ? 'مشمول مع اللحم – اختياري'
+                      ? `حد أقصى ${meatRiceLimit} ${meatRiceLimit === 1 ? 'نفر' : 'أنفار'} – اختر أي مزيج`
                       : 'اختياري – دمج أنواع وكميات'
                 }
               >
+                {isMeatDish && meatRiceLimit > 0 && (
+                  <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11.5px]">
+                    <span className="font-bold text-sky-200">
+                      وزّع أنواع الرز بحرية بحد أقصى {meatRiceLimit}{' '}
+                      {meatRiceLimit === 1 ? 'نفر' : 'أنفار'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-extrabold tabular-nums ${
+                        selectedRiceTotal === meatRiceLimit
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                          : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                      }`}
+                    >
+                      المختار: {selectedRiceTotal} / {meatRiceLimit}
+                    </span>
+                  </div>
+                )}
+
                 {isChicken ? (
                   <div className="grid grid-cols-3 gap-2">
                     {riceOptions.map((rice) => {
@@ -1522,6 +1605,10 @@ export default function ItemSheet({ item, image, onClose }) {
                     {riceOptions.map((rice) => {
                       const count = toNumber(riceCounts[rice.id], 0)
                       const active = count > 0
+                      const rowMax =
+                        isMeatDish && meatRiceLimit > 0
+                          ? Math.max(count, count + Math.max(0, meatRiceLimit - selectedRiceTotal))
+                          : 50
                       return (
                         <div
                           key={rice.id}
@@ -1545,7 +1632,7 @@ export default function ItemSheet({ item, image, onClose }) {
                           <QuantityStepper
                             value={count}
                             min={0}
-                            max={50}
+                            max={rowMax}
                             onChange={(val) => handleRiceChange(rice.id, val)}
                           />
                         </div>
@@ -1714,4 +1801,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-          }
+    }
