@@ -1,7 +1,8 @@
 // ItemCard.jsx
 import { useEffect, useState } from 'react'
-import { Plus, UtensilsCrossed } from 'lucide-react'
+import { Plus, UtensilsCrossed, Flame } from 'lucide-react'
 import { itemPriceLabel } from '../constants'
+import { getCardCaloriesText } from '../lib/calories'
 import ItemSheet from './ItemSheet'
 import SmartImage from './SmartImage'
 
@@ -43,6 +44,7 @@ export default function ItemCard({ item, image }) {
   const size = SIZES[sizeKey]
   const isWide = sizeKey === 'wide'
   const showBestSeller = hasBestSellerBadge(item) && !isUnavailable
+  const caloriesText = !isUnavailable ? getCardCaloriesText(item) : ''
 
   return (
     <>
@@ -125,11 +127,22 @@ export default function ItemCard({ item, image }) {
               </span>
             )}
           </div>
+
           {item.desc && (
             <div className={`text-[10.5px] text-white/45 mt-0.5 ${isWide ? 'line-clamp-2' : 'line-clamp-1'}`}>
               {item.desc}
             </div>
           )}
+
+          {caloriesText && (
+            <div className="mt-1 flex items-center">
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-400/[0.08] px-1.5 py-[1px] text-[10px] font-bold text-amber-200/90 tabular-nums leading-tight">
+                <Flame size={10} className="text-amber-300 shrink-0" />
+                <span>{caloriesText}</span>
+              </span>
+            </div>
+          )}
+
           <div className={`flex items-end justify-between gap-1.5 ${isWide ? 'mt-2' : 'mt-auto pt-2'}`}>
             <span className="text-[11px] font-extrabold text-primary leading-tight">
               {isUnavailable
