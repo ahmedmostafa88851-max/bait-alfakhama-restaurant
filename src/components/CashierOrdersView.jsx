@@ -17,14 +17,26 @@ import {
   X,
   Send,
   FileText,
+  PackageCheck,
+  XCircle,
+  Loader2,
 } from 'lucide-react'
 import { useLiveShared } from '../lib/useLive'
+import { db } from '../lib/db'
 import { money } from '../constants'
 
 const ACCEPTED_STORAGE_KEY = 'fakhama_cashier_accepted_v1'
 const READY_STORAGE_KEY = 'fakhama_cashier_ready_v1'
 const DEFAULT_DISPATCH_WHATSAPP = '966558507929'
-const AUTO_POLL_MS = 5000
+const AUTO_POLL_MS = 4000
+
+const CASHIER_STAGES = [
+  { key: 'مقبول', label: 'قبول الطلب' },
+  { key: 'قيد التحضير', label: 'قيد التحضير' },
+  { key: 'مع المندوب', label: 'مع المندوب', needsCourier: true },
+  { key: 'مكتمل', label: 'تم التسليم / مكتمل' },
+  { key: 'ملغي', label: 'ملغي' },
+]
 
 function readIdSet(key) {
   try {
@@ -94,14 +106,87 @@ function cleanPhoneForWa(phone) {
   return digits
 }
 
+function formatListItems(arr) {
+  if (!Array.isArray(arr) || !arr.length) return ''
+  return arr
+    .map((x) => {
+      if (!x) return ''
+      if (typeof x === 'string') return x.trim()
+      const lbl = String(x.label || x.name || x.title || '').trim()
+      if (!lbl) return ''
+      const q = Number(x.qty) || 1
+      return q > 1 ? `${lbl} ×${q}` : lbl
+    })
+    .filter(Boolean)
+    .join(' + ')
+}
+
+function buildItemDetailsLine(it) {
+  const parts = []
+  if (it?.optionLabel) parts.push(String(it.optionLabel).trim())
+  const ricePart =
+    typeof it?.rice === 'string' && it.rice.trim()
+      ? it.rice.trim()
+      : formatListItems(it?.riceOptions)
+  if (ricePart && !parts.some((p) => p.includes(ricePart))) {
+    parts.push(`الرز: ${ricePart}`)
+  }
+  const extrasPart = formatListItems(it?.extras)
+  if (extrasPart && !parts.some((p) => p.includes(extrasPart))) {
+    parts.push(`إضافات: ${extrasPart}`)
+  }
+  const notePart = extractAddressText(it?.notes ?? it?.note ?? it?.sizeLabel ?? '')
+  if (notePart && !parts.some((p) => p.includes(notePart))) {
+    parts.push(notePart)
+  }
+  return parts.join(' | ')
+}
+
+function normalizeStatusValue(rawStatus) {
+  const s = String(rawStatus || '').trim()
+  const lower = s.toLowerCase()
+  if (!s || s === 'جديد' || lower === 'new' || lower === 'pending') return 'جديد'
+  if (s.includes('مقبول') || s.includes('قبول') || lower === 'accepted') return 'مقبول'
+  if (s.includes('تحضير') || s.includes('تجهيز') || lower === 'preparing') return 'قيد التحضير'
+  if (
+    s.includes('مندوب') ||
+    s.includes('توصيل') ||
+    s.includes('طريق') ||
+    lower === 'picked' ||
+    lower === 'on_the_way' ||
+    lower === 'driver'
+  ) {
+    return 'مع المندوب'
+  }
+  if (
+    s.includes('مكتمل') ||
+    s.includes('تسليم') ||
+    s.includes('جاهز') ||
+    lower === 'delivered' ||
+    lower === 'completed' ||
+    lower === 'ready'
+  ) {
+    return 'مكتمل'
+  }
+  if (
+    s.includes('ملغي') ||
+    s.includes('إلغاء') ||
+    s.includes('الغاء') ||
+    lower === 'cancelled' ||
+    lower === 'canceled'
+  ) {
+    return 'ملغي'
+  }
+  return s
+}
+
 function normalizeOrder(raw, idx = 0) {
   if (!raw || typeof raw !== 'object') return null
   const inner = raw.data && typeof raw.data === 'object' ? raw.data : {}
   const merged = { ...inner, ...raw }
   const id = String(merged.id ?? merged.orderId ?? merged.order_id ?? `ord_${idx}`)
-  const orderNumber = String(
-    merged.orderNumber ?? merged.order_number ?? merged.orderNo ?? merged.code ?? id.slice(-5)
-  ).trim()
+  const orderNo = merged.orderNo ?? merged.orderNumber ?? merged.order_number ?? merged.code ?? ''
+  const orderNumber = String(orderNo || id.slice(-5)).trim()
 
   const rawItems = Array.isArray(merged.items)
     ? merged.items
@@ -114,7 +199,7 @@ function normalizeOrder(raw, idx = 0) {
     name: String(it?.name ?? it?.title ?? 'صنف').trim(),
     qty: Math.max(1, Number(it?.qty ?? it?.quantity ?? 1) || 1),
     price: Number(it?.price ?? it?.unitPrice ?? 0) || 0,
-    note: extractAddressText(it?.note ?? it?.notes ?? it?.sizeLabel ?? ''),
+    note: buildItemDetailsLine(it),
   }))
 
   const subtotal =
@@ -124,13 +209,22 @@ function normalizeOrder(raw, idx = 0) {
   const total = Number(merged.total ?? merged.grandTotal ?? subtotal + deliveryFee) || subtotal
 
   const customerName =
-    extractAddressText(merged.customerName ?? merged.customer_name ?? merged.name) || 'عميل'
+    extractAddressText(
+      merged.customer?.name ?? merged.customerName ?? merged.customer_name ?? merged.name
+    ) || 'عميل'
   const customerPhone = extractAddressText(
-    merged.customerPhone ?? merged.customer_phone ?? merged.phone
+    merged.customer?.phone ?? merged.customerPhone ?? merged.customer_phone ?? merged.phone
   )
-  const addressText = extractAddressText(
-    merged.address ?? merged.addressText ?? merged.street ?? merged.deliveryAddress
-  )
+  const addressText =
+    [
+      extractAddressText(merged.address?.district ?? merged.district),
+      extractAddressText(merged.address?.street ?? merged.street),
+    ]
+      .filter(Boolean)
+      .join(' — ') ||
+    extractAddressText(
+      merged.address ?? merged.addressText ?? merged.deliveryAddress
+    )
   const locationUrl = extractUrl(
     merged.locationUrl ??
       merged.location_url ??
@@ -148,10 +242,17 @@ function normalizeOrder(raw, idx = 0) {
     merged.isPickup === true
 
   const createdAt = merged.createdAt ?? merged.created_at ?? merged.timestamp ?? ''
-  const rawStatus = String(merged.status ?? merged.orderStatus ?? 'new').toLowerCase()
+  const normalizedStatus = normalizeStatusValue(merged.status ?? merged.orderStatus ?? 'جديد')
+  const courierName = extractAddressText(
+    merged.courierName ?? merged.driverName ?? merged.courier?.name ?? ''
+  )
+  const courierPhone = extractAddressText(
+    merged.courierPhone ?? merged.driverPhone ?? merged.courier?.phone ?? ''
+  )
 
   return {
     id,
+    orderNo,
     orderNumber,
     items,
     subtotal,
@@ -164,7 +265,10 @@ function normalizeOrder(raw, idx = 0) {
     notes,
     isPickup,
     createdAt,
-    rawStatus,
+    status: normalizedStatus,
+    rawStatus: normalizedStatus.toLowerCase(),
+    courierName,
+    courierPhone,
   }
 }
 
@@ -178,11 +282,13 @@ function formatTimeShort(val) {
 function buildDispatchMessage(order) {
   const lines = [
     `*طلب جديد للتوصيل #${order.orderNumber}*`,
+    `الحالة: ${order.status}`,
     `العميل: ${order.customerName}`,
     order.customerPhone ? `الجوال: ${order.customerPhone}` : null,
     `النوع: ${order.isPickup ? 'استلام من الفرع' : 'توصيل'}`,
     !order.isPickup && order.addressText ? `العنوان: ${order.addressText}` : null,
     !order.isPickup && order.locationUrl ? `اللوكيشن: ${order.locationUrl}` : null,
+    order.courierName ? `المندوب: ${order.courierName}` : null,
     '',
     '*الأصناف:*',
     ...order.items.map(
@@ -203,8 +309,12 @@ export default function CashierOrdersView() {
   const [ringing, setRinging] = useState(false)
   const [acceptedIds, setAcceptedIds] = useState(() => readIdSet(ACCEPTED_STORAGE_KEY))
   const [readyIds, setReadyIds] = useState(() => readIdSet(READY_STORAGE_KEY))
+  const [statusOverrides, setStatusOverrides] = useState({})
   const [selectedOrderId, setSelectedOrderId] = useState(null)
   const [lastSyncedAt, setLastSyncedAt] = useState(() => new Date())
+  const [updatingId, setUpdatingId] = useState('')
+  const [syncError, setSyncError] = useState('')
+  const [courierInput, setCourierInput] = useState({ orderId: '', name: '', phone: '' })
 
   const audioCtxRef = useRef(null)
   const refetchRef = useRef(refetch)
@@ -295,20 +405,31 @@ export default function CashierOrdersView() {
 
   const orders = useMemo(() => {
     const list = Array.isArray(data) ? data : []
-    const parsed = list.map(normalizeOrder).filter(Boolean)
+    const parsed = list
+      .map(normalizeOrder)
+      .filter(Boolean)
+      .map((o) => {
+        const ov = statusOverrides[o.id]
+        if (!ov) return o
+        const nextStatus = normalizeStatusValue(ov.status || o.status)
+        return {
+          ...o,
+          ...ov,
+          status: nextStatus,
+          rawStatus: nextStatus.toLowerCase(),
+        }
+      })
     return parsed.sort((a, b) => {
       const ta = new Date(a.createdAt || 0).getTime() || 0
       const tb = new Date(b.createdAt || 0).getTime() || 0
       return tb - ta
     })
-  }, [data])
+  }, [data, statusOverrides])
 
   const pendingOrders = useMemo(() => {
     return orders.filter((o) => {
       if (acceptedIds.has(o.id) || readyIds.has(o.id)) return false
-      if (['accepted', 'preparing', 'ready', 'delivered', 'completed', 'cancelled'].includes(o.rawStatus)) {
-        return false
-      }
+      if (o.status !== 'جديد') return false
       return true
     })
   }, [orders, acceptedIds, readyIds])
@@ -335,23 +456,58 @@ export default function CashierOrdersView() {
     return () => window.clearInterval(interval)
   }, [pendingOrders.length, soundEnabled, playAlertTone])
 
-  const acceptOrder = (orderId) => {
-    const next = new Set(acceptedIds)
-    next.add(String(orderId))
-    setAcceptedIds(next)
-    writeIdSet(ACCEPTED_STORAGE_KEY, next)
-  }
+  // تحديث الحالة في قاعدة البيانات المشتركة فوراً لتسمع في لوحة الإدارة لحظياً
+  const updateOrderStage = async (order, nextStatus, extraPatch = {}) => {
+    if (!order?.id) return
+    const targetKey = order.orderNo || order.id
+    const normalized = normalizeStatusValue(nextStatus)
+    const patch = {
+      status: normalized,
+      ...extraPatch,
+    }
 
-  const markReady = (orderId) => {
+    setUpdatingId(order.id)
+    setSyncError('')
+
     const nextAccepted = new Set(acceptedIds)
-    nextAccepted.add(String(orderId))
+    nextAccepted.add(String(order.id))
     setAcceptedIds(nextAccepted)
     writeIdSet(ACCEPTED_STORAGE_KEY, nextAccepted)
 
-    const nextReady = new Set(readyIds)
-    nextReady.add(String(orderId))
-    setReadyIds(nextReady)
-    writeIdSet(READY_STORAGE_KEY, nextReady)
+    if (normalized === 'مكتمل') {
+      const nextReady = new Set(readyIds)
+      nextReady.add(String(order.id))
+      setReadyIds(nextReady)
+      writeIdSet(READY_STORAGE_KEY, nextReady)
+    }
+
+    setStatusOverrides((prev) => ({
+      ...prev,
+      [order.id]: {
+        ...(prev[order.id] || {}),
+        ...patch,
+      },
+    }))
+
+    try {
+      const updateFn = db?.updateShared || db?.update
+      if (typeof updateFn === 'function') {
+        await updateFn.call(db, 'orders', String(targetKey), patch)
+      }
+      triggerSync()
+    } catch (e) {
+      setSyncError(
+        e?.message
+          ? `تم التحديث هنا، لكن تعذر إرساله للسيرفر: ${e.message}`
+          : 'تم التحديث هنا، لكن تعذر إرساله للسيرفر.'
+      )
+    } finally {
+      setUpdatingId('')
+    }
+  }
+
+  const acceptOrder = (order) => {
+    void updateOrderStage(order, 'مقبول')
   }
 
   const openWhatsAppDispatch = (order) => {
@@ -361,10 +517,111 @@ export default function CashierOrdersView() {
   }
 
   const getOrderStage = (order) => {
-    const isPending = pendingOrders.some((p) => p.id === order.id)
-    if (isPending) return 'new'
-    const isReady = readyIds.has(order.id) || ['ready', 'delivered', 'completed'].includes(order.rawStatus)
-    return isReady ? 'ready' : 'preparing'
+    if (!order) return 'جديد'
+    if (pendingOrders.some((p) => p.id === order.id)) return 'جديد'
+    if (readyIds.has(order.id) && order.status === 'جديد') return 'مكتمل'
+    return order.status || 'مقبول'
+  }
+
+  const renderStageControls = (order, compact = false) => {
+    const currentStage = getOrderStage(order)
+    const isBusy = updatingId === order.id
+    const showCourierBox = courierInput.orderId === order.id
+
+    return (
+      <div className="space-y-2 pt-1.5 border-t border-white/10">
+        <div className="flex flex-wrap gap-1.5">
+          {CASHIER_STAGES.map((st) => {
+            if (order.isPickup && st.needsCourier) return null
+            const isCurrent = currentStage === st.key
+            return (
+              <button
+                key={st.key}
+                type="button"
+                disabled={isBusy || isCurrent}
+                onClick={() => {
+                  if (st.needsCourier) {
+                    setCourierInput({
+                      orderId: order.id,
+                      name: order.courierName || '',
+                      phone: order.courierPhone || '',
+                    })
+                    return
+                  }
+                  void updateOrderStage(order, st.key)
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-extrabold transition cursor-pointer disabled:opacity-45 ${
+                  isCurrent
+                    ? 'border-amber-300 bg-amber-400/20 text-amber-200'
+                    : st.key === 'ملغي'
+                      ? 'border-rose-400/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                      : st.key === 'مكتمل'
+                        ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        : 'border-white/15 bg-white/[0.05] text-white/85 hover:border-primary/50 hover:text-primary'
+                }`}
+              >
+                {st.label}
+              </button>
+            )
+          })}
+          {isBusy && <Loader2 size={14} className="animate-spin text-amber-300 self-center" />}
+        </div>
+
+        {showCourierBox && (
+          <div className="rounded-xl border border-primary/35 bg-primary/[0.07] p-2.5 space-y-2">
+            <div className="text-[11px] font-bold text-primary">إسناد الطلب للمندوب</div>
+            <div className={`grid ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} gap-2`}>
+              <input
+                type="text"
+                value={courierInput.name}
+                onChange={(e) =>
+                  setCourierInput((prev) => ({ ...prev, name: e.target.value }))
+                }
+                placeholder="اسم المندوب"
+                className="w-full rounded-lg border border-white/15 bg-black/30 px-2.5 py-1.5 text-[12px] text-white"
+              />
+              <input
+                type="tel"
+                dir="ltr"
+                value={courierInput.phone}
+                onChange={(e) =>
+                  setCourierInput((prev) => ({ ...prev, phone: e.target.value }))
+                }
+                placeholder="جوال المندوب (05xxxxxxxx)"
+                className="w-full rounded-lg border border-white/15 bg-black/30 px-2.5 py-1.5 text-[12px] text-white text-right"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  const cName = courierInput.name.trim()
+                  const cPhone = courierInput.phone.trim()
+                  void updateOrderStage(order, 'مع المندوب', {
+                    courierName: cName,
+                    courierPhone: cPhone,
+                    driverName: cName,
+                    driverPhone: cPhone,
+                  })
+                  setCourierInput({ orderId: '', name: '', phone: '' })
+                }}
+                className="btn-gold px-3 py-1.5 text-[11.5px] font-black cursor-pointer"
+              >
+                تأكيد إرسال للمندوب
+              </button>
+              <button
+                type="button"
+                onClick={() => setCourierInput({ orderId: '', name: '', phone: '' })}
+                className="text-[11px] text-white/55 hover:text-white px-2 py-1 cursor-pointer"
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -392,7 +649,7 @@ export default function CashierOrdersView() {
                   : 'لا توجد طلبات جديدة معلقة حاليًا'}
               </span>
               <span className="text-emerald-400/80">
-                • مزامنة تلقائية ({formatTimeShort(lastSyncedAt)})
+                • مزامنة لحظية مع الإدارة ({formatTimeShort(lastSyncedAt)})
               </span>
             </p>
           </div>
@@ -423,7 +680,12 @@ export default function CashierOrdersView() {
         </div>
       </div>
 
-      {/* تنبيه صوتي غير مفعّل */}
+      {syncError && (
+        <div className="rounded-2xl border border-amber-400/45 bg-amber-400/10 px-4 py-3 text-[12.5px] font-bold text-amber-200">
+          {syncError}
+        </div>
+      )}
+
       {!soundEnabled && (
         <div className="rounded-2xl border border-amber-400/45 bg-amber-400/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[12.5px] sm:text-[13.5px] font-bold text-amber-200">
@@ -499,7 +761,6 @@ export default function CashierOrdersView() {
                   </div>
                 </div>
 
-                {/* بيانات العميل */}
                 <div className="space-y-1 text-[12.5px]">
                   <div className="font-bold text-white">{order.customerName}</div>
                   {order.customerPhone && (
@@ -529,7 +790,6 @@ export default function CashierOrdersView() {
                   )}
                 </div>
 
-                {/* الأصناف */}
                 <div className="rounded-xl border border-white/10 bg-black/40 p-2.5 space-y-1.5">
                   {order.items.map((it) => (
                     <div key={it.id} className="flex items-start justify-between gap-2 text-[12.5px]">
@@ -537,7 +797,7 @@ export default function CashierOrdersView() {
                         <span className="font-black text-amber-300 ml-1.5">{it.qty}×</span>
                         <span className="font-bold text-white">{it.name}</span>
                         {it.note && (
-                          <div className="text-[11px] text-white/55 pr-5">ملاحظة: {it.note}</div>
+                          <div className="text-[11px] text-amber-200/80 pr-5">{it.note}</div>
                         )}
                       </div>
                       <span className="text-white/75 tabular-nums shrink-0">
@@ -556,7 +816,8 @@ export default function CashierOrdersView() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => acceptOrder(order.id)}
+                    disabled={updatingId === order.id}
+                    onClick={() => acceptOrder(order)}
                     className="btn-gold flex-1 py-3 text-[13.5px] font-black flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 size={18} />
@@ -576,11 +837,11 @@ export default function CashierOrdersView() {
         )}
       </section>
 
-      {/* القسم الثاني: الطلبات المقبولة وقيد التجهيز */}
+      {/* القسم الثاني: الطلبات المقبولة ومراحل التنفيذ الكاملة */}
       <section className="space-y-3 pt-2">
         <h2 className="text-base sm:text-lg font-black text-white/80 flex items-center gap-2">
           <ChefHat size={18} className="text-primary" />
-          <span>الطلبات المقبولة وقيد المتابعة ({activeOrders.length})</span>
+          <span>الطلبات المقبولة ومراحل التنفيذ ({activeOrders.length})</span>
         </h2>
 
         {!activeOrders.length ? (
@@ -590,7 +851,10 @@ export default function CashierOrdersView() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {activeOrders.map((order) => {
-              const isReady = readyIds.has(order.id) || ['ready', 'delivered', 'completed'].includes(order.rawStatus)
+              const stage = getOrderStage(order)
+              const isDone = stage === 'مكتمل'
+              const isCancelled = stage === 'ملغي'
+
               return (
                 <div
                   key={order.id}
@@ -606,12 +870,14 @@ export default function CashierOrdersView() {
                     </button>
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold shrink-0 ${
-                        isReady
+                        isDone
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                          : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                          : isCancelled
+                            ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                            : 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
                       }`}
                     >
-                      {isReady ? 'جاهز للتسليم' : 'قيد التجهيز'}
+                      {stage}
                     </span>
                   </div>
 
@@ -624,29 +890,26 @@ export default function CashierOrdersView() {
                     ))}
                   </div>
 
+                  {(order.courierName || order.courierPhone) && (
+                    <div className="text-[11.5px] text-sky-300 font-bold">
+                      المندوب: {[order.courierName, order.courierPhone].filter(Boolean).join(' — ')}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
                     <span className="text-[13px] font-black text-white tabular-nums">
                       {money(order.total)}
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedOrderId(order.id)}
-                        className="rounded-xl border border-white/15 bg-white/[0.05] px-2.5 py-1.5 text-[11.5px] font-bold text-white/85 hover:border-amber-300/40 cursor-pointer"
-                      >
-                        فتح الطلب
-                      </button>
-                      {!isReady && (
-                        <button
-                          type="button"
-                          onClick={() => markReady(order.id)}
-                          className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-[12px] font-extrabold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                        >
-                          تم التجهيز
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrderId(order.id)}
+                      className="rounded-xl border border-white/15 bg-white/[0.05] px-2.5 py-1.5 text-[11.5px] font-bold text-white/85 hover:border-amber-300/40 cursor-pointer"
+                    >
+                      فتح الطلب
+                    </button>
                   </div>
+
+                  {renderStageControls(order, true)}
                 </div>
               )
             })}
@@ -670,20 +933,8 @@ export default function CashierOrdersView() {
                   <h3 className="text-lg sm:text-xl font-black text-amber-300">
                     تفاصيل الطلب #{selectedOrder.orderNumber}
                   </h3>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                      getOrderStage(selectedOrder) === 'new'
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
-                        : getOrderStage(selectedOrder) === 'ready'
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                          : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
-                    }`}
-                  >
-                    {getOrderStage(selectedOrder) === 'new'
-                      ? 'جديد بانتظار القبول'
-                      : getOrderStage(selectedOrder) === 'ready'
-                        ? 'جاهز للتسليم'
-                        : 'قيد التجهيز'}
+                  <span className="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                    {getOrderStage(selectedOrder)}
                   </span>
                 </div>
                 <div className="text-[12px] text-white/55 mt-1 flex items-center gap-2 flex-wrap">
@@ -709,7 +960,6 @@ export default function CashierOrdersView() {
               </button>
             </div>
 
-            {/* بيانات العميل والتوصيل */}
             <div className="rounded-xl border border-white/10 bg-black/35 p-3.5 space-y-2 text-[13px]">
               <div className="font-black text-white">بيانات العميل</div>
               <div className="text-white/90 font-bold">{selectedOrder.customerName}</div>
@@ -747,7 +997,6 @@ export default function CashierOrdersView() {
               )}
             </div>
 
-            {/* الأصناف المطلوبة */}
             <div className="rounded-xl border border-white/10 bg-black/35 p-3.5 space-y-2.5">
               <div className="font-black text-white text-[13px] flex items-center gap-1.5">
                 <FileText size={15} className="text-primary" />
@@ -761,8 +1010,8 @@ export default function CashierOrdersView() {
                       <span className="font-black text-amber-300 ml-1.5">{it.qty}×</span>
                       <span className="font-bold text-white">{it.name}</span>
                       {it.note && (
-                        <div className="text-[11.5px] text-white/55 pr-5 mt-0.5">
-                          ملاحظة الصنف: {it.note}
+                        <div className="text-[11.5px] text-amber-200/80 pr-5 mt-0.5">
+                          {it.note}
                         </div>
                       )}
                     </div>
@@ -800,12 +1049,13 @@ export default function CashierOrdersView() {
               </div>
             )}
 
-            {/* أزرار التحكم داخل الطلب */}
+            {renderStageControls(selectedOrder, false)}
+
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {getOrderStage(selectedOrder) === 'new' && (
+              {getOrderStage(selectedOrder) === 'جديد' && (
                 <button
                   type="button"
-                  onClick={() => acceptOrder(selectedOrder.id)}
+                  onClick={() => acceptOrder(selectedOrder)}
                   className="btn-gold flex-1 py-2.5 px-4 text-[13px] font-black flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 size={17} />
@@ -813,14 +1063,25 @@ export default function CashierOrdersView() {
                 </button>
               )}
 
-              {getOrderStage(selectedOrder) !== 'ready' && (
+              {getOrderStage(selectedOrder) !== 'مكتمل' && (
                 <button
                   type="button"
-                  onClick={() => markReady(selectedOrder.id)}
+                  onClick={() => void updateOrderStage(selectedOrder, 'مكتمل')}
                   className="flex-1 rounded-xl border border-emerald-400/45 bg-emerald-500/20 py-2.5 px-4 text-[13px] font-black text-emerald-300 hover:bg-emerald-500/30 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <ChefHat size={17} />
-                  <span>تم التجهيز</span>
+                  <PackageCheck size={17} />
+                  <span>تأكيد التسليم (مكتمل)</span>
+                </button>
+              )}
+
+              {getOrderStage(selectedOrder) !== 'ملغي' && (
+                <button
+                  type="button"
+                  onClick={() => void updateOrderStage(selectedOrder, 'ملغي')}
+                  className="rounded-xl border border-rose-400/40 bg-rose-500/15 py-2.5 px-3.5 text-[12.5px] font-black text-rose-300 hover:bg-rose-500/25 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <XCircle size={16} />
+                  <span>إلغاء</span>
                 </button>
               )}
 
@@ -838,4 +1099,4 @@ export default function CashierOrdersView() {
       )}
     </div>
   )
-      }
+    }
