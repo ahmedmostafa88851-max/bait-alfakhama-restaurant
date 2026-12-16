@@ -1,11 +1,12 @@
 // ItemSheet.jsx
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Plus, Minus, StickyNote, Sparkles, UtensilsCrossed } from 'lucide-react'
+import { X, Plus, Minus, StickyNote, Sparkles, UtensilsCrossed, Flame } from 'lucide-react'
 import { BRAND, money } from '../constants'
 import { useCart } from '../hooks/useCart'
 import { useSettings } from '../hooks/useSite'
 import { db } from '../lib/db'
+import { calculateSheetCalories, formatCalories } from '../lib/calories'
 import SmartImage from './SmartImage'
 
 const LOCAL_EXTRAS_KEY = 'fakhama_side_extras_v1'
@@ -208,7 +209,6 @@ function extractRiceLimitFromRow(row, count = 1) {
   const safeCount = Math.max(1, toNumber(count, 1))
   const label = canonicalName(row?.label || row?.name || '')
 
-  // الأولوية للوحدة الصريحة أولاً (ربع = 4، نص = 8، تيس كامل = 16، نفر = 1)
   if (/ربع/.test(label)) return 4 * safeCount
   if (isHalfLabel(label)) return 8 * safeCount
   if (/(تيس|ذبيح|كامل|وليم)/.test(label)) return 16 * safeCount
@@ -1009,6 +1009,30 @@ export default function ItemSheet({ item, image, onClose }) {
   const finalQty = Math.max(1, toNumber(orderQty, 1))
   const totalPrice = singleItemPrice * finalQty
 
+  const totalCalories = useMemo(
+    () =>
+      calculateSheetCalories({
+        item,
+        sizeRows,
+        sizeCounts,
+        riceOptions,
+        riceCounts,
+        sideExtras,
+        extraCounts,
+        orderQty: finalQty,
+      }),
+    [
+      item,
+      sizeRows,
+      sizeCounts,
+      riceOptions,
+      riceCounts,
+      sideExtras,
+      extraCounts,
+      finalQty,
+    ],
+  )
+
   const requiresCompleteMeatRice =
     isMeatDish && supportsRice && riceOptions.length > 0 && meatRiceLimit > 0
   const isMeatRiceIncomplete =
@@ -1158,6 +1182,15 @@ export default function ItemSheet({ item, image, onClose }) {
                 <p className="mt-1 text-[11.5px] text-white/75 line-clamp-2 leading-relaxed">
                   {item.desc}
                 </p>
+              )}
+
+              {totalCalories > 0 && (
+                <div className="mt-1.5 flex items-center">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-400/[0.1] px-2.5 py-0.5 text-[11px] font-extrabold text-amber-200 tabular-nums">
+                    <Flame size={12} className="text-amber-300 shrink-0" />
+                    <span>{formatCalories(totalCalories)}</span>
+                  </span>
+                </div>
               )}
             </div>
           </div>
