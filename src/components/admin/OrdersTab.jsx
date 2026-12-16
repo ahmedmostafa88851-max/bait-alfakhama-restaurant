@@ -38,6 +38,15 @@ const CASHIER_WHATSAPP_PHONE = '966539747778'
 // نغمة التنبيه المخصصة المرفوعة في مجلد public
 const CUSTOM_SOUND_URL = '/Old%20ring%20tone.mp3'
 
+const FALLBACK_STATUSES = [
+  { key: 'جديد', label: 'جديد' },
+  { key: 'مقبول', label: 'مقبول' },
+  { key: 'قيد التحضير', label: 'قيد التحضير' },
+  { key: 'مع المندوب', label: 'مع المندوب' },
+  { key: 'مكتمل', label: 'مكتمل' },
+  { key: 'ملغي', label: 'ملغي' },
+]
+
 const deliverySupabase = createClient(DELIVERY_SUPABASE_URL, DELIVERY_SUPABASE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 })
@@ -99,12 +108,20 @@ async function deleteSharedOrderRecord(orderObj) {
 function mapArabicStatusToDelivery(status) {
   const s = String(status || '').trim()
   const lower = s.toLowerCase()
-  if (s.includes('مكتمل') || lower === 'delivered') return 'delivered'
-  if (s.includes('مندوب') || s.includes('توصيل') || s.includes('طريق') || lower === 'picked' || lower === 'on_the_way') {
+  if (s.includes('مكتمل') || s.includes('تسليم') || lower === 'delivered' || lower === 'completed') {
+    return 'delivered'
+  }
+  if (
+    s.includes('مندوب') ||
+    s.includes('توصيل') ||
+    s.includes('طريق') ||
+    lower === 'picked' ||
+    lower === 'on_the_way'
+  ) {
     return 'picked'
   }
   if (s.includes('تحضير') || s.includes('تجهيز') || lower === 'preparing') return 'preparing'
-  if (s.includes('مقبول') || lower === 'accepted') return 'accepted'
+  if (s.includes('مقبول') || s.includes('قبول') || lower === 'accepted') return 'accepted'
   if (s.includes('ملغي') || rawIncludesCancel(s, lower)) return 'cancelled'
   return 'assigned'
 }
@@ -148,6 +165,15 @@ function splitItemDetails(rawText) {
     .filter(Boolean)
 }
 
+function formatQtyEntry(entry) {
+  if (!entry) return ''
+  if (typeof entry === 'string') return entry.trim()
+  const label = String(entry.label || entry.name || entry.title || '').trim()
+  if (!label) return ''
+  const qty = Number(entry.qty) || 1
+  return qty > 1 ? `${label} ×${qty}` : label
+}
+
 function extractSidePrice(entry) {
   if (!entry || typeof entry === 'string') return null
   const rawPrice =
@@ -162,8 +188,38 @@ function extractSidePrice(entry) {
   return Number.isFinite(num) && num > 0 ? num : null
 }
 
+function getStructuredItemBreakdown(item) {
+  if (!item || typeof item !== 'object') {
+    return { sizeStr: '', riceStr: '', extrasStr: '', notesStr: '' }
+  }
+
+  let sizeStr = typeof item.size === 'string' ? item.size.trim() : ''
+  if (!sizeStr && Array.isArray(item.sizes) && item.sizes.length) {
+    sizeStr = item.sizes.map(formatQtyEntry).filter(Boolean).join(' + ')
+  }
+
+  let riceStr = typeof item.rice === 'string' ? item.rice.trim() : ''
+  if (!riceStr && Array.isArray(item.riceOptions) && item.riceOptions.length) {
+    riceStr = item.riceOptions.map(formatQtyEntry).filter(Boolean).join(' + ')
+  }
+
+  const extrasArr = Array.isArray(item.extras)
+    ? item.extras
+    : Array.isArray(item.addOns)
+      ? item.addOns
+      : Array.isArray(item.addons)
+        ? item.addons
+        : []
+  const extrasStr = extrasArr.map(formatQtyEntry).filter(Boolean).join(' + ')
+
+  const notesStr = typeof item.notes === 'string' ? item.notes.trim() : ''
+
+  return { sizeStr, riceStr, extrasStr, notesStr }
+}
+
 function getSideDetailsWithPrices(item) {
   const structuredLists = [
+    item?.riceOptions,
     item?.addOns,
     item?.addons,
     item?.extras,
@@ -181,9 +237,7 @@ function getSideDetailsWithPrices(item) {
           structuredEntries.push({ label: p, price: null })
         }
       } else if (typeof entry === 'object') {
-        const label = String(
-          entry.name || entry.label || entry.title || entry.optionLabel || '',
-        ).trim()
+        const label = formatQtyEntry(entry)
         if (label) {
           structuredEntries.push({ label, price: extractSidePrice(entry) })
         }
@@ -191,27 +245,34 @@ function getSideDetailsWithPrices(item) {
     }
   }
 
-  if (structuredEntries.length > 0) {
-    const noteParts = splitItemDetails(item?.notes).map((label) => ({ label, price: null }))
-    return [...structuredEntries, ...noteParts]
-  }
-
-  const textParts = [
-    ...splitItemDetails(item?.optionLabel),
-    ...splitItemDetails(item?.notes),
+  const extraTextParts = [
+    item?.optionLabel,
+    typeof item?.size === 'string' ? item.size : '',
+    typeof item?.rice === 'string' ? item.rice : '',
+    item?.notes,
   ]
+    .flatMap(splitItemDetails)
+    .filter(Boolean)
 
-  return textParts.map((part) => {
+  const seen = new Set(structuredEntries.map((e) => e.label))
+  const combined = [...structuredEntries]
+
+  for (const part of extraTextParts) {
+    if (seen.has(part)) continue
+    seen.add(part)
     const match = part.match(/^(.*?)\s*(?:—|-|:|\()\s*(\d+(?:\.\d+)?)\s*(?:ر\.?س|ريال)?\)?\s*$/)
     if (match) {
       const cleanLabel = match[1].trim()
       const num = Number(match[2])
       if (cleanLabel && Number.isFinite(num) && num > 0) {
-        return { label: cleanLabel, price: num }
+        combined.push({ label: cleanLabel, price: num })
+        continue
       }
     }
-    return { label: part, price: null }
-  })
+    combined.push({ label: part, price: null })
+  }
+
+  return combined
 }
 
 function buildDeliveryPayload(orderObj, status) {
@@ -590,6 +651,28 @@ export default function OrdersTab({ settings }) {
   const alertedNewOrderKeysRef = useRef(new Set())
   const initializedOrdersRef = useRef(false)
 
+  // دمج كافة مراحل الطلب لضمان عدم توقف الطلب عند التحضير/التجهيز
+  const availableStatuses = useMemo(() => {
+    const base = Array.isArray(STATUSES) && STATUSES.length ? STATUSES : FALLBACK_STATUSES
+    const map = new Map()
+    for (const s of base) {
+      if (s?.key) map.set(String(s.key).trim(), s)
+    }
+    for (const fs of FALLBACK_STATUSES) {
+      const hasSimilar = Array.from(map.keys()).some((k) => {
+        if (fs.key === 'قيد التحضير') return k.includes('تحضير') || k.includes('تجهيز')
+        if (fs.key === 'مع المندوب') return isDriverStatus({ key: k, label: k })
+        if (fs.key === 'مكتمل') return k.includes('مكتمل') || k.includes('تسليم')
+        if (fs.key === 'ملغي') return k.includes('ملغي') || k.includes('الغاء') || k.includes('إلغاء')
+        return k === fs.key
+      })
+      if (!hasSimilar) {
+        map.set(fs.key, fs)
+      }
+    }
+    return Array.from(map.values())
+  }, [])
+
   const clearRingTimer = useCallback(() => {
     if (ringIntervalRef.current) {
       clearInterval(ringIntervalRef.current)
@@ -774,7 +857,6 @@ export default function OrdersTab({ settings }) {
       .sort((a, b) => orderTimestamp(b) - orderTimestamp(a))
   }, [data, localVersion, statusOverrides])
 
-  // تشغيل التنبيه الفوري مع كل طلب جديد على حدة
   useEffect(() => {
     if (!allOrders.length && !initializedOrdersRef.current) return
 
@@ -821,7 +903,6 @@ export default function OrdersTab({ settings }) {
     }
   }, [allOrders, soundEnabled, playLoudChime, silenceAudioNow])
 
-  // تكرار النغمة كل 6 ثوانٍ طالما الرنين مفعّل ولم يضغط المستخدم إيقاف الصوت
   useEffect(() => {
     clearRingTimer()
     if (!ringing || !soundEnabled) return
@@ -833,7 +914,6 @@ export default function OrdersTab({ settings }) {
     }
   }, [ringing, soundEnabled, playLoudChime, clearRingTimer])
 
-  // إرسال الطلبات الجديدة أو المحدّثة تلقائياً إلى قاعدة بيانات تطبيق التوصيل
   useEffect(() => {
     if (!allOrders.length) return
     const recentOrders = allOrders.slice(0, 30)
@@ -940,8 +1020,8 @@ export default function OrdersTab({ settings }) {
     } catch (e) {
       setErr(
         e?.message
-          ? `تم تحديث البيانات محليًا، لكن تعذر تثبيتها على السيرفر: ${e.message}`
-          : 'تم تحديث البيانات محليًا، لكن تعذر تثبيتها على السيرفر.',
+          ? `تم تحديث الحالة محليًا إلى (${status})، وتعذر تثبيتها على السيرفر: ${e.message}`
+          : `تم تحديث الحالة محليًا إلى (${status})، وتعذر تثبيتها على السيرفر.`,
       )
     } finally {
       setBusyId('')
@@ -966,7 +1046,7 @@ export default function OrdersTab({ settings }) {
       setActiveCourierRow((prev) => ({ ...prev, [rowKey]: true }))
       return
     }
-    applyStatusUpdate(orderObj, step.key)
+    void applyStatusUpdate(orderObj, step.key)
   }
 
   return (
@@ -1089,7 +1169,7 @@ export default function OrdersTab({ settings }) {
       )}
 
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
-        {['الكل', ...STATUSES.map((s) => s.key)].map((k) => {
+        {['الكل', ...availableStatuses.map((s) => s.key)].map((k) => {
           const active = filter === k
           return (
             <button
@@ -1118,8 +1198,8 @@ export default function OrdersTab({ settings }) {
           const meta = statusMeta(o.status)
           const isOpen = !!expanded[rowKey]
           const orderStatusButtons = isPickupOrder(o)
-            ? STATUSES.filter((s) => !isDriverStatus(s))
-            : STATUSES
+            ? availableStatuses.filter((s) => !isDriverStatus(s))
+            : availableStatuses
           const savedCourierName = o.courierName || o.driverName || o.courier?.name || ''
           const savedCourierPhone = o.courierPhone || o.driverPhone || o.courier?.phone || ''
 
@@ -1135,7 +1215,7 @@ export default function OrdersTab({ settings }) {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-[1px] text-[10px] font-bold ${meta.chip}`}>
-                      <span className={`h-1 w-1 rounded-full ${meta.dot}`} /> {meta.label}
+                      <span className={`h-1 w-1 rounded-full ${meta.dot}`} /> {meta.label || o.status}
                     </span>
                     <span className="text-[11px] text-white/60 font-bold truncate">{o.customer?.name || o.customerName}</span>
                     <span className="text-[10px] text-white/30">{formatDate(o.createdAt)}</span>
@@ -1152,18 +1232,61 @@ export default function OrdersTab({ settings }) {
 
               {isOpen && (
                 <div className="px-3 pb-3 border-t border-white/8 pt-2.5 space-y-2.5">
-                  <div className="space-y-1">
-                    {(o.items || []).map((it, i) => (
-                      <div key={i} className="flex justify-between gap-2 text-[12px]">
-                        <div className="min-w-0">
-                          <span className="font-bold">{it.name}</span>
-                          {it.optionLabel && <span className="text-white/40"> — {it.optionLabel}</span>}
-                          <span className="text-white/40"> × {it.qty}</span>
-                          {it.notes && <div className="text-[10.5px] text-white/35">{it.notes}</div>}
+                  <div className="space-y-1.5">
+                    {(o.items || []).map((it, i) => {
+                      const { sizeStr, riceStr, extrasStr, notesStr } =
+                        getStructuredItemBreakdown(it)
+                      const optionLabelHasSize =
+                        sizeStr && String(it.optionLabel || '').includes(sizeStr)
+                      const optionLabelHasRice =
+                        riceStr && String(it.optionLabel || '').includes(riceStr)
+                      const optionLabelHasExtras =
+                        extrasStr && String(it.optionLabel || '').includes(extrasStr)
+
+                      return (
+                        <div key={i} className="flex justify-between gap-2 text-[12px]">
+                          <div className="min-w-0 space-y-0.5">
+                            <div>
+                              <span className="font-bold">{it.name}</span>
+                              {it.optionLabel && (
+                                <span className="text-amber-300/90 font-semibold">
+                                  {' '}
+                                  — {it.optionLabel}
+                                </span>
+                              )}
+                              <span className="text-white/45"> × {it.qty}</span>
+                            </div>
+
+                            {sizeStr && !optionLabelHasSize && (
+                              <div className="text-[11px] text-amber-300/85">
+                                الحجم: {sizeStr}
+                              </div>
+                            )}
+
+                            {riceStr && !optionLabelHasRice && (
+                              <div className="text-[11px] text-sky-300/90 font-semibold">
+                                الرز: {riceStr}
+                              </div>
+                            )}
+
+                            {extrasStr && !optionLabelHasExtras && (
+                              <div className="text-[11px] text-emerald-300/90">
+                                إضافات: {extrasStr}
+                              </div>
+                            )}
+
+                            {notesStr && (
+                              <div className="text-[10.5px] text-white/45">
+                                ملاحظة: {notesStr}
+                              </div>
+                            )}
+                          </div>
+                          <span className="text-primary shrink-0">
+                            {it.price > 0 ? money(it.price * it.qty) : '—'}
+                          </span>
                         </div>
-                        <span className="text-primary shrink-0">{it.price > 0 ? money(it.price * it.qty) : '—'}</span>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
 
                   <div className="text-[11.5px] text-white/45 space-y-0.5 border-t border-white/8 pt-2">
@@ -1291,7 +1414,7 @@ export default function OrdersTab({ settings }) {
                               const form = courierForm[rowKey] || {}
                               const cName = String(form.name || '').trim()
                               const cPhone = String(form.phone || '').trim()
-                              applyStatusUpdate(o, form.targetStatus || 'مع المندوب', {
+                              void applyStatusUpdate(o, form.targetStatus || 'مع المندوب', {
                                 courierName: cName,
                                 courierPhone: cPhone,
                                 driverName: cName,
@@ -1322,4 +1445,4 @@ export default function OrdersTab({ settings }) {
       </div>
     </div>
   )
-                            }
+}
