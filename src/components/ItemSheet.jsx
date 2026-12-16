@@ -206,19 +206,22 @@ function isHalfLabel(label = '') {
 
 function extractRiceLimitFromRow(row, count = 1) {
   const safeCount = Math.max(1, toNumber(count, 1))
+  const label = canonicalName(row?.label || row?.name || '')
+
+  // الأولوية للوحدة الصريحة أولاً (ربع = 4، نص = 8، تيس كامل = 16، نفر = 1)
+  if (/ربع/.test(label)) return 4 * safeCount
+  if (isHalfLabel(label)) return 8 * safeCount
+  if (/(تيس|ذبيح|كامل|وليم)/.test(label)) return 16 * safeCount
+  if (/نفر/.test(label) && !/\d+\s*نفر/.test(label)) return 1 * safeCount
+
   const directLimit = toNumber(row?.riceLimit ?? row?.maxRice ?? row?.riceCount, 0)
   if (directLimit > 0) return directLimit * safeCount
 
-  const label = String(row?.label || row?.name || '').trim()
-  const numMatch = label.match(/(\d+)\s*(?:نفر|انفار|أنفار|حصص|حصة|صحن|صحون)/i)
+  const rawLabel = String(row?.label || row?.name || '').trim()
+  const numMatch = rawLabel.match(/(\d+)\s*(?:نفر|انفار|أنفار|حصص|حصة|صحن|صحون)/i)
   if (numMatch) {
     return toNumber(numMatch[1], 1) * safeCount
   }
-
-  if (/تيس|ذبيح|كامل|وليم/i.test(label)) return 16 * safeCount
-  if (isHalfLabel(label)) return 8 * safeCount
-  if (/ربع/i.test(label)) return 4 * safeCount
-  if (/نفر/i.test(label)) return 1 * safeCount
 
   const mult = toNumber(row?.mult, 1)
   return Math.max(1, Math.round(mult * safeCount))
@@ -1006,6 +1009,12 @@ export default function ItemSheet({ item, image, onClose }) {
   const finalQty = Math.max(1, toNumber(orderQty, 1))
   const totalPrice = singleItemPrice * finalQty
 
+  const requiresCompleteMeatRice =
+    isMeatDish && supportsRice && riceOptions.length > 0 && meatRiceLimit > 0
+  const isMeatRiceIncomplete =
+    requiresCompleteMeatRice && selectedRiceTotal !== meatRiceLimit
+  const remainingMeatRice = Math.max(0, meatRiceLimit - selectedRiceTotal)
+
   const isOpen = settings?.isOpen !== false
   const closedText = settings?.closedMessage || 'المطعم مغلق حاليًا لاستقبال الطلبات'
 
@@ -1021,6 +1030,8 @@ export default function ItemSheet({ item, image, onClose }) {
   const heroImg = resolveImageUrl(activeRiceObj?.image, item, image)
 
   const handleAdd = () => {
+    if (isMeatRiceIncomplete) return
+
     const chosenSizes = sizeRows
       .filter((r) => toNumber(sizeCounts[r.id], 0) > 0)
       .map((r) => ({
@@ -1503,15 +1514,16 @@ export default function ItemSheet({ item, image, onClose }) {
                   isChicken
                     ? 'اختياري – اختر النوع والكمية حسب رغبتك'
                     : isMeatDish
-                      ? `حد أقصى ${meatRiceLimit} ${meatRiceLimit === 1 ? 'نفر' : 'أنفار'} – اختر أي مزيج`
+                      ? `مطلوب ${meatRiceLimit} ${meatRiceLimit === 1 ? 'نفر' : 'أنفار'} – اختر أي مزيج`
                       : 'اختياري – دمج أنواع وكميات'
                 }
               >
                 {isMeatDish && meatRiceLimit > 0 && (
                   <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11.5px]">
                     <span className="font-bold text-sky-200">
-                      وزّع أنواع الرز بحرية بحد أقصى {meatRiceLimit}{' '}
-                      {meatRiceLimit === 1 ? 'نفر' : 'أنفار'}
+                      {selectedRiceTotal === meatRiceLimit
+                        ? `اكتمل اختيار الرز (${meatRiceLimit} ${meatRiceLimit === 1 ? 'نفر' : 'أنفار'})`
+                        : `اختر ${meatRiceLimit} ${meatRiceLimit === 1 ? 'نفر' : 'أنفار'} رز (متبقي ${remainingMeatRice})`}
                     </span>
                     <span
                       className={`rounded-full px-2.5 py-0.5 font-extrabold tabular-nums ${
@@ -1788,9 +1800,14 @@ export default function ItemSheet({ item, image, onClose }) {
             <button
               type="button"
               onClick={handleAdd}
-              className="btn-gold flex-1 h-11 px-4 rounded-xl text-[13.5px] font-extrabold flex items-center justify-between active:scale-[0.99] transition"
+              disabled={isMeatRiceIncomplete}
+              className="btn-gold flex-1 h-11 px-4 rounded-xl text-[13.5px] font-extrabold flex items-center justify-between active:scale-[0.99] transition disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              <span>أضف للسلة</span>
+              <span>
+                {isMeatRiceIncomplete
+                  ? `اختر ${remainingMeatRice} ${remainingMeatRice === 1 ? 'نفر' : 'أنفار'} رز متبقية`
+                  : 'أضف للسلة'}
+              </span>
               <span className="text-[14px]">• {money(totalPrice)}</span>
             </button>
           </div>
@@ -1801,4 +1818,4 @@ export default function ItemSheet({ item, image, onClose }) {
 
   if (typeof document === 'undefined') return null
   return createPortal(content, document.getElementById('app-shell') || document.body)
-    }
+      }
